@@ -269,6 +269,7 @@
           <button id="npm-next2" type="button" title="Próxima"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zm2-8.14 5.09 2.14L8 14.14V9.86zM16 6h2v12h-2z"/></svg></button>
         </div>
         <div id="npm-acts">
+          <button id="npm-shuf2" type="button" title="Aleatório" style="grid-column:1/-1;flex-direction:row;gap:8px;justify-content:center"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg><span>Aleatório</span></button>
           <button id="npm-save-fav" type="button" title="Salvar no catálogo"><svg id="npm-sf-icon" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg><span id="npm-sf-label">Salvar</span></button>
           <button id="npm-copy-nm" type="button" title="Copiar nome da música"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg><span>Copiar</span></button>
           <button id="npm-copy-lk" type="button" title="Copiar link do Spotify"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"/></svg><span>Link</span></button>
@@ -282,7 +283,10 @@
       </div>
       <!-- RIGHT: navegador do catálogo -->
       <div id="npm-right">
-        <div id="npm-browse-hdr">
+        <div id="npm-catalog-back-bar" hidden>
+          <button id="npm-catalog-back" class="npm-pl-dh-back" type="button" style="display:block;padding:8px 14px">← Playlists</button>
+        </div>
+        <div id="npm-browse-hdr" hidden>
           <div id="npm-search-wrap">
             <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
             <input id="npm-search-inp" type="search" placeholder="Buscar faixa, artista ou álbum…" autocomplete="off" spellcheck="false">
@@ -294,7 +298,7 @@
             <span id="npm-browse-count"></span>
           </div>
         </div>
-        <div id="npm-browse-scroll">
+        <div id="npm-browse-scroll" hidden>
           <table id="npm-browse-table">
             <thead>
               <tr id="npm-browse-cols-hdr">
@@ -308,6 +312,26 @@
             </thead>
             <tbody id="npm-browse-list"></tbody>
           </table>
+        </div>
+        <div id="npm-playlists-panel">
+          <div id="npm-pl-list-view"><p class="npm-pl-state">Carregando…</p></div>
+          <div id="npm-pl-detail-view" hidden>
+            <div id="npm-pl-detail-hdr">
+              <div class="npm-pl-dh-top">
+                <button class="npm-pl-dh-back" id="npm-pl-back" type="button">← Playlists</button>
+                <div class="npm-pl-dh-cover" id="npm-pl-dh-cover"></div>
+                <div class="npm-pl-dh-info">
+                  <div class="npm-pl-dh-name" id="npm-pl-dh-name"></div>
+                  <div class="npm-pl-dh-count" id="npm-pl-dh-count"></div>
+                </div>
+              </div>
+              <div class="npm-pl-dh-actions">
+                <button class="pbtn" type="button" id="npm-pl-play-all">▶ Tocar tudo</button>
+                <button class="gbtn" type="button" id="npm-pl-shuffle">⇄ Aleatório</button>
+              </div>
+            </div>
+            <div id="npm-pl-tracks"></div>
+          </div>
         </div>
         <div id="npm-row-menu" hidden></div>
         <div id="npm-sort-mode-pop" hidden></div>
@@ -332,10 +356,10 @@
     <button id="np-next" type="button" title="Próxima"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zm2-8.14 5.09 2.14L8 14.14V9.86zM16 6h2v12h-2z"/></svg></button>
   </div>
 </div>
-<script src="js/script.js?v=1.5.88"></script>
-<script src="js/tags.js?v=1.5.88"></script>
-<script src="js/cartoes.js?v=1.5.88"></script>
-<script src="js/saude.js?v=1.5.88"></script>
-<script src="js/scrollfx.js?v=1.5.88"></script>
+<script src="js/script.js?v=1.5.90"></script>
+<script src="js/tags.js?v=1.5.90"></script>
+<script src="js/cartoes.js?v=1.5.90"></script>
+<script src="js/saude.js?v=1.5.90"></script>
+<script src="js/scrollfx.js?v=1.5.90"></script>
 </body>
 </html>

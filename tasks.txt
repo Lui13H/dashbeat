@@ -306,7 +306,7 @@ arquivo), Deezer (link de playlist → API pública sem login). Cada método tem
 igual ao do Spotify. Sem nenhum login novo — só parsear o formato que cada plataforma já exporta.
 
 ---------------------------------------------------------------------
-TASK 55 — Importar playlist diretamente do Spotify via API
+✅ TASK 55 — Importar playlist diretamente do Spotify via API
 ---------------------------------------------------------------------
 Na tela de importação, nova aba "Minhas playlists": lista as playlists salvas/seguidas na conta
 do Spotify do usuário (GET /me/playlists, paginado) com capa, nome e nº de faixas. Clicar numa
@@ -759,3 +759,56 @@ O que foi feito:
 - "Ajustar faixa por faixa": expande o card em tabela com botões de papel por linha; clicar no
   papel já selecionado desfaz para "keep"; só um "original" por grupo é permitido.
 - GRP_STATE: estado em memória (papéis customizados, expanded) por grupo; resetado ao fechar.
+
+---------------------------------------------------------------------
+TASK 56 — Cor do tema carrega antes do flash verde
+---------------------------------------------------------------------
+A cor personalizada do usuário deve ser aplicada ao :root antes de qualquer
+renderização visível, para evitar o flash verde padrão ao recarregar a página.
+Ler o hue salvo no localStorage durante o <head> (script inline) e escrever
+--h diretamente no :root antes do primeiro paint — sem depender do JS principal.
+
+---------------------------------------------------------------------
+TASK 57 — SISTEMA DE TIERS (TierMaker da playlist)
+---------------------------------------------------------------------
+Objetivo: o usuário arrasta músicas, álbuns e bandas para tiers nomeáveis,
+igual ao tiermaker.com — criando um ranking visual altamente compartilhável.
+
+Comportamento:
+- Botão "Tiers" na barra de ferramentas. Abre modal de tela cheia.
+- Alternador no topo: "Músicas | Álbuns | Bandas".
+- Tiers padrão: S / A / B / C / D (nomes editáveis com duplo-clique; cores
+  editáveis; botões + e × para adicionar/remover tiers).
+- Itens não classificados: fila de miniaturas (capa 56px + nome embaixo) na
+  base do modal — arrastar para o tier desejado (HTML5 drag-and-drop + touch).
+- Dentro do tier: itens podem ser reordenados por arrastar.
+- Exportar: botão "Baixar imagem" captura o modal em canvas (html2canvas não
+  permitido — desenhar em canvas manualmente ou usar screenshot via getDisplayMedia).
+- Salvar em localStorage: catalogo-musical:tiers-musicas / tiers-albuns / tiers-bandas
+  (array de { tierId, label, color, itens: [chave] }).
+Casos de borda: itens sem capa (placeholder com inicial); celular (scroll
+horizontal dentro de cada tier); playlist vazia (modal desabilitado).
+Pronto quando: arrastar, reordenar, renomear tiers e exportar funcionam;
+estado persiste ao fechar e reabrir o modal.
+
+---------------------------------------------------------------------
+TASK 58 — VISUALIZAÇÃO EM GRADE DAS PLAYLISTS
+---------------------------------------------------------------------
+Na aba "Ouvindo Agora" (lista de playlists), adicionar alternador de layout
+no topo: "Lista | Grade". No modo Grade, cada playlist vira um card com a
+capa grande (120px), nome em duas linhas e nº de faixas embaixo. Capas em
+grid responsivo (auto-fill, min 120px). Clique abre a playlist igual ao
+modo lista. Preferência salva em localStorage (catalogo-musical:npm-view-mode).
+Celular: grade com colunas de 90px; modo lista segue igual.
+
+---------------------------------------------------------------------
+TASK 59 — REORDENAR PLAYLISTS POR DRAG (Ouvindo Agora)
+---------------------------------------------------------------------
+Na lista de playlists do "Ouvindo Agora", permitir que o usuário arraste
+as playlists para cima ou para baixo para definir a ordem de exibição —
+como num baralho de cartas. Handle de arraste (⠿) visível ao hover na
+linha. Ordem salva em localStorage (catalogo-musical:npm-playlist-order).
+Funciona no modo Lista e no modo Grade (TASK 58). Touch: segurar 400ms
+ativa o drag (igual ao comportamento nativo de listas touch).
+Playlists fixadas (pin) continuam no topo, mas dentro delas também se
+pode reordenar.

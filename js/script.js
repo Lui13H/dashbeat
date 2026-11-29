@@ -2565,21 +2565,27 @@ const ND = `<span class="nd">—</span>`;
 const SONG_COLS = [
   {k: "n", l: "#", num: true, cell: t => t.n ?? ""},
   {k: "title", l: "Música", cls: "tt", cell: t => esc(t.title)},
-  {k: "artist", l: "Artista", cell: t => esc(t.artist)},
+  {k: "artist", l: "Artista", cls: "ar", cell: t => esc(t.artist)},
   {k: "album", l: "Álbum", cls: "al", cell: t => t.ty === "single" ? `<em class="ty-lbl">${TYPE_PT.single}</em>` : esc(t.album)},
   {k: "genre", l: "Gênero", cls: "gn", cell: t => t.genre ? esc(t.genre) : ND},
-  {k: "date", l: "Lançamento", cell: t => t.date ? esc(t.date) : ND},
+  {k: "date", l: "Lançamento", cls: "dt", cell: t => t.date ? esc(t.date) : ND},
   {k: "sec", l: "Duração", num: true, cell: t => t.sec ? durTxt(t.sec) : ND},
-  {k: "ex", l: "Explícita", cell: t => t.ex === null ? ND : t.ex ? "Sim" : "Não"},
-  {k: "ty", l: "Tipo", cell: t => TYPE_PT[t.ty] || ND}
+  {k: "ex", l: "Explícita", cls: "xpl", cell: t => t.ex === null ? ND : t.ex ? "Sim" : "Não"},
+  {k: "ty", l: "Tipo", cls: "typ", cell: t => TYPE_PT[t.ty] || ND},
+  {k: "spid", l: "Link", cls: "slnk", sortVal: t => t.m && t.m.id ? "1" : "0", cell: t => t.m && t.m.id ? `<a href="https://open.spotify.com/track/${t.m.id}" target="_blank" rel="noopener" title="${t.m.id}">↗</a>` : ND}
 ];
 const songHead = (sortable = true) => SONG_COLS.map(c => `<th${sortable ? ` data-k="${c.k}" tabindex="0"` : ""} class="${c.num ? "num" : ""}">${c.l}${sortable ? "<i></i>" : ""}</th>`).join("");
 const songCells = (t, first) => SONG_COLS.map((c, i) => `<td class="${[c.num ? "num" : "", c.cls || ""].join(" ").trim()}">${i === 0 && first !== undefined ? first : c.cell(t)}</td>`).join("");
 // sem dado vai sempre pro fim, nas duas direções
-const cmpSong = (k, dir) => (a, b) => {
-  const x = a[k], y = b[k], mx = x === null || x === undefined || x === "", my = y === null || y === undefined || y === "";
-  if (mx || my) return mx === my ? a.n - b.n : mx ? 1 : -1;
-  return (typeof x === "number" && typeof y === "number" ? x - y : coll.compare(String(x), String(y))) * dir || a.n - b.n;
+const cmpSong = (k, dir) => {
+  const col = SONG_COLS.find(c => c.k === k);
+  return (a, b) => {
+    const x = col && col.sortVal ? col.sortVal(a) : a[k];
+    const y = col && col.sortVal ? col.sortVal(b) : b[k];
+    const mx = x === null || x === undefined || x === "", my = y === null || y === undefined || y === "";
+    if (mx || my) return mx === my ? a.n - b.n : mx ? 1 : -1;
+    return (typeof x === "number" && typeof y === "number" ? x - y : coll.compare(String(x), String(y))) * dir || a.n - b.n;
+  };
 };
 // linha importada/colada (ainda não está na playlist) no mesmo formato das faixas do painel
 const songView = r => { const a = (r.artist || "").trim() || NI; return {n: r.n, title: r.title, artist: a, album: (r.album || "").trim() || NI, sec: r.sec, date: r.date || "", ...extraProps(r.meta, shownGenres(a))}; };
@@ -5241,7 +5247,7 @@ function saveSpotifyOAuth(j, clientId){
 function saveSpotifyProfile(profile){
   const oauth = loadSpotifyOAuth();
   if (!oauth) return;
-  oauth.profile = {name: profile.display_name || profile.id || "", avatar: (profile.images && profile.images[0] && profile.images[0].url) || ""};
+  oauth.profile = {name: profile.display_name || profile.id || "", avatar: (profile.images && profile.images[0] && profile.images[0].url) || "", id: profile.id || ""};
   try { localStorage.setItem(SPOTIFY_OAUTH_KEY, JSON.stringify(oauth)); } catch (e) {}
 }
 function clearSpotifyOAuth(){ try { localStorage.removeItem(SPOTIFY_OAUTH_KEY); } catch (e) {} }
@@ -6047,7 +6053,9 @@ function openImport(prefillText = null){
   if (sess){ importSession = null; prefillText = sess.text; }
   let mode = sess ? sess.mode : STORE ? "add" : "replace", parsed = null;
   const body = document.createElement("div");
-  body.innerHTML = `<p class="mdesc" id="im-desc"></p>
+  body.innerHTML = `<div id="im-src-tabs" class="im-src-tabs"><button class="im-src-tab im-src-tab-on" data-src="link" type="button">Por link / arquivo</button><button class="im-src-tab" data-src="playlists" type="button">Minhas playlists</button></div>
+    <div id="im-link-area">
+    <p class="mdesc" id="im-desc"></p>
     <div class="imrow"><label class="chk" id="im-dupwrap"><input type="checkbox" id="im-dup" checked><span>Ignorar faixas que já estão na playlist (mesmo título e artista)</span></label></div>
     <label class="drop" id="im-drop"><textarea id="im-text" spellcheck="false" placeholder="Aceita: link de faixa/álbum do Spotify (um por linha), lista colada (1 faixa por linha, colunas separadas por TAB), ou arquivo .txt/.tsv/.csv/.xlsx (arraste para cá). Links de playlist não são aceitos — veja como importar uma playlist inteira.&#10;&#10;Link do Spotify:&#10;https://open.spotify.com/track/0G7mYkFpOp7HFRfiuNzoru&#10;https://open.spotify.com/track/0G7mYkFpOp7HFRfiuNew73&#10;&#10;Ou lista colada:&#10;1&#9;Nome da música&#9;Artista&#9;Álbum&#9;4:51&#9;2004-08-26"></textarea></label>
     <div class="imrow"><label class="gbtn file">${ICON.up}<span>Escolher arquivo</span><input type="file" id="im-file" accept=".txt,.tsv,.csv,.xlsx,text/plain,text/csv"></label><button class="lnk" type="button" id="im-copy-help">Não sei copiar minhas músicas</button></div>
@@ -6062,7 +6070,12 @@ function openImport(prefillText = null){
         <div class="imrow"><span class="sp-status" id="sp-status"></span></div>
       </div>
     </div>
-    <div id="im-prev" class="prev"></div>`;
+    <div id="im-prev" class="prev"></div>
+    </div>
+    <div id="im-pl-area" hidden>
+      <div id="im-pl-state" class="im-pl-state"></div>
+      <div id="im-pl-grid" class="im-pl-grid" hidden></div>
+    </div>`;
   const foot = document.createElement("div"); foot.className = "mfrow";
   foot.innerHTML = `${STORE ? `<button class="lnk" type="button" id="im-restore">Restaurar playlist original</button>` : ""}<span class="sp"></span><button class="gbtn" type="button" id="im-cancel">Cancelar</button><button class="gbtn" type="button" id="im-cancel-fetch" style="display:none">Cancelar busca</button><button class="pbtn" type="button" id="im-go" disabled>Importar</button>`;
   const isAllowedUser = isAllowedSpotifyUser(currentSpotifyUser());
@@ -6339,6 +6352,64 @@ function openImport(prefillText = null){
     update();
   });
   q("#im-copy-help").addEventListener("click", openPlaylistLinkHelp);
+  // ---- Minhas playlists source tab ----
+  let imPlLoaded = false;
+  const imLinkArea = q('#im-link-area'), imPlArea = q('#im-pl-area');
+  if (imLinkArea && imPlArea) q('#im-src-tabs').addEventListener('click', async e => {
+    const btn = e.target.closest('.im-src-tab'); if (!btn) return;
+    const src = btn.dataset.src;
+    md.m.querySelectorAll('.im-src-tab').forEach(b => b.classList.toggle('im-src-tab-on', b === btn));
+    imLinkArea.hidden = src !== 'link'; imPlArea.hidden = src !== 'playlists';
+    if (src === 'playlists' && !imPlLoaded){ imPlLoaded = true; await imLoadPlaylists(); }
+  });
+  async function imLoadPlaylists(){
+    const stEl = q('#im-pl-state'), gridEl = q('#im-pl-grid');
+    stEl.textContent = 'Verificando conexão com Spotify…'; stEl.hidden = false; gridEl.hidden = true;
+    const token = await spotifyUserToken();
+    if (!token){
+      stEl.innerHTML = `<p style="margin:0 0 8px">Sua conta Spotify não está conectada.</p><button class="pbtn" type="button" id="im-pl-sp-btn">Conectar ao Spotify</button>`;
+      q('#im-pl-sp-btn')?.addEventListener('click', () => { md.close(); openPlaylistAuthModal(null, mode); }); return;
+    }
+    stEl.textContent = 'Carregando suas playlists…';
+    let pls = [];
+    try {
+      let url = 'https://api.spotify.com/v1/me/playlists?limit=50';
+      while (url){ const r = await spotifyGetJSON(url, token); pls = pls.concat(r.items||[]); url = r.next; }
+    } catch(e){ stEl.textContent = 'Erro ao carregar playlists. Tente novamente.'; return; }
+    if (!pls.length){ stEl.textContent = 'Nenhuma playlist encontrada.'; return; }
+    stEl.hidden = true; gridEl.hidden = false;
+    gridEl.innerHTML = pls.map(pl => {
+      const img = pl.images && pl.images.length ? pl.images[pl.images.length-1].url : '';
+      return `<div class="im-pl-card" data-id="${esc(pl.id)}" data-name="${esc(pl.name)}" data-tot="${pl.tracks.total}"><div class="im-pl-cover"${img?` style="background-image:url('${esc(img)}')"`:''} ></div><div class="im-pl-name">${esc(pl.name)}</div><div class="im-pl-cnt">${pl.tracks.total} faixas</div></div>`;
+    }).join('');
+    gridEl.addEventListener('click', async e => {
+      const card = e.target.closest('.im-pl-card');
+      if (!card || card.dataset.fetching) return;
+      card.dataset.fetching = '1';
+      const plId = card.dataset.id, plName = card.dataset.name, plTot = parseInt(card.dataset.tot)||100;
+      gridEl.hidden = true; stEl.hidden = false;
+      stEl.innerHTML = `<b style="display:block;margin-bottom:6px">Buscando faixas de "${esc(plName)}"…</b><div class="pbar-wrap"><div id="im-pl-pbar" class="pbar-fill" style="width:0%"></div></div><p id="im-pl-ptxt" class="muted" style="margin:6px 0 0">0 de ${plTot}…</p>`;
+      const tk = await spotifyUserToken(); if (!tk){ stEl.textContent = 'Sessão expirou. Recarregue a página.'; return; }
+      let tracks = [];
+      try {
+        let url = `https://api.spotify.com/v1/playlists/${plId}/tracks?limit=100`;
+        while (url){
+          const r = await spotifyGetJSON(url, tk);
+          for (const it of (r.items||[])) if (it.track && it.track.id) tracks.push(it.track);
+          url = r.next;
+          const pct = Math.min(100, Math.round(tracks.length/plTot*100));
+          const pb = document.getElementById('im-pl-pbar'), pt = document.getElementById('im-pl-ptxt');
+          if (pb) pb.style.width = pct+'%'; if (pt) pt.textContent = `${tracks.length} de ${plTot} faixas`;
+          await new Promise(res => setTimeout(res, 0));
+        }
+      } catch(e2){ stEl.textContent = 'Erro ao buscar faixas. Tente novamente.'; gridEl.hidden = false; stEl.hidden = true; delete card.dataset.fetching; return; }
+      if (!tracks.length){ stEl.textContent = 'Playlist vazia ou sem faixas acessíveis.'; return; }
+      md.m.querySelectorAll('.im-src-tab').forEach(b => b.classList.toggle('im-src-tab-on', b.dataset.src==='link'));
+      imPlArea.hidden = true; imLinkArea.hidden = false;
+      ta.value = tracks.map(t => [t.name||'',(t.artists&&t.artists.length?t.artists[0].name:''),(t.album&&t.album.name?t.album.name:''),(t.duration_ms?fmtMs(t.duration_ms):'')].join('\t')).join('\n');
+      ta.dispatchEvent(new Event('input'));
+    });
+  }
   q("#sp-genre").checked = genreOn();
   q("#sp-genre").addEventListener("change", e => setGenreOn(e.target.checked));
   q("#sp-why").addEventListener("click", () => {
@@ -7757,6 +7828,16 @@ function openExampleNotice(){
   }
 
   /* ---- modal controls ---- */
+  const npmShuf2 = document.getElementById('npm-shuf2');
+  if (npmShuf2) npmShuf2.addEventListener('click', async () => {
+    try {
+      const token = await spotifyUserToken(); if (!token) return;
+      const next = !npmShuf2.classList.contains('npm-shuf-on');
+      npmShuf2.classList.toggle('npm-shuf-on', next);
+      await fetch(`https://api.spotify.com/v1/me/player/shuffle?state=${next}`, {method:'PUT', headers:{Authorization:`Bearer ${token}`}});
+      setTimeout(fetchQueue, 400);
+    } catch(e){ toast('Erro ao alterar aleatório.'); }
+  });
   if (npmPrev2) npmPrev2.addEventListener('click', () => { if (ctrlLocked || !checkSkipRate()) return; spCtrl('POST', 'previous'); });
   if (npmNext2) npmNext2.addEventListener('click', () => { if (ctrlLocked || !checkSkipRate()) return; spCtrl('POST', 'next'); });
   if (npmBk15) npmBk15.addEventListener('click', () => spSeek(-15000));
@@ -7939,8 +8020,9 @@ function openExampleNotice(){
   /* ---- catalog browser ---- */
   function npmBuildBrowseList(){
     if (!npmBrowseList) return;
+    const _T = npmPlOverrideT || T;
     const q = npmSearchQ.toLowerCase();
-    let rows = T.filter(t => {
+    let rows = _T.filter(t => {
       if (npmFilterArtist && !t.bands.some(b => b.toLowerCase() === npmFilterArtist.toLowerCase())) return false;
       if (q){
         const haystack = [t.title, t.bands.join(' '), t.album||''].join(' ').toLowerCase();
@@ -7959,7 +8041,7 @@ function openExampleNotice(){
       }
     }
     const _artistCountMap = {}, _yearCountMap = {}, _albumCountMap = {};
-    T.forEach(t => {
+    _T.forEach(t => {
       const a = (t.bands[0]||'').toLowerCase();
       _artistCountMap[a] = (_artistCountMap[a]||0) + 1;
       const y = t.date ? t.date.slice(0,4) : '—';
@@ -8033,7 +8115,7 @@ function openExampleNotice(){
       if (va > vb) return npmSortDir;
       return 0;
     });
-    if (npmBrowseCount) npmBrowseCount.textContent = rows.length < T.length ? `${rows.length} de ${T.length}` : T.length;
+    if (npmBrowseCount) npmBrowseCount.textContent = rows.length < _T.length ? `${rows.length} de ${_T.length}` : _T.length;
     const hasFilter = !!(npmSearchQ || npmFilterArtist || (npmFiltGenre && npmFiltGenre.value));
     if (npmBrowseClear) npmBrowseClear.hidden = !hasFilter;
     if (!rows.length){ npmBrowseList.innerHTML = '<tr><td colspan="6" class="npm-browse-empty">Nenhuma faixa encontrada</td></tr>'; return; }
@@ -8166,6 +8248,14 @@ function openExampleNotice(){
       if (npmPageRows.length > NPM_BATCH) npmStartSentinel();
     }
     if (isGroupMode) npmApplyCoversBatch();
+    /* disable sort headers when only 1 unique album or artist */
+    const hdrRow = document.getElementById('npm-browse-cols-hdr');
+    if (hdrRow){
+      const uniqueAlbums  = new Set(_T.map(t => t.album  || '')).size;
+      const uniqueArtists = new Set(_T.map(t => (t.bands && t.bands[0]) || '')).size;
+      hdrRow.querySelector('[data-sort="cor"]')   ?.classList.toggle('npm-col-sort-disabled', uniqueAlbums  <= 1);
+      hdrRow.querySelector('[data-sort="artist"]')?.classList.toggle('npm-col-sort-disabled', uniqueArtists <= 1);
+    }
   }
 
   async function npmPlayTrack(id){
@@ -8423,6 +8513,329 @@ function openExampleNotice(){
     npmUpdateSaveFav(inCatalog, exactTrack || null);
   }
 
+  /* ---- spotify playlists view ---- */
+  let npmPlData = null, npmPlCacheTs = 0, npmPlDetailId = null, npmPlDetailTracks = null, npmPlPlayIdx = -1, npmRightView = 'list';
+  let npmPlOverrideT = null, npmPlOverrideImgs = {};
+  let npmMySpotifyId = null;
+  let npmCurrentPlayCtx = null;
+  function npmUpdatePlPlayingState(ctxUri){
+    if (ctxUri === npmCurrentPlayCtx) return;
+    npmCurrentPlayCtx = ctxUri;
+    if (!npmPlListView) return;
+    npmPlListView.querySelectorAll('.npm-pl-row--playing').forEach(r => r.classList.remove('npm-pl-row--playing'));
+    if (!ctxUri || !ctxUri.startsWith('spotify:playlist:')) return;
+    const matchId = ctxUri.slice('spotify:playlist:'.length);
+    const row = npmPlListView.querySelector(`.npm-pl-row[data-id="${matchId}"]`);
+    if (row) row.classList.add('npm-pl-row--playing');
+  }
+  const NPM_PINNED_KEY = 'catalogo-musical:npm-pinned-pls';
+  let npmPinnedPls = (() => { try { return new Set(JSON.parse(localStorage.getItem(NPM_PINNED_KEY)||'[]')); } catch(e){ return new Set(); } })();
+  function saveNpmPinned(){ try { localStorage.setItem(NPM_PINNED_KEY, JSON.stringify([...npmPinnedPls])); } catch(e){} }
+
+  const NPM_PL_SCOPE_ERR = Symbol('scope');
+  async function npmFetchPlaylistsData(){
+    let token; try { token = await spotifyUserToken(); } catch(e) { return {err: `token: ${e.message}`}; }
+    if (!token) return null;
+    const now = Date.now();
+    if (npmPlData && now - npmPlCacheTs < 5 * 60 * 1000) return npmPlData;
+    try {
+      /* dispara /me em paralelo para obter o ID do usuário */
+      const mePromise = npmMySpotifyId ? null :
+        fetch('https://api.spotify.com/v1/me', {headers:{Authorization:`Bearer ${token}`}}).catch(() => null);
+      let pls = [], url = 'https://api.spotify.com/v1/me/playlists?limit=50';
+      while (url){
+        const r = await fetch(url, {headers:{Authorization:`Bearer ${token}`}});
+        if (r.status === 403) return NPM_PL_SCOPE_ERR;
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const j = await r.json(); pls = pls.concat(j.items||[]); url = j.next;
+      }
+      if (mePromise){
+        try {
+          const meR = await mePromise;
+          if (meR && meR.ok){ const meJ = await meR.json(); npmMySpotifyId = meJ.id || null; }
+        } catch(e){}
+      }
+      npmPlData = pls; npmPlCacheTs = Date.now(); return pls;
+    } catch(e){ return {err: e.message || String(e)}; }
+  }
+
+  async function npmFetchPlTracks(plId){
+    let token; try { token = await spotifyUserToken(); } catch(e){ return null; }
+    if (!token) return null;
+    const tracks = [];
+    const tryEndpoint = async (base) => {
+      let url = `${base}?limit=100`;
+      while (url){
+        const r = await fetch(url, {headers:{Authorization:`Bearer ${token}`}});
+        if (r.status === 403) return 403;
+        if (!r.ok) return null;
+        const j = await r.json();
+        for (const it of (j.items||[])){
+          const tr = it.item || it.track;
+          if (tr && tr.id) tracks.push(tr);
+        }
+        url = j.next;
+      }
+      return 200;
+    };
+    try {
+      /* tenta endpoint novo /items; se 403, tenta o antigo /tracks */
+      let status = await tryEndpoint(`https://api.spotify.com/v1/playlists/${plId}/items`);
+      if (status === 403){
+        tracks.length = 0;
+        status = await tryEndpoint(`https://api.spotify.com/v1/playlists/${plId}/tracks`);
+      }
+      if (status === 403) return {forbidden: true};
+      if (status === null) return null;
+    } catch(e){ return null; }
+    return tracks;
+  }
+
+  const npmPlPanel = document.getElementById('npm-playlists-panel');
+  const npmPlListView = document.getElementById('npm-pl-list-view');
+  const npmPlDetailView = document.getElementById('npm-pl-detail-view');
+  const npmPlDhCover = document.getElementById('npm-pl-dh-cover');
+  const npmPlDhName = document.getElementById('npm-pl-dh-name');
+  const npmPlDhCount = document.getElementById('npm-pl-dh-count');
+  const npmPlTracksEl = document.getElementById('npm-pl-tracks');
+  const npmPlBack = document.getElementById('npm-pl-back');
+  const npmPlPlayAll = document.getElementById('npm-pl-play-all');
+  const npmPlShuffle = document.getElementById('npm-pl-shuffle');
+
+  async function npmBuildPlaylistsView(){
+    if (!npmPlListView) return;
+    const browseHdr = document.getElementById('npm-browse-hdr');
+    const browseScroll = document.getElementById('npm-browse-scroll');
+    const catBackBar = document.getElementById('npm-catalog-back-bar');
+    if (browseHdr) browseHdr.hidden = true;
+    if (browseScroll) browseScroll.hidden = true;
+    if (catBackBar) catBackBar.hidden = true;
+    if (npmPlPanel) npmPlPanel.hidden = false;
+    if (npmPlDetailView) npmPlDetailView.hidden = true;
+    npmPlListView.hidden = false;
+    npmRightView = 'list';
+    if (npmPlData){ npmShowPlList(); return; }
+    npmPlListView.innerHTML = npmBuildCatalogCard() + '<p class="npm-pl-state" id="npm-pl-sp-state" style="padding:8px 16px;text-align:left;border-top:1px solid hsla(var(--h),40%,55%,.1);margin:4px 0 0">Carregando playlists do Spotify…</p>';
+    const setSpState = (html, isHtml = false) => { const el = document.getElementById('npm-pl-sp-state'); if (el) isHtml ? (el.innerHTML = html) : (el.textContent = html); };
+    try {
+      let token;
+      try { token = await spotifyUserToken(); } catch(e) { token = null; }
+      if (!token){
+        setSpState('Conta Spotify não conectada.<br><button class="pbtn" type="button" id="npm-pl-conn-btn" style="margin-top:8px;display:inline-block;font-size:11px;padding:4px 10px">Conectar ao Spotify</button>', true);
+        document.getElementById('npm-pl-conn-btn')?.addEventListener('click', () => openPlaylistAuthModal(null, null));
+        return;
+      }
+      const pls = await npmFetchPlaylistsData();
+      if (pls === NPM_PL_SCOPE_ERR){
+        setSpState('Sua conta Spotify precisa ser reconectada para acessar playlists.<br><button class="pbtn" type="button" id="npm-pl-reauth-btn" style="margin-top:8px;display:inline-block;font-size:11px;padding:4px 10px">Reconectar ao Spotify</button>', true);
+        document.getElementById('npm-pl-reauth-btn')?.addEventListener('click', () => { clearSpotifyOAuth(); renderSpAccountBar(); openPlaylistAuthModal(null, null); });
+        return;
+      }
+      if (pls && pls.err){ setSpState(`Erro: ${pls.err}`); return; }
+      if (!pls || !pls.length){ setSpState('Nenhuma playlist encontrada.'); return; }
+      npmShowPlList();
+    } catch(e){ setSpState(`Erro: ${e.message || String(e)}`); }
+  }
+
+  const NPM_CAT_ID = '__catalog__';
+  function npmBuildCatalogCard(){
+    const count = typeof T !== 'undefined' ? T.length : 0;
+    const pinned = npmPinnedPls.has(NPM_CAT_ID);
+    const pinBtn = `<button class="npm-pl-pin-btn${pinned?' npm-pl-pin-btn--active':''}" data-pin="${NPM_CAT_ID}" type="button" title="${pinned?'Desafixar':'Fixar no topo'}"><svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor"><path d="M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z"/></svg></button>`;
+    return `<div class="npm-pl-row npm-pl-catalog" data-catalog="1">
+      ${pinBtn}<div class="npm-pl-cover" style="background-image:url('img/logo.png');background-size:contain;background-repeat:no-repeat;background-position:center"><span class="npm-eq-anim"><i></i><i></i><i></i><i></i></span></div>
+      <div class="npm-pl-info"><div class="npm-pl-name">Catálogo</div><div class="npm-pl-cnt">Seu catálogo pessoal · ${count} faixas</div></div>
+      <button class="npm-pl-open-btn" type="button"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
+    </div>`;
+  }
+
+  function npmNavBackToList(){
+    const browseHdr = document.getElementById('npm-browse-hdr');
+    const browseScroll = document.getElementById('npm-browse-scroll');
+    const catBackBar = document.getElementById('npm-catalog-back-bar');
+    const catBackBtn = document.getElementById('npm-catalog-back');
+    if (browseHdr) browseHdr.hidden = true;
+    if (browseScroll) browseScroll.hidden = true;
+    if (catBackBar) catBackBar.hidden = true;
+    if (catBackBtn) catBackBtn.textContent = '← Playlists';
+    if (npmPlOverrideT){ npmPlOverrideT = null; npmPlOverrideImgs = {}; npmPlDetailId = null; npmFilterArtist = ''; if (npmFiltArtist) npmFiltArtist.value = ''; if (npmSearchInp){ npmSearchQ = ''; npmSearchInp.value = ''; } }
+    if (npmPlPanel) npmPlPanel.hidden = false;
+    if (npmPlListView) npmPlListView.hidden = false;
+    if (npmPlDetailView) npmPlDetailView.hidden = true;
+    npmRightView = 'list';
+  }
+
+  function npmOpenCatalog(){
+    const browseHdr = document.getElementById('npm-browse-hdr');
+    const browseScroll = document.getElementById('npm-browse-scroll');
+    const catBackBar = document.getElementById('npm-catalog-back-bar');
+    if (catBackBar) catBackBar.hidden = false;
+    if (browseHdr) browseHdr.hidden = false;
+    if (browseScroll) browseScroll.hidden = false;
+    if (npmPlPanel) npmPlPanel.hidden = true;
+    if (npmIsOpen) history.pushState({npmOpen: true, npmView: 'catalog'}, '', '#ouvindo-agora');
+    npmRightView = 'catalog';
+    npmBuildBrowseList();
+  }
+
+  function npmShowPlList(){
+    if (!npmPlListView) return;
+    const myId = npmMySpotifyId || loadSpotifyOAuth()?.profile?.id || '';
+    const catalogTot = typeof T !== 'undefined' ? T.length : 0;
+    const plTot = pl => pl.__cat ? pl._tot : (pl.tracks?.total ?? pl.items?.total ?? pl.total ?? 0);
+    const catObj = {__cat: true, id: NPM_CAT_ID, _tot: catalogTot};
+    const allItems = [catObj, ...(npmPlData || [])];
+    allItems.sort((a, b) => {
+      const isMineA = a.__cat || !myId || a.owner?.id === myId;
+      const isMineB = b.__cat || !myId || b.owner?.id === myId;
+      const aPinned = isMineA && npmPinnedPls.has(a.id);
+      const bPinned = isMineB && npmPinnedPls.has(b.id);
+      if (aPinned !== bPinned) return aPinned ? -1 : 1;
+      if (isMineA !== isMineB) return isMineA ? -1 : 1;
+      return plTot(b) - plTot(a);
+    });
+    const PIN_SVG = `<svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor"><path d="M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z"/></svg>`;
+    const html = allItems.map(pl => {
+      if (pl.__cat) return npmBuildCatalogCard();
+      const img = pl.images && pl.images.length ? pl.images[pl.images.length-1].url : '';
+      const tot = plTot(pl);
+      const isMine = !myId || pl.owner?.id === myId;
+      const pinned = isMine && npmPinnedPls.has(pl.id);
+      const foreignAttr = isMine ? '' : ' data-foreign="1"';
+      const lockBadge = isMine ? '' : '<span class="npm-pl-lock" title="Playlist de outro usuário — acesso restrito no modo de desenvolvimento">🔒</span>';
+      const isPlaying = npmCurrentPlayCtx === `spotify:playlist:${pl.id}`;
+      const pinBtn = isMine ? `<button class="npm-pl-pin-btn${pinned?' npm-pl-pin-btn--active':''}" data-pin="${esc(pl.id)}" type="button" title="${pinned?'Desafixar':'Fixar no topo'}">${PIN_SVG}</button>` : '<div class="npm-pl-pin-gap"></div>';
+      return `<div class="npm-pl-row${isMine?'':' npm-pl-row--foreign'}${isPlaying?' npm-pl-row--playing':''}" data-id="${esc(pl.id)}" data-name="${esc(pl.name)}" data-tot="${tot}" data-img="${esc(img)}"${foreignAttr}>
+        ${pinBtn}<div class="npm-pl-cover"${img?` style="background-image:url('${esc(img)}')"`:''} ><span class="npm-eq-anim"><i></i><i></i><i></i><i></i></span></div>
+        <div class="npm-pl-info"><div class="npm-pl-name">${esc(pl.name)}${lockBadge}</div><div class="npm-pl-cnt">${tot} faixas · de ${esc(pl.owner?.display_name||pl.owner?.id||'?')}</div></div>
+        <button class="npm-pl-open-btn" type="button"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
+      </div>`;
+    }).join('');
+    npmPlListView.innerHTML = html;
+  }
+
+  async function npmOpenPlaylist(id, name, img, total){
+    npmPlDetailId = id; npmPlPlayIdx = -1; npmRightView = 'detail';
+    if (npmIsOpen) history.pushState({npmOpen: true, npmView: 'detail'}, '', '#ouvindo-agora');
+    /* show browse area with loading state */
+    const browseHdr = document.getElementById('npm-browse-hdr');
+    const browseScroll = document.getElementById('npm-browse-scroll');
+    const catBackBar = document.getElementById('npm-catalog-back-bar');
+    const catBackBtn = document.getElementById('npm-catalog-back');
+    if (catBackBtn) catBackBtn.textContent = `← ${name}`;
+    if (catBackBar) catBackBar.hidden = false;
+    if (browseHdr) browseHdr.hidden = false;
+    if (browseScroll) browseScroll.hidden = false;
+    if (npmPlPanel) npmPlPanel.hidden = true;
+    if (npmBrowseList) npmBrowseList.innerHTML = '<tr><td colspan="6" class="npm-browse-empty">Carregando faixas…</td></tr>';
+    const tracks = await npmFetchPlTracks(id);
+    if (!tracks){
+      if (npmBrowseList) npmBrowseList.innerHTML = '<tr><td colspan="6" class="npm-browse-empty">Erro ao carregar faixas.</td></tr>';
+      return;
+    }
+    if (tracks.forbidden){
+      if (npmBrowseList) npmBrowseList.innerHTML = `<tr><td colspan="6" class="npm-browse-empty" style="padding:20px 16px;line-height:1.6">
+        🔒 Sem acesso às faixas desta playlist.<br>
+        <span style="font-size:10px;opacity:.7">Playlist privada de outro usuário. Para acessar, adicione o criador ao painel do Spotify Developer, ou converta a playlist para pública.</span>
+      </td></tr>`;
+      return;
+    }
+    if (!tracks.length){
+      if (npmBrowseList) npmBrowseList.innerHTML = '<tr><td colspan="6" class="npm-browse-empty">Nenhuma faixa encontrada.</td></tr>';
+      return;
+    }
+    npmOpenSpPlaylistBrowse(tracks);
+  }
+
+  function npmOpenSpPlaylistBrowse(spTracks){
+    const imgs = {};
+    npmPlOverrideT = spTracks.map((t, i) => {
+      const ia = t.album && t.album.images;
+      if (ia && ia.length) imgs[i] = ia[ia.length - 1].url;
+      return {
+        n: i + 1,
+        title: t.name || '',
+        bands: t.artists ? t.artists.map(a => a.name) : ['—'],
+        album: t.album ? (t.album.name || '—') : '—',
+        date: t.album ? (t.album.release_date || '') : '',
+        sec: t.duration_ms ? Math.round(t.duration_ms / 1000) : 0,
+        m: { id: t.id, spotifyUri: t.uri, aid: [] }
+      };
+    });
+    npmPlOverrideImgs = imgs;
+    npmBuildBrowseList();
+    requestAnimationFrame(() => {
+      if (!npmBrowseList) return;
+      npmBrowseList.querySelectorAll('.npm-trow').forEach(row => {
+        const ri = parseInt(row.dataset.ri);
+        const imgUrl = npmPlOverrideImgs[ri];
+        if (!imgUrl) return;
+        const bg = row.querySelector('.npm-trow-art-bg');
+        if (bg && !bg.dataset.cv){ bg.style.backgroundImage = `url('${imgUrl}')`; bg.dataset.cv = '1'; }
+      });
+    });
+  }
+
+  function npmRenderPlTracks(){
+    if (!npmPlTracksEl || !npmPlDetailTracks) return;
+    if (!npmPlDetailTracks.length){ npmPlTracksEl.innerHTML = '<p class="npm-pl-state" style="padding:16px">Nenhuma faixa.</p>'; return; }
+    const hdr = `<table class="npm-browse-table" style="table-layout:fixed;width:100%"><thead><tr>
+      <th class="npm-col-n">#</th>
+      <th class="npm-col-art">Álbum</th>
+      <th class="npm-col-nm">Música</th>
+      <th class="npm-col-ar">Artista</th>
+      <th class="npm-col-yr">Ano</th>
+      <th class="npm-col-dur">Dur</th>
+    </tr></thead><tbody>`;
+    const rows = npmPlDetailTracks.map((t, i) => {
+      const playing = npmPlPlayIdx === i;
+      const artists = t.artists && t.artists.length ? t.artists.map(a => esc(a.name)).join(', ') : '';
+      const dur = t.duration_ms ? fmtMs(t.duration_ms) : '';
+      const imgs = t.album && t.album.images;
+      const img = imgs && imgs.length ? imgs[imgs.length - 1].url : '';
+      const year = t.album && t.album.release_date ? t.album.release_date.slice(0, 4) : '—';
+      return `<tr class="npm-trow${playing?' npm-trow--playing':''}" data-idx="${i}" data-uri="${esc(t.uri||'')}">
+        <td class="npm-trow-n">${i+1}</td>
+        <td class="npm-trow-art"><div class="npm-trow-art-bg"${img?` style="background-image:url('${esc(img)}')"`:''}></div></td>
+        <td class="npm-col-nm"><div class="npm-trow-info"><span class="npm-trow-nm">${esc(t.name||'')}</span><span class="npm-trow-alb">${esc(t.album&&t.album.name?t.album.name:'')}</span></div></td>
+        <td class="npm-trow-ar">${esc(artists)}</td>
+        <td class="npm-trow-yr">${year}</td>
+        <td class="npm-trow-dur">${dur}</td>
+      </tr>`;
+    }).join('');
+    npmPlTracksEl.innerHTML = hdr + rows + '</tbody></table>';
+  }
+
+  async function npmPlayContext(contextUri, shuffle){
+    try {
+      const token = await spotifyUserToken(); if (!token) return;
+      await fetch(`https://api.spotify.com/v1/me/player/shuffle?state=${shuffle}`, {method:'PUT', headers:{Authorization:`Bearer ${token}`}});
+      await fetch('https://api.spotify.com/v1/me/player/play', {method:'PUT', headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'}, body:JSON.stringify({context_uri: contextUri})});
+      toast(shuffle ? 'Aleatório iniciado ✓' : 'Playlist iniciada ✓');
+    } catch(e){ toast('Erro ao iniciar reprodução.'); }
+  }
+
+  async function npmPlayCatalogTracks(shuffle){
+    const allTracks = typeof T !== 'undefined' ? T : [];
+    let uris = allTracks.map(t => t.m && (t.m.spotifyUri || (t.m.id && `spotify:track:${t.m.id}`))).filter(Boolean);
+    if (!uris.length){ toast('Nenhuma faixa com URI do Spotify no catálogo.'); return; }
+    if (shuffle) uris = uris.slice().sort(() => Math.random() - 0.5);
+    try {
+      const token = await spotifyUserToken(); if (!token) return;
+      await fetch(`https://api.spotify.com/v1/me/player/shuffle?state=${shuffle}`, {method:'PUT', headers:{Authorization:`Bearer ${token}`}});
+      await fetch('https://api.spotify.com/v1/me/player/play', {method:'PUT', headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'}, body:JSON.stringify({uris: uris.slice(0, 100)})});
+      toast(shuffle ? 'Aleatório iniciado ✓' : 'Catálogo iniciado ✓');
+    } catch(e){ toast('Erro ao iniciar reprodução.'); }
+  }
+
+  async function npmPlayFromPl(uri, idx){
+    try {
+      const token = await spotifyUserToken(); if (!token) return;
+      await fetch('https://api.spotify.com/v1/me/player/play', {method:'PUT', headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'}, body:JSON.stringify({context_uri:`spotify:playlist:${npmPlDetailId}`, offset:{uri}})});
+      npmPlPlayIdx = idx; npmRenderPlTracks(); toast('Tocando…');
+    } catch(e){ toast('Erro ao tocar faixa.'); }
+  }
+
   /* ---- open / close page ---- */
   const npmBack = document.getElementById('npm-back');
   const npmMobTabs = document.querySelectorAll('.npm-mtab');
@@ -8464,7 +8877,8 @@ function openExampleNotice(){
     }
     /* async + browse */
     npmFetchQueue();
-    npmBuildBrowseList();
+    if (npmRightView === 'catalog') npmBuildBrowseList();
+    else if (npmRightView !== 'detail') npmBuildPlaylistsView();
   }
   function closeNpPage(goBack = true){
     if (!npmBg || !npmIsOpen) return;
@@ -8478,7 +8892,9 @@ function openExampleNotice(){
   if (npmBack) npmBack.addEventListener('click', () => closeNpPage());
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && npmIsOpen){ e.stopPropagation(); closeNpPage(); } }, true);
   window.addEventListener('popstate', () => {
-    if (npmIsOpen && location.hash !== '#ouvindo-agora') closeNpPage(false);
+    if (!npmIsOpen) return;
+    if (location.hash !== '#ouvindo-agora') { closeNpPage(false); return; }
+    if (npmRightView === 'detail' || npmRightView === 'catalog') npmNavBackToList();
   });
   npmMobTabs.forEach(tab => {
     tab.addEventListener('click', () => {
@@ -8489,6 +8905,148 @@ function openExampleNotice(){
       if (npmRightCol) npmRightCol.classList.toggle('npm-col-hidden', col !== 'right');
     });
   });
+  /* ---- playlists panel event wiring ---- */
+  document.getElementById('npm-catalog-back')?.addEventListener('click', () => {
+    if (history.state?.npmView) history.back(); else npmNavBackToList();
+  });
+  /* ---- context menu ---- */
+  let npmCtxMenuEl = null;
+  function npmHidePlCtxMenu(){ if (npmCtxMenuEl) npmCtxMenuEl.hidden = true; }
+  function npmShowPlCtxMenu(x, y, row){
+    if (!npmCtxMenuEl){
+      npmCtxMenuEl = document.createElement('div');
+      npmCtxMenuEl.className = 'npm-pl-ctx-menu';
+      npmCtxMenuEl.hidden = true;
+      document.body.appendChild(npmCtxMenuEl);
+      document.addEventListener('mousedown', ev => { if (npmCtxMenuEl && !npmCtxMenuEl.contains(ev.target)) npmHidePlCtxMenu(); });
+      document.addEventListener('keydown', ev => { if (ev.key === 'Escape') npmHidePlCtxMenu(); });
+    }
+    const isCat = !!row.dataset.catalog, isForeign = !!row.dataset.foreign;
+    const id = row.dataset.id, name = row.dataset.name, img = row.dataset.img, tot = parseInt(row.dataset.tot)||0;
+    const pinId = isCat ? NPM_CAT_ID : id;
+    const pinned = npmPinnedPls.has(pinId);
+    const PIN_ICO  = `<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z"/></svg>`;
+    const PLAY_ICO = `<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>`;
+    const SHUF_ICO = `<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg>`;
+    const OPEN_ICO = `<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z"/></svg>`;
+    let html = '';
+    if (!isForeign) html += `<button class="npm-ctx-item" data-ctx="pin">${PIN_ICO}${pinned?'Desafixar':'Fixar no topo'}</button><div class="npm-ctx-sep"></div>`;
+    html += `<button class="npm-ctx-item" data-ctx="play">${PLAY_ICO}Tocar agora</button>`;
+    html += `<button class="npm-ctx-item" data-ctx="shuffle">${SHUF_ICO}Tocar aleatório</button>`;
+    if (!isForeign){ html += `<div class="npm-ctx-sep"></div>`; html += `<button class="npm-ctx-item" data-ctx="open">${OPEN_ICO}${isCat?'Ver músicas':'Ver faixas'}</button>`; }
+    npmCtxMenuEl.innerHTML = html;
+    npmCtxMenuEl.hidden = false;
+    npmCtxMenuEl.style.left = '0'; npmCtxMenuEl.style.top = '0';
+    const mw = npmCtxMenuEl.offsetWidth, mh = npmCtxMenuEl.offsetHeight;
+    npmCtxMenuEl.style.left = Math.min(x, window.innerWidth  - mw - 8) + 'px';
+    npmCtxMenuEl.style.top  = Math.min(y, window.innerHeight - mh - 8) + 'px';
+    npmCtxMenuEl.onclick = ev => {
+      const btn = ev.target.closest('[data-ctx]');
+      if (!btn) return;
+      npmHidePlCtxMenu();
+      const a = btn.dataset.ctx;
+      if (a === 'pin'){ if (npmPinnedPls.has(pinId)) npmPinnedPls.delete(pinId); else npmPinnedPls.add(pinId); saveNpmPinned(); npmShowPlList(); }
+      else if (a === 'play')    isCat ? npmPlayCatalogTracks(false) : npmPlayContext(`spotify:playlist:${id}`, false);
+      else if (a === 'shuffle') isCat ? npmPlayCatalogTracks(true)  : npmPlayContext(`spotify:playlist:${id}`, true);
+      else if (a === 'open'){ if (isCat) npmOpenCatalog(); else npmOpenPlaylist(id, name, img, tot); }
+    };
+  }
+
+  let npmPlClickTimer = null;
+  function npmPlDoOpen(isCat, isForeign, id, name, img, tot){
+    if (isCat) { npmOpenCatalog(); return; }
+    if (isForeign) return;
+    npmOpenPlaylist(id, name, img, tot);
+  }
+  if (npmPlListView) npmPlListView.addEventListener('click', e => {
+    const pinBtn = e.target.closest('[data-pin]');
+    if (pinBtn){
+      e.stopPropagation();
+      const id = pinBtn.dataset.pin;
+      if (npmPinnedPls.has(id)) npmPinnedPls.delete(id); else npmPinnedPls.add(id);
+      saveNpmPinned(); npmShowPlList(); return;
+    }
+    const row = e.target.closest('.npm-pl-row');
+    if (!row) return;
+    /* botão ▶ abre imediato sem timer; para playlists de outros, toca direto */
+    if (e.target.closest('.npm-pl-open-btn')){
+      if (npmPlClickTimer){ clearTimeout(npmPlClickTimer); npmPlClickTimer = null; }
+      if (row.dataset.foreign){ npmPlayContext(`spotify:playlist:${row.dataset.id}`, false); return; }
+      npmPlDoOpen(!!row.dataset.catalog, !!row.dataset.foreign, row.dataset.id, row.dataset.name, row.dataset.img, parseInt(row.dataset.tot)||0);
+      return;
+    }
+    /* segundo clique de duplo-clique — cancela o timer e deixa o dblclick tratar */
+    if (npmPlClickTimer){ clearTimeout(npmPlClickTimer); npmPlClickTimer = null; return; }
+    /* primeiro clique — aguarda para ver se vira duplo */
+    const isCat = !!row.dataset.catalog, isForeign = !!row.dataset.foreign;
+    const id = row.dataset.id, name = row.dataset.name, img = row.dataset.img, tot = parseInt(row.dataset.tot)||0;
+    npmPlClickTimer = setTimeout(() => { npmPlClickTimer = null; npmPlDoOpen(isCat, isForeign, id, name, img, tot); }, 240);
+  });
+  if (npmPlListView) npmPlListView.addEventListener('contextmenu', e => {
+    const row = e.target.closest('.npm-pl-row');
+    if (!row) return;
+    e.preventDefault();
+    npmShowPlCtxMenu(e.clientX, e.clientY, row);
+  });
+  if (npmPlListView) npmPlListView.addEventListener('dblclick', e => {
+    if (e.target.closest('[data-pin]') || e.target.closest('.npm-pl-open-btn')) return;
+    const row = e.target.closest('.npm-pl-row');
+    if (!row || row.dataset.foreign || row.dataset.catalog) return;
+    if (npmPlClickTimer){ clearTimeout(npmPlClickTimer); npmPlClickTimer = null; }
+    npmPlayContext(`spotify:playlist:${row.dataset.id}`, false);
+  });
+  if (npmPlBack) npmPlBack.addEventListener('click', () => {
+    if (history.state?.npmView) history.back(); else npmNavBackToList();
+  });
+  if (npmPlPlayAll) npmPlPlayAll.addEventListener('click', () => {
+    if (!npmPlDetailId) return;
+    npmPlayContext(`spotify:playlist:${npmPlDetailId}`, false);
+  });
+  if (npmPlShuffle) npmPlShuffle.addEventListener('click', () => {
+    if (!npmPlDetailId) return;
+    npmPlayContext(`spotify:playlist:${npmPlDetailId}`, true);
+  });
+  if (npmPlTracksEl) npmPlTracksEl.addEventListener('click', e => {
+    const row = e.target.closest('.npm-trow');
+    if (!row || !npmPlDetailTracks) return;
+    const idx = parseInt(row.dataset.idx);
+    const t = npmPlDetailTracks[idx];
+    if (!t) return;
+    npmShowPlRowMenu(e, t, idx);
+  });
+
+  function npmShowPlRowMenu(e, t, idx){
+    if (!npmRowMenu) return;
+    e.stopPropagation();
+    const artists = t.artists ? t.artists.map(a => esc(a.name)).join(', ') : '';
+    const spUrl = t.external_urls && t.external_urls.spotify ? t.external_urls.spotify : '';
+    const icon = {
+      play: '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>',
+      sp:   '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z"/></svg>',
+      copy: '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>'
+    };
+    const items = [
+      `<button class="npm-rmenu-btn" data-action="pl-play">${icon.play} Tocar</button>`,
+    ];
+    if (spUrl) items.push(`<a class="npm-rmenu-btn" href="${esc(spUrl)}" target="_blank" rel="noopener">${icon.sp} Abrir no Spotify</a>`);
+    items.push(`<div class="npm-rmenu-sep"></div>`);
+    items.push(`<button class="npm-rmenu-btn" data-action="pl-copy">${icon.copy} Copiar nome</button>`);
+    npmRowMenu.innerHTML = items.join('');
+    npmRowMenu.hidden = false;
+    const W = window.innerWidth, H = window.innerHeight;
+    const mw = 190, mh = npmRowMenu.offsetHeight || 120;
+    const x = Math.min(e.clientX, W - mw - 8);
+    const y = e.clientY + mh > H - 8 ? e.clientY - mh : e.clientY + 4;
+    npmRowMenu.style.left = x + 'px'; npmRowMenu.style.top = y + 'px';
+    npmRowMenu.querySelectorAll('.npm-rmenu-btn[data-action]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        npmHideRowMenu();
+        if (btn.dataset.action === 'pl-play') npmPlayFromPl(t.uri, idx);
+        else if (btn.dataset.action === 'pl-copy') navigator.clipboard?.writeText(t.name || '');
+      });
+    });
+  }
+
   /* clean hash on load if page was refreshed with #ouvindo-agora */
   if (location.hash === '#ouvindo-agora') history.replaceState(null, '', location.pathname + location.search);
   document.addEventListener('keydown', e => {
@@ -8515,6 +9073,11 @@ function openExampleNotice(){
       const d = await r.json();
       if (!d || !d.item){ el.hidden = true; return; }
       setPlaying(d.is_playing);
+      npmUpdatePlPlayingState(d.context?.uri || null);
+      const _shufBtn = document.getElementById('npm-shuf2');
+      const _prevShuf = _shufBtn ? _shufBtn.classList.contains('npm-shuf-on') : null;
+      if (_shufBtn) _shufBtn.classList.toggle('npm-shuf-on', !!d.shuffle_state);
+      if (_prevShuf !== null && _prevShuf !== !!d.shuffle_state) fetchQueue();
       const _inSeekCooldown = Date.now() - _seekTs < 1500;
       if (!_inSeekCooldown) { lastProgressMs = d.progress_ms; lastProgressTs = Date.now(); }
       const track = d.item;
