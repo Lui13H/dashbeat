@@ -722,7 +722,8 @@ const wave = $("#wave");
     const h = Math.max(6, 100 * t.sec / maxS);
     r.setAttribute("x", i + .18); r.setAttribute("width", .64); r.setAttribute("y", 100 - h); r.setAttribute("height", h); r.setAttribute("rx", .3);
     const ratio = t.sec / maxS;
-    r.style.fill = `hsl(calc(var(--h) + ${Math.round(5 - 10 * ratio)}), 70%, ${Math.round(28 + 30 * (1 - ratio))}%)`;
+    r.style.setProperty('--bh', Math.round(5 - 10 * ratio));
+    r.style.setProperty('--bl', Math.round(28 + 30 * (1 - ratio)) + '%');
     r.style.transform = "scaleY(0)"; r.style.transitionDelay = (i * 2.2) + "ms";
     wave.appendChild(r); t._w = r;
   });
@@ -7620,6 +7621,7 @@ function openExampleNotice(){
   const npmOpenSp = document.getElementById('npm-open-sp');
   const npmCat = document.getElementById('npm-cat');
   const npmQList = document.getElementById('npm-q-list');
+  if (npmQList) new IntersectionObserver(([e]) => { npmQueueVisible = e.isIntersecting; }, {threshold: 0.1}).observe(npmQList);
   const npmClose = null; /* removed: replaced by npm-back */
 
   const PLAY_PATH = 'M8 5v14l11-7z';
@@ -7632,6 +7634,7 @@ function openExampleNotice(){
   let lastProgressMs = 0, lastProgressTs = 0, lastDurationMs = 0, lastVolumePercent = 50;
   let lastTrackData = null;
   let npmIsOpen = false;
+  let npmQueueVisible = false;
   let npmLiked = false;
   let npWasDragging = false;
   let npFollowMode = false;
@@ -8428,9 +8431,9 @@ function openExampleNotice(){
   });
 
   /* ---- queue fetch ---- */
-  async function npmFetchQueue(){
+  async function npmFetchQueue(silent = false){
     if (!npmQList) return;
-    npmQList.innerHTML = '<span class="npm-q-loading">Carregando…</span>';
+    if (!silent) npmQList.innerHTML = '<span class="npm-q-loading">Carregando…</span>';
     try {
       const token = await spotifyUserToken(); if (!token){ npmQList.innerHTML = '<span class="npm-q-empty">Sem autenticação</span>'; return; }
       const r = await fetch('https://api.spotify.com/v1/me/player/queue', {headers:{Authorization:`Bearer ${token}`}});
@@ -8522,15 +8525,46 @@ function openExampleNotice(){
     if (ctxUri === npmCurrentPlayCtx) return;
     npmCurrentPlayCtx = ctxUri;
     if (!npmPlListView) return;
-    npmPlListView.querySelectorAll('.npm-pl-row--playing').forEach(r => r.classList.remove('npm-pl-row--playing'));
+    npmPlListView.querySelectorAll('.npm-pl-row--playing,.npm-pl-card--playing').forEach(r => r.classList.remove('npm-pl-row--playing','npm-pl-card--playing'));
     if (!ctxUri || !ctxUri.startsWith('spotify:playlist:')) return;
     const matchId = ctxUri.slice('spotify:playlist:'.length);
-    const row = npmPlListView.querySelector(`.npm-pl-row[data-id="${matchId}"]`);
-    if (row) row.classList.add('npm-pl-row--playing');
+    const row = npmPlListView.querySelector(`.npm-pl-row[data-id="${matchId}"],.npm-pl-card[data-id="${matchId}"]`);
+    if (row) row.classList.add(row.classList.contains('npm-pl-card') ? 'npm-pl-card--playing' : 'npm-pl-row--playing');
   }
-  const NPM_PINNED_KEY = 'catalogo-musical:npm-pinned-pls';
-  let npmPinnedPls = (() => { try { return new Set(JSON.parse(localStorage.getItem(NPM_PINNED_KEY)||'[]')); } catch(e){ return new Set(); } })();
-  function saveNpmPinned(){ try { localStorage.setItem(NPM_PINNED_KEY, JSON.stringify([...npmPinnedPls])); } catch(e){} }
+  const NPM_VIEW_KEY = 'catalogo-musical:npm-view-mode';
+  let npmViewMode = (() => { try { return localStorage.getItem(NPM_VIEW_KEY) || 'list'; } catch(e){ return 'list'; } })();
+  const NPM_ORDER_KEY = 'catalogo-musical:npm-playlist-order';
+  let npmPlOrder = (() => { try { return JSON.parse(localStorage.getItem(NPM_ORDER_KEY)||'null'); } catch(e){ return null; } })();
+  function npmSavePlOrder(ids){ npmPlOrder = ids; try { localStorage.setItem(NPM_ORDER_KEY, JSON.stringify(ids)); } catch(e){} }
+  function npmApplyOrder(items){
+    if (!npmPlOrder || !npmPlOrder.length) return items;
+    const idx = {};
+    npmPlOrder.forEach((id, i) => idx[id] = i);
+    return items.slice().sort((a, b) => {
+      const ia = idx[a.__cat ? NPM_CAT_ID : a.id];
+      const ib = idx[b.__cat ? NPM_CAT_ID : b.id];
+      if (ia === undefined && ib === undefined) return 0;
+      if (ia === undefined) return 1;
+      if (ib === undefined) return -1;
+      return ia - ib;
+    });
+  }
+  function npmSetViewMode(mode){
+    npmViewMode = mode;
+    try { localStorage.setItem(NPM_VIEW_KEY, mode); } catch(e){}
+    const btnList = document.getElementById('npm-vt-list');
+    const btnGrid = document.getElementById('npm-vt-grid');
+    if (btnList) btnList.classList.toggle('npm-vt-btn--active', mode === 'list');
+    if (btnGrid) btnGrid.classList.toggle('npm-vt-btn--active', mode === 'grid');
+    if (npmPlData) npmShowPlList();
+  }
+  document.getElementById('npm-vt-list')?.addEventListener('click', () => npmSetViewMode('list'));
+  document.getElementById('npm-vt-grid')?.addEventListener('click', () => npmSetViewMode('grid'));
+  /* aplica estado inicial dos botões conforme preferência salva */
+  if (npmViewMode === 'grid'){
+    document.getElementById('npm-vt-list')?.classList.remove('npm-vt-btn--active');
+    document.getElementById('npm-vt-grid')?.classList.add('npm-vt-btn--active');
+  }
 
   const NPM_PL_SCOPE_ERR = Symbol('scope');
   async function npmFetchPlaylistsData(){
@@ -8602,6 +8636,145 @@ function openExampleNotice(){
   const npmPlPlayAll = document.getElementById('npm-pl-play-all');
   const npmPlShuffle = document.getElementById('npm-pl-shuffle');
 
+  /* ---- drag-to-reorder (iOS homescreen style) ---- */
+  (function npmInitPlDrag(){
+    if (!npmPlListView) return;
+    let ghost = null, srcEl = null, holdTimer = null;
+    let oX = 0, oY = 0;
+    let active = false;
+    let lastTargetEl = null;
+    let didDrag = false;
+
+    function itemSel(){ return npmViewMode === 'grid' ? '.npm-pl-card' : '.npm-pl-row'; }
+    function allItems(){ return [...npmPlListView.querySelectorAll(itemSel())]; }
+
+    function snapRects(els){ return els.map(el => ({ el, rect: el.getBoundingClientRect() })); }
+
+    function flipAnimate(before, after){
+      before.forEach(({ el, rect: r0 }) => {
+        const r1 = after.find(x => x.el === el)?.rect;
+        if (!r1) return;
+        const dx = r0.left - r1.left, dy = r0.top - r1.top;
+        if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+        el.style.transition = 'none';
+        el.style.transform = `translate(${dx}px,${dy}px)`;
+        el.getBoundingClientRect();
+        el.style.transition = 'transform .18s ease';
+        el.style.transform = '';
+      });
+    }
+
+    function activate(el, cx, cy){
+      active = true;
+      didDrag = false;
+      srcEl = el;
+      const rect = el.getBoundingClientRect();
+      oX = cx - rect.left;
+      oY = cy - rect.top;
+
+      ghost = el.cloneNode(true);
+      ghost.classList.add('npm-drag-ghost-el');
+      ghost.style.left  = rect.left + 'px';
+      ghost.style.top   = rect.top  + 'px';
+      ghost.style.width = rect.width + 'px';
+      ghost.style.height= rect.height + 'px';
+      document.body.appendChild(ghost);
+
+      el.classList.add('npm-drag-src');
+      npmPlListView.classList.add('npm-drag-active');
+      navigator.vibrate && navigator.vibrate(30);
+    }
+
+    function deactivate(commit){
+      if (!active) return;
+      active = false;
+
+      const rect = srcEl.getBoundingClientRect();
+      ghost.style.transition = 'left .18s ease, top .18s ease, transform .18s ease, opacity .15s .05s';
+      ghost.style.left    = rect.left + 'px';
+      ghost.style.top     = rect.top  + 'px';
+      ghost.style.transform = 'scale(1)';
+      ghost.style.opacity = '0';
+      setTimeout(() => { ghost?.remove(); ghost = null; }, 220);
+
+      srcEl.classList.remove('npm-drag-src');
+      npmPlListView.classList.remove('npm-drag-active');
+      allItems().forEach(el => { el.style.transition = ''; el.style.transform = ''; });
+
+      if (commit){
+        const ids = allItems().map(el => el.dataset.id || NPM_CAT_ID);
+        npmSavePlOrder(ids);
+      }
+      srcEl = null; lastTargetEl = null; didDrag = false;
+    }
+
+    npmPlListView.addEventListener('pointerdown', e => {
+      const item = e.target.closest(itemSel());
+      if (!item || item.dataset.foreign) return;
+      if (e.target.closest('.npm-pl-open-btn')) return;
+      clearTimeout(holdTimer);
+      const cx = e.clientX, cy = e.clientY;
+      holdTimer = setTimeout(() => { activate(item, cx, cy); }, e.pointerType === 'mouse' ? 100 : 260);
+    });
+
+    npmPlListView.addEventListener('pointermove', e => {
+      if (!active) {
+        if (holdTimer && (Math.abs(e.movementX) > 6 || Math.abs(e.movementY) > 6)){
+          clearTimeout(holdTimer); holdTimer = null;
+        }
+        return;
+      }
+      e.preventDefault();
+      didDrag = true;
+
+      ghost.style.left = (e.clientX - oX) + 'px';
+      ghost.style.top  = (e.clientY - oY) + 'px';
+
+      const gRect = ghost.getBoundingClientRect();
+      const gCX = gRect.left + gRect.width  / 2;
+      const gCY = gRect.top  + gRect.height / 2;
+
+      let nearest = null, minD = Infinity;
+      allItems().filter(el => el !== srcEl).forEach(el => {
+        const r = el.getBoundingClientRect();
+        const d = Math.hypot(gCX - (r.left + r.width/2), gCY - (r.top + r.height/2));
+        if (d < minD){ minD = d; nearest = el; }
+      });
+
+      if (nearest && nearest !== lastTargetEl){
+        if (lastTargetEl) {
+          const rL = lastTargetEl.getBoundingClientRect();
+          const dL = Math.hypot(gCX - (rL.left + rL.width/2), gCY - (rL.top + rL.height/2));
+          if (dL - minD < 28) return;
+        }
+        lastTargetEl = nearest;
+        const before = snapRects(allItems().filter(el => el !== srcEl));
+        const items = allItems();
+        const srcIdx = items.indexOf(srcEl);
+        const tgtIdx = items.indexOf(nearest);
+        if (tgtIdx > srcIdx) nearest.after(srcEl); else nearest.before(srcEl);
+        const after = snapRects(allItems().filter(el => el !== srcEl));
+        flipAnimate(before, after);
+      }
+    }, { passive: false });
+
+    document.addEventListener('pointerup', e => {
+      clearTimeout(holdTimer); holdTimer = null;
+      if (!active) return;
+      deactivate(true);
+      if (didDrag) {
+        const suppress = ev => { ev.stopImmediatePropagation(); npmPlListView.removeEventListener('click', suppress, true); };
+        npmPlListView.addEventListener('click', suppress, { capture: true, once: true });
+      }
+    });
+
+    document.addEventListener('pointercancel', () => {
+      clearTimeout(holdTimer); holdTimer = null;
+      if (active) deactivate(false);
+    });
+  })();
+  /* ---- fim drag-to-reorder ---- */
+
   async function npmBuildPlaylistsView(){
     if (!npmPlListView) return;
     const browseHdr = document.getElementById('npm-browse-hdr');
@@ -8640,10 +8813,8 @@ function openExampleNotice(){
   const NPM_CAT_ID = '__catalog__';
   function npmBuildCatalogCard(){
     const count = typeof T !== 'undefined' ? T.length : 0;
-    const pinned = npmPinnedPls.has(NPM_CAT_ID);
-    const pinBtn = `<button class="npm-pl-pin-btn${pinned?' npm-pl-pin-btn--active':''}" data-pin="${NPM_CAT_ID}" type="button" title="${pinned?'Desafixar':'Fixar no topo'}"><svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor"><path d="M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z"/></svg></button>`;
     return `<div class="npm-pl-row npm-pl-catalog" data-catalog="1">
-      ${pinBtn}<div class="npm-pl-cover" style="background-image:url('img/logo.png');background-size:contain;background-repeat:no-repeat;background-position:center"><span class="npm-eq-anim"><i></i><i></i><i></i><i></i></span></div>
+      <div class="npm-pl-cover"><img src="img/logo.png" class="npm-cat-logo-img" alt=""><span class="npm-eq-anim"><i></i><i></i><i></i><i></i></span></div>
       <div class="npm-pl-info"><div class="npm-pl-name">Catálogo</div><div class="npm-pl-cnt">Seu catálogo pessoal · ${count} faixas</div></div>
       <button class="npm-pl-open-btn" type="button"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
     </div>`;
@@ -8688,30 +8859,49 @@ function openExampleNotice(){
     allItems.sort((a, b) => {
       const isMineA = a.__cat || !myId || a.owner?.id === myId;
       const isMineB = b.__cat || !myId || b.owner?.id === myId;
-      const aPinned = isMineA && npmPinnedPls.has(a.id);
-      const bPinned = isMineB && npmPinnedPls.has(b.id);
-      if (aPinned !== bPinned) return aPinned ? -1 : 1;
       if (isMineA !== isMineB) return isMineA ? -1 : 1;
       return plTot(b) - plTot(a);
     });
-    const PIN_SVG = `<svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor"><path d="M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z"/></svg>`;
-    const html = allItems.map(pl => {
-      if (pl.__cat) return npmBuildCatalogCard();
-      const img = pl.images && pl.images.length ? pl.images[pl.images.length-1].url : '';
-      const tot = plTot(pl);
-      const isMine = !myId || pl.owner?.id === myId;
-      const pinned = isMine && npmPinnedPls.has(pl.id);
-      const foreignAttr = isMine ? '' : ' data-foreign="1"';
-      const lockBadge = isMine ? '' : '<span class="npm-pl-lock" title="Playlist de outro usuário — acesso restrito no modo de desenvolvimento">🔒</span>';
-      const isPlaying = npmCurrentPlayCtx === `spotify:playlist:${pl.id}`;
-      const pinBtn = isMine ? `<button class="npm-pl-pin-btn${pinned?' npm-pl-pin-btn--active':''}" data-pin="${esc(pl.id)}" type="button" title="${pinned?'Desafixar':'Fixar no topo'}">${PIN_SVG}</button>` : '<div class="npm-pl-pin-gap"></div>';
-      return `<div class="npm-pl-row${isMine?'':' npm-pl-row--foreign'}${isPlaying?' npm-pl-row--playing':''}" data-id="${esc(pl.id)}" data-name="${esc(pl.name)}" data-tot="${tot}" data-img="${esc(img)}"${foreignAttr}>
-        ${pinBtn}<div class="npm-pl-cover"${img?` style="background-image:url('${esc(img)}')"`:''} ><span class="npm-eq-anim"><i></i><i></i><i></i><i></i></span></div>
-        <div class="npm-pl-info"><div class="npm-pl-name">${esc(pl.name)}${lockBadge}</div><div class="npm-pl-cnt">${tot} faixas · de ${esc(pl.owner?.display_name||pl.owner?.id||'?')}</div></div>
-        <button class="npm-pl-open-btn" type="button"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
-      </div>`;
-    }).join('');
-    npmPlListView.innerHTML = html;
+    const ordered = npmApplyOrder(allItems);
+    ordered.forEach((pl, i) => { allItems[i] = pl; });
+    if (npmViewMode === 'grid'){
+      const html = allItems.map(pl => {
+        const isCat = pl.__cat;
+        const img = isCat ? 'img/logo.png' : (pl.images && pl.images.length ? pl.images[0].url : '');
+        const name = isCat ? 'Catálogo' : pl.name;
+        const tot = plTot(pl);
+        const isMine = isCat || !myId || pl.owner?.id === myId;
+        const isPlaying = isCat ? false : (npmCurrentPlayCtx === `spotify:playlist:${pl.id}`);
+        const foreignAttr = isMine ? '' : ' data-foreign="1"';
+        const coverStyle = (!isCat && img) ? `background-image:url('${esc(img)}')` : '';
+        const coverInner = isCat ? `<img src="img/logo.png" class="npm-cat-logo-img" alt="">` : '';
+        return `<div class="npm-pl-card${isCat?' npm-pl-catalog':''}${isMine?'':' npm-pl-card--foreign'}${isPlaying?' npm-pl-card--playing':''}"
+          data-id="${esc(pl.id||NPM_CAT_ID)}" data-name="${esc(name)}" data-tot="${tot}" data-img="${esc(img)}" data-catalog="${isCat?'1':''}"${foreignAttr}>
+          <div class="npm-pl-card-cover"${coverStyle?` style="${coverStyle}"`:''}>${coverInner}<span class="npm-eq-anim"><i></i><i></i><i></i><i></i></span></div>
+          <div class="npm-pl-card-body">
+            <div class="npm-pl-card-name">${esc(name)}${isMine?'':'<span class="npm-pl-lock">🔒</span>'}</div>
+            <div class="npm-pl-card-cnt">${tot} faixas</div>
+          </div>
+        </div>`;
+      }).join('');
+      npmPlListView.innerHTML = `<div class="npm-pl-grid">${html}</div>`;
+    } else {
+      const html = allItems.map(pl => {
+        if (pl.__cat) return npmBuildCatalogCard();
+        const img = pl.images && pl.images.length ? pl.images[0].url : '';
+        const tot = plTot(pl);
+        const isMine = !myId || pl.owner?.id === myId;
+        const foreignAttr = isMine ? '' : ' data-foreign="1"';
+        const lockBadge = isMine ? '' : '<span class="npm-pl-lock" title="Playlist de outro usuário — acesso restrito no modo de desenvolvimento">🔒</span>';
+        const isPlaying = npmCurrentPlayCtx === `spotify:playlist:${pl.id}`;
+        return `<div class="npm-pl-row${isMine?'':' npm-pl-row--foreign'}${isPlaying?' npm-pl-row--playing':''}" data-id="${esc(pl.id)}" data-name="${esc(pl.name)}" data-tot="${tot}" data-img="${esc(img)}"${foreignAttr}>
+          <div class="npm-pl-cover"${img?` style="background-image:url('${esc(img)}')"`:''} ><span class="npm-eq-anim"><i></i><i></i><i></i><i></i></span></div>
+          <div class="npm-pl-info"><div class="npm-pl-name">${esc(pl.name)}${lockBadge}</div><div class="npm-pl-cnt">${tot} faixas · de ${esc(pl.owner?.display_name||pl.owner?.id||'?')}</div></div>
+          <button class="npm-pl-open-btn" type="button"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
+        </div>`;
+      }).join('');
+      npmPlListView.innerHTML = html;
+    }
   }
 
   async function npmOpenPlaylist(id, name, img, total){
@@ -8923,14 +9113,10 @@ function openExampleNotice(){
     }
     const isCat = !!row.dataset.catalog, isForeign = !!row.dataset.foreign;
     const id = row.dataset.id, name = row.dataset.name, img = row.dataset.img, tot = parseInt(row.dataset.tot)||0;
-    const pinId = isCat ? NPM_CAT_ID : id;
-    const pinned = npmPinnedPls.has(pinId);
-    const PIN_ICO  = `<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M16 9V4h1c.55 0 1-.45 1-1s-.45-1-1-1H7c-.55 0-1 .45-1 1s.45 1 1 1h1v5c0 1.66-1.34 3-3 3v2h5.97v7l1 1 1-1v-7H19v-2c-1.66 0-3-1.34-3-3z"/></svg>`;
     const PLAY_ICO = `<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>`;
     const SHUF_ICO = `<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/></svg>`;
     const OPEN_ICO = `<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z"/></svg>`;
     let html = '';
-    if (!isForeign) html += `<button class="npm-ctx-item" data-ctx="pin">${PIN_ICO}${pinned?'Desafixar':'Fixar no topo'}</button><div class="npm-ctx-sep"></div>`;
     html += `<button class="npm-ctx-item" data-ctx="play">${PLAY_ICO}Tocar agora</button>`;
     html += `<button class="npm-ctx-item" data-ctx="shuffle">${SHUF_ICO}Tocar aleatório</button>`;
     if (!isForeign){ html += `<div class="npm-ctx-sep"></div>`; html += `<button class="npm-ctx-item" data-ctx="open">${OPEN_ICO}${isCat?'Ver músicas':'Ver faixas'}</button>`; }
@@ -8945,8 +9131,7 @@ function openExampleNotice(){
       if (!btn) return;
       npmHidePlCtxMenu();
       const a = btn.dataset.ctx;
-      if (a === 'pin'){ if (npmPinnedPls.has(pinId)) npmPinnedPls.delete(pinId); else npmPinnedPls.add(pinId); saveNpmPinned(); npmShowPlList(); }
-      else if (a === 'play')    isCat ? npmPlayCatalogTracks(false) : npmPlayContext(`spotify:playlist:${id}`, false);
+      if (a === 'play')    isCat ? npmPlayCatalogTracks(false) : npmPlayContext(`spotify:playlist:${id}`, false);
       else if (a === 'shuffle') isCat ? npmPlayCatalogTracks(true)  : npmPlayContext(`spotify:playlist:${id}`, true);
       else if (a === 'open'){ if (isCat) npmOpenCatalog(); else npmOpenPlaylist(id, name, img, tot); }
     };
@@ -8959,12 +9144,12 @@ function openExampleNotice(){
     npmOpenPlaylist(id, name, img, tot);
   }
   if (npmPlListView) npmPlListView.addEventListener('click', e => {
-    const pinBtn = e.target.closest('[data-pin]');
-    if (pinBtn){
-      e.stopPropagation();
-      const id = pinBtn.dataset.pin;
-      if (npmPinnedPls.has(id)) npmPinnedPls.delete(id); else npmPinnedPls.add(id);
-      saveNpmPinned(); npmShowPlList(); return;
+    /* modo grade: clique direto no card */
+    const card = e.target.closest('.npm-pl-card');
+    if (card){
+      if (card.dataset.foreign) return;
+      npmPlDoOpen(!!card.dataset.catalog, false, card.dataset.id, card.dataset.name, card.dataset.img, parseInt(card.dataset.tot)||0);
+      return;
     }
     const row = e.target.closest('.npm-pl-row');
     if (!row) return;
@@ -8983,13 +9168,13 @@ function openExampleNotice(){
     npmPlClickTimer = setTimeout(() => { npmPlClickTimer = null; npmPlDoOpen(isCat, isForeign, id, name, img, tot); }, 240);
   });
   if (npmPlListView) npmPlListView.addEventListener('contextmenu', e => {
-    const row = e.target.closest('.npm-pl-row');
+    const row = e.target.closest('.npm-pl-row') || e.target.closest('.npm-pl-card');
     if (!row) return;
     e.preventDefault();
     npmShowPlCtxMenu(e.clientX, e.clientY, row);
   });
   if (npmPlListView) npmPlListView.addEventListener('dblclick', e => {
-    if (e.target.closest('[data-pin]') || e.target.closest('.npm-pl-open-btn')) return;
+    if (e.target.closest('.npm-pl-open-btn')) return;
     const row = e.target.closest('.npm-pl-row');
     if (!row || row.dataset.foreign || row.dataset.catalog) return;
     if (npmPlClickTimer){ clearTimeout(npmPlClickTimer); npmPlClickTimer = null; }
@@ -9086,6 +9271,8 @@ function openExampleNotice(){
       lastDurationMs = track.duration_ms;
       lastTrackData = track;
       if (d.device) lastVolumePercent = d.device.volume_percent ?? lastVolumePercent;
+      if (!npmPlData) npmFetchPlaylistsData(); // prefetch silencioso no 1º poll com token válido
+      if (npmQueueVisible) npmFetchQueue(true); // atualiza fila silenciosamente enquanto a seção está visível
       npTrack.textContent = npmCleanTitle(track.name);
       npArtist.textContent = track.artists.map(a => a.name).join(', ');
       const imgs = track.album && track.album.images;
@@ -9530,6 +9717,6 @@ function openExampleNotice(){
     }, {threshold: [0, 0.5, 1]}).observe(npFiltersEl);
   }
 
-  setTimeout(poll, 2000);
-  setInterval(poll, 10000);
+  poll();
+  setInterval(poll, 5000);
 })();

@@ -37,6 +37,7 @@
       <div>
         <h1>Dashbeat</h1>
         <p id="srcline"></p>
+        <p id="pl-filter-banner" hidden></p>
       </div>
     </div>
     <div id="np-dock-slot-hd"></div>
@@ -314,6 +315,10 @@
           </table>
         </div>
         <div id="npm-playlists-panel">
+          <div id="npm-pl-view-toggle">
+            <button id="npm-vt-list" class="npm-vt-btn npm-vt-btn--active" type="button" title="Visualização em lista"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z"/></svg></button>
+            <button id="npm-vt-grid" class="npm-vt-btn" type="button" title="Visualização em grade"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M3 3h8v8H3zm0 10h8v8H3zm10-10h8v8h-8zm0 10h8v8h-8z"/></svg></button>
+          </div>
           <div id="npm-pl-list-view"><p class="npm-pl-state">Carregando…</p></div>
           <div id="npm-pl-detail-view" hidden>
             <div id="npm-pl-detail-hdr">
