@@ -440,9 +440,71 @@ for (const t of T){
     (albumBands.get(t.album) || albumBands.set(t.album, new Set()).get(t.album)).add(b);
   }
 }
-const state = {bands: new Set(), albums: new Set(), genres: new Set(), years: new Set(), upTo: null, tags: new Set()};   // upTo: máquina do tempo (só faixas até a #n); null = playlist inteira
+const state = {bands: new Set(), albums: new Set(), genres: new Set(), years: new Set(), upTo: null, tags: new Set(), playlistIds: null};   // playlistIds: Set de IDs Spotify para filtrar por playlist; null = catálogo completo
 let expandedGenreBucket = null;
-let tmBusy = false;   // tocando ou arrastando a máquina do tempo: sem animações caras nos gráficos
+let tmBusy = false;
+let _plFilterName = null;
+function _recomputeStats(){
+  AVG_ALL = _activeT.length ? sum(_activeT, t => t.sec) / _activeT.length : 0;
+  IS = _computeIS();
+  IS_TOP = IS.art.length ? IS.art[0].k : "";
+  CHI = _computeCHI();
+}
+function _refreshViews(){
+  render();
+  const insEl = document.getElementById('insights');
+  if (insEl && insEl.classList.contains('on')){
+    try { renderCards(); } catch(e){ console.error("renderCards:", e); }
+    try { renderHero(); } catch(e){ console.error("renderHero:", e); }
+    try { renderJourney(); } catch(e){ console.error("renderJourney:", e); }
+    try { renderDisc(); } catch(e){ console.error("renderDisc:", e); }
+    try { drawScatter(); } catch(e){ console.error("drawScatter:", e); }
+  }
+}
+function _updateSrcLine(){
+  if (state.playlistIds){
+    const arts = new Set(_activeT.flatMap(t => t.bands || [t.artist])).size;
+    const albs = new Set(_activeT.map(t => t.album)).size;
+    $("#srcline").textContent = `${fmtInt(_activeT.length)} faixas · ${arts} artistas · ${albs} álbuns`;
+  } else {
+    $("#srcline").textContent = `${fmtInt(T.length)} faixas · ${ALL_BANDS.length} artistas · ${ALL_ALBUMS.length} álbuns`;
+  }
+}
+function setPlaylistFilter(name, ids, total = ids.size){
+  state.playlistIds = ids;
+  _plFilterName = name;
+  _activeT = T.filter(t => t.m && ids.has(t.m.id));
+  _activeByPl = _activeT.slice().sort((a, b) => a.n - b.n);
+  _activeByPl.forEach((t, i) => { t._rn = i + 1; });
+  NN = _activeByPl.length;
+  if (state.upTo != null && state.upTo > NN) state.upTo = null;
+  const r = document.getElementById("tm-range");
+  if (r){ r.max = NN; r.value = state.upTo ?? NN; }
+  _recomputeStats();
+  _updateSrcLine();
+  const banner = document.getElementById('pl-filter-banner');
+  if (banner){
+    banner.innerHTML = `<strong>${name}</strong> · ${_activeT.length}/${total} no catálogo &nbsp;<button onclick="clearPlaylistFilter()" title="Voltar ao catálogo completo">✕</button>`;
+    banner.hidden = false;
+  }
+  _refreshViews();
+}
+function clearPlaylistFilter(){
+  const banner = document.getElementById('pl-filter-banner');
+  if (banner) banner.hidden = true;
+  state.playlistIds = null;
+  _plFilterName = null;
+  _activeT = T;
+  _activeByPl = BY_PLAYLIST;
+  BY_PLAYLIST.forEach(t => { delete t._rn; });
+  NN = BY_PLAYLIST.length;
+  state.upTo = null;
+  const r = document.getElementById("tm-range");
+  if (r){ r.max = TM_N; r.value = TM_N; }
+  _recomputeStats();
+  _updateSrcLine();
+  _refreshViews();
+}
 let spotifyUserDisplay = null;  // nome do usuário logado no Spotify (preenchido ao obter token)
 const $ = s => document.querySelector(s);
 const fmtInt = n => n.toLocaleString("pt-BR");
@@ -462,7 +524,8 @@ function groupBy(rows, key){
 const sum = (a, f) => a.reduce((s, x) => s + f(x), 0);
 
 function rows(useBand = true, useAlbum = true, useGenre = true, useTime = true, useYear = true, useTags = true){
-  return T.filter(t => (!useTime || state.upTo == null || t.n <= state.upTo) &&
+  return T.filter(t => (!state.playlistIds || (t.m && state.playlistIds.has(t.m.id))) &&
+                       (!useTime || state.upTo == null || (state.playlistIds ? t._rn : t.n) <= state.upTo) &&
                        (!useBand || !state.bands.size || t.bands.some(b => state.bands.has(b))) &&
                        (!useAlbum || !state.albums.size || state.albums.has(t.album)) &&
                        (!useYear || !state.years.size || state.years.has(t.year)) &&
@@ -750,16 +813,19 @@ const wave = $("#wave");
     const t = WAVE[i];
     if (hot !== t){ hot && hot._w.classList.remove("hot"); t._w.classList.add("hot"); hot = t; }
     const mine = T.filter(x => hasBand(x, bandsOfRow(t)[0]));
-    showTip(`<div class="eyebrow">#${t.n} na playlist · lançada em ${t.date || NI}</div><div class="t">${esc(t.title)}</div>
+    showTip(`<div class="eyebrow">#${tPos(t)} na playlist · lançada em ${t.date || NI}</div><div class="t">${esc(t.title)}</div>
       <div class="k"><span>${esc(t.artist)}</span></div><div class="k"><span>${t.ty === "single" ? TYPE_PT.single : esc(t.album)}</span></div><hr>
       <div class="k"><span>Duração</span><b>${fmtDur(t.sec)}</b></div>
       <div class="k"><span>Vs. média do catálogo</span><b>${t.sec >= AVG_ALL ? "+" : "−"}${fmtDur(Math.abs(t.sec - AVG_ALL))}</b></div>
-      <div class="k"><span>Faixa do artista na playlist</span><b>${mine.filter(x => x.n <= t.n).length}ª de ${mine.length}</b></div>`, e);
+      <div class="k"><span>Faixa do artista na playlist</span><b>${mine.filter(x => tPos(x) <= tPos(t)).length}ª de ${mine.length}</b></div>`, e);
   };
   wave.addEventListener("pointermove", pick);
   wave.addEventListener("pointerleave", () => { hot && hot._w.classList.remove("hot"); hot = null; hideTip(); });
 })();
-const AVG_ALL = sum(T, t => t.sec) / T.length;
+let _activeT = T;
+let _activeByPl = BY_PLAYLIST;
+const tPos = t => t._rn ?? t.n;
+let AVG_ALL = sum(T, t => t.sec) / T.length;
 function renderWave(R){
   const on = new Set(R);
   const all = state.bands.size + state.albums.size + state.years.size === 0 && state.upTo == null;
@@ -1029,7 +1095,7 @@ function tileTip(b){
   return `<div class="eyebrow">Banda/artista</div><div class="t">${esc(b)}</div>
     <div class="k"><span>Faixas</span><b>${R.length} · ${pct(R.length, all.length)}</b></div>
     <div class="k"><span>Tempo somado</span><b>${fmtLong(sum(R, r => r.sec))}</b></div>
-    <div class="k"><span>Na playlist</span><b>#${Math.min(...R.map(r => r.n))} → #${Math.max(...R.map(r => r.n))}</b></div>
+    <div class="k"><span>Na playlist</span><b>#${Math.min(...R.map(r => tPos(r)))} → #${Math.max(...R.map(r => tPos(r)))}</b></div>
     <div class="k"><span>Período</span><b>${yrs.length ? Math.min(...yrs) + (Math.max(...yrs) !== Math.min(...yrs) ? "–" + Math.max(...yrs) : "") : NI}</b></div><hr>
     <div class="eyebrow">Álbuns que mais contribuem</div>
     ${sbars(albs.slice(0, 3).map(([a, c]) => [a, `${c} faixa${c > 1 ? "s" : ""}`, c / R.length]))}`;
@@ -1509,7 +1575,8 @@ function renderTree(){
   const g = groupBy(base, keyName);
   const items = [...g].map(([k, rs]) => ({k, value: rs.length})).sort((a, b) => b.value - a.value || coll.compare(a.k, b.k));
   const W = treeEl.clientWidth, H = treeEl.clientHeight;
-  const laid = stableSquarify(items, W, H, state.upTo == null && !tmBusy, state.upTo == null ? 1 : state.upTo / TM_N, state.upTo == null ? null : treeFinal());
+  const tmMax = state.playlistIds ? NN : TM_N;
+  const laid = stableSquarify(items, W, H, state.upTo == null && !tmBusy, state.upTo == null ? 1 : state.upTo / tmMax, state.upTo == null ? null : treeFinal());
   treeEl.classList.toggle("flow", tmBusy || !!tileHold);
   if (tmBusy) treeEl.style.setProperty("--tile-dur", tileDur().toFixed(2) + "s"); else if (!tileHold) treeEl.style.removeProperty("--tile-dur");   // tocando a máquina do tempo: movimento mais curto e contínuo
   const max = items.length ? items[0].value : 1;
@@ -1749,7 +1816,7 @@ function albumTip(a){
     <div class="k"><span>Duração somada</span><b>${fmtDur(sum(R, r => r.sec))}</b></div>
     <div class="k"><span>Faixas no catálogo</span><b>${R.length}</b></div>
     <div class="k"><span>Média por faixa</span><b>${fmtDur(sum(R, r => r.sec) / R.length)}</b></div>
-    <div class="k"><span>Entrou na playlist</span><b>${(lo => lo.length > 1 ? `#${lo[0]} a #${lo[lo.length - 1]}` : `#${lo[0]}`)(R.map(r => r.n).sort((x, y) => x - y))}</b></div><hr>
+    <div class="k"><span>Entrou na playlist</span><b>${(lo => lo.length > 1 ? `#${lo[0]} a #${lo[lo.length - 1]}` : `#${lo[0]}`)(R.map(r => tPos(r)).sort((x, y) => x - y))}</b></div><hr>
     <div class="eyebrow">Faixa mais longa</div>
     <div class="k"><span style="color:var(--ink)">${esc(longest.title)}</span><b>${fmtDur(longest.sec)}</b></div>`;
 }
@@ -1898,7 +1965,7 @@ function rankTip(b){
     <div class="k"><span>Participação</span><b>${pct(n, base.length)}</b></div>
     <div class="k"><span>Top ${i + 1} somado</span><b>${pct(cum, base.length)}</b></div>
     <div class="k"><span>Ano mais forte</span><b>${by.best ?? NI} (${by.max})</b></div>
-    <div class="k"><span>Primeira e última adição</span><b>#${Math.min(...R.map(r => r.n))} · #${Math.max(...R.map(r => r.n))}</b></div>
+    <div class="k"><span>Primeira e última adição</span><b>#${Math.min(...R.map(r => tPos(r)))} · #${Math.max(...R.map(r => tPos(r)))}</b></div>
     ${next ? `<hr><div class="k"><span>Para alcançar ${esc(next[0])}</span><b>+${next[1] - n} faixa${next[1] - n === 1 ? "" : "s"}</b></div>` : `<hr><div class="k"><span>Liderança</span><b>${g[1] ? "+" + (n - g[1][1]) + " sobre o 2º" : "—"}</b></div>`}`;
 }
 function renderRank(){
@@ -1950,9 +2017,9 @@ function renderDecades(){
       grpTrackN.set(dec, (grpTrackN.get(dec) || 0) + 1);
     }
   } else {
-    const sorted = [...allR].sort((a, b) => a.n - b.n);
+    const sorted = [...allR].sort((a, b) => tPos(a) - tPos(b));
     sorted.forEach(r => {
-      const part = Math.min(nParts, Math.floor((r.n - 1) * nParts / NN) + 1);
+      const part = Math.min(nParts, Math.floor((tPos(r) - 1) * nParts / NN) + 1);
       if (!byGroup.has(part)) byGroup.set(part, new Map());
       const m = byGroup.get(part);
       for (const b of bandsOfRow(r)) m.set(b, (m.get(b) || 0) + 1);
@@ -1965,10 +2032,10 @@ function renderDecades(){
     : Array.from({length: nParts}, (_, i) => i + 1);
   if (!groupKeys.length){ box.innerHTML = '<p class="none">Sem dados</p>'; return; }
 
-  const sortedR = !isDecades ? allR.slice().sort((a, b) => +a.order - +b.order) : null;
+  const sortedR = !isDecades ? allR.slice().sort((a, b) => tPos(a) - tPos(b)) : null;
   const blockYears = k => isDecades
     ? ALL_YEARS.filter(y => y !== NI && Math.floor(+y / 10) * 10 === k)
-    : [...new Set(sortedR.filter(r => Math.min(nParts, Math.floor((r.n - 1) * nParts / NN) + 1) === k).map(r => r.year).filter(y => y !== NI))];
+    : [...new Set(sortedR.filter(r => Math.min(nParts, Math.floor((tPos(r) - 1) * nParts / NN) + 1) === k).map(r => r.year).filter(y => y !== NI))];
   const blockLabel = k => isDecades
     ? (k < 1000 ? `${k}s` : `${String(k).slice(-2)}s`)
     : (CHI && CHI[k - 1] ? CHI[k - 1].name : `É${k}`);
@@ -2102,7 +2169,7 @@ function renderDecades(){
       const nm = decDrillBand;
       const blockTracks = isDecades
         ? allR.filter(r => Math.floor(+r.year / 10) * 10 === k && hasBand(r, nm))
-        : sortedR.filter(r => Math.min(nParts, Math.floor((r.n - 1) * nParts / NN) + 1) === k && hasBand(r, nm));
+        : sortedR.filter(r => Math.min(nParts, Math.floor((tPos(r) - 1) * nParts / NN) + 1) === k && hasBand(r, nm));
       const albumCounts = new Map();
       for (const r of blockTracks) if (r.album && r.album !== NI && r.ty !== "single" && r.ty !== "compilation" && !/\s*-\s*(single|ep)$/i.test(r.album)) albumCounts.set(r.album, (albumCounts.get(r.album) || 0) + 1);
       const albYearMap = new Map();
@@ -2215,7 +2282,7 @@ function renderDecades(){
     const nm = el.dataset.nm, k = +el.dataset.grp;
     const groupTracks = isDecades
       ? allR.filter(r => Math.floor(+r.year / 10) * 10 === k && hasBand(r, nm))
-      : sortedR.filter(r => Math.min(nParts, Math.floor((r.n - 1) * nParts / NN) + 1) === k && hasBand(r, nm));
+      : sortedR.filter(r => Math.min(nParts, Math.floor((tPos(r) - 1) * nParts / NN) + 1) === k && hasBand(r, nm));
     const topAlb = topAlbumOf(groupTracks);
     if (!topAlb) return;
     getCover(nm, topAlb, url => { if (url && el) el.style.backgroundImage = `url("${url.replace(/"/g, '\\"')}")`; });
@@ -2435,7 +2502,7 @@ function _dnaDims(R){
   if (topArts.length){
     let sum = 0;
     for (const [art] of topArts){
-      const pos = R.filter(t => t.bands[0] === art).map(t => t.n).sort((a, b) => a - b);
+      const pos = R.filter(t => t.bands[0] === art).map(t => t._rn ?? t.n).sort((a, b) => a - b);
       let best = 1, j = 0;
       for (let i = 0; i < pos.length; i++){ while (pos[i] - pos[j] > W) j++; best = Math.max(best, i - j + 1); }
       sum += best / pos.length;
@@ -2493,10 +2560,10 @@ function renderDNA(){
   const spread = 28;
   const panels = groups.map((chapGroup, idx) => {
     const hc = ((h + (idx === 0 ? -spread / 2 : spread / 2)) % 360 + 360) % 360;
-    const firstN = chapGroup[0].seg[0].n;
+    const firstN = tPos(chapGroup[0].seg[0]);
     const lastSeg = chapGroup[chapGroup.length - 1].seg;
-    const lastN = lastSeg[lastSeg.length - 1].n;
-    const subset = R.filter(t => t.n >= firstN && t.n <= lastN);
+    const lastN = tPos(lastSeg[lastSeg.length - 1]);
+    const subset = R.filter(t => tPos(t) >= firstN && tPos(t) <= lastN);
     const name = idx === 0 ? '1ª metade' : '2ª metade';
     return _dnaSvg(subset, h, hc, name);
   });
@@ -2668,12 +2735,13 @@ const TM_REDUCE = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const TM_ICON = {play: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2 L2 14 L8 8 Z M8 2 L8 14 L14 8 Z" fill="currentColor"/></svg>',
   pause: '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.5" y="2.5" width="3.2" height="11" rx="1" fill="currentColor"/><rect x="9.3" y="2.5" width="3.2" height="11" rx="1" fill="currentColor"/></svg>'};
 function tmSync(){
-  const n = state.upTo == null ? TM_N : state.upTo, r = $("#tm-range");
+  const max = state.playlistIds ? NN : TM_N;
+  const n = state.upTo == null ? max : state.upTo, r = $("#tm-range");
   tm.pos = n; tm.shown = n;
-  r.value = n; r.style.setProperty("--p", (TM_N > 1 ? (n - 1) / (TM_N - 1) * 100 : 100) + "%");
-  const last = BY_PLAYLIST[n - 1];
+  r.value = n; r.style.setProperty("--p", (max > 1 ? (n - 1) / (max - 1) * 100 : 100) + "%");
+  const last = _activeByPl[n - 1];
   timeChip();
-  $("#tm-label").innerHTML = `Até a <b>#${n}</b> de ${fmtInt(TM_N)} · ${pct(n, TM_N, 0)} da playlist`;
+  $("#tm-label").innerHTML = `Até a <b>#${n}</b> de ${fmtInt(max)} · ${pct(n, max, 0)} da playlist`;
   $("#tm-last").innerHTML = last ? `Última adicionada neste ponto: <b>#${last.n} ${esc(last.title)}</b> — ${esc(last.artist)}` : "";
   $("#tm-now").style.display = state.upTo == null ? "none" : "";
   // o conteúdo do botão só é trocado quando o estado muda (tmSync roda a cada quadro): reescrever o botão no meio de um clique fazia o clique se perder
@@ -2795,8 +2863,9 @@ function cardsResetAll(){ for (const k in CARDS) cardReset(k); }
 function cardFrame(name, ts){
   const c = CARDS[name]; if (!c.playing) return;
   const dt = Math.min(100, ts - c.t0); c.t0 = ts;
-  const end = state.upTo == null ? TM_N : state.upTo;
-  c.pos += (TM_N / 20) * tm.speed * dt / 1000;
+  const max = state.playlistIds ? NN : TM_N;
+  const end = state.upTo == null ? max : state.upTo;
+  c.pos += (max / 20) * tm.speed * dt / 1000;
   const n = Math.min(end, Math.floor(c.pos));
   if (n !== c.n && (ts - c.last >= 90 || n >= end)){ c.n = n; c.last = ts; cardRender(name); cardUI(name); }
   if (n >= end){   // terminou: o card volta pra playlist inteira e o gráfico se ajusta pro melhor layout na mesma velocidade lenta da animação
@@ -2897,8 +2966,9 @@ function tmCancel(){
 $("#tb-time").addEventListener("click", tmCancel);
 function tmGo(n){
   tm.paused = false;
-  n = Math.min(TM_N, Math.max(1, Math.round(n)));
-  state.upTo = n >= TM_N ? null : n;
+  const max = state.playlistIds ? NN : TM_N;
+  n = Math.min(max, Math.max(1, Math.round(n)));
+  state.upTo = n >= max ? null : n;
   tmSync(); render();
 }
 function tmStop(natural = false){
@@ -2918,15 +2988,16 @@ function tmStop(natural = false){
 function tmFrame(ts){
   if (!tm.playing) return;
   const dt = Math.min(100, ts - tm.t0); tm.t0 = ts;
-  tm.pos += (TM_N / 20) * tm.speed * dt / 1000;   // 1x percorre a playlist inteira em ~20 s
-  const n = Math.min(TM_N, Math.floor(tm.pos));
-  if (n !== tm.shown && (ts - tm.lastRender >= 90 || n >= TM_N)){
+  const max = state.playlistIds ? NN : TM_N;
+  tm.pos += (max / 20) * tm.speed * dt / 1000;   // 1x percorre a playlist inteira em ~20 s
+  const n = Math.min(max, Math.floor(tm.pos));
+  if (n !== tm.shown && (ts - tm.lastRender >= 90 || n >= max)){
     tm.shown = n; tm.lastRender = ts;
-    state.upTo = n >= TM_N ? null : n;
+    state.upTo = n >= max ? null : n;
     const keep = tm.pos; tmSync(); tm.pos = keep; tm.shown = n;
     render();
   }
-  if (n >= TM_N){ tmStop(true); return; }
+  if (n >= max){ tmStop(true); return; }
   tm.raf = requestAnimationFrame(tmFrame);
 }
 function tmPlay(){
@@ -3491,7 +3562,7 @@ function drawEvo(){
     dots.forEach((d, j) => { d.setAttribute("cx", X(i)); d.setAttribute("cy", Y(cum[j][i])); });
     const t = evo.R[i];
     const rows = shown.map((k, j) => [k, cum[j][i], evoCol(evo.slot[evo.mode].get(k))]).sort((p, q) => q[1] - p[1]);
-    showTip(`<div class="eyebrow">Adição #${t.n}</div><div class="t">${esc(t.title)}</div><div class="k"><span>${esc(t.artist)}</span></div>${rows.length ? "<hr>" : ""}
+    showTip(`<div class="eyebrow">Adição #${tPos(t)}</div><div class="t">${esc(t.title)}</div><div class="k"><span>${esc(t.artist)}</span></div>${rows.length ? "<hr>" : ""}
       ${rows.slice(0, 12).map(([k, v, col]) => `<div class="k"><span><i style="display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:7px;vertical-align:middle;background:${col}"></i>${esc(evoName(k))}</span><b>${v}</b></div>`).join("")}${rows.length > 12 ? `<div class="k"><span>+ ${rows.length - 12} linhas</span></div>` : ""}`, e);
   };
   s.addEventListener("pointermove", at);
@@ -3526,7 +3597,7 @@ addEventListener("hashchange", () => showTab(location.hash === "#insights" ? "in
 /* ================= INSIGHTS ENGINE =================
    Every sentence on the Insights tab is written here from rules over the current list,
    so a new or edited playlist produces a different reading. Numbers are always computed. */
-const NN = BY_PLAYLIST.length;
+let NN = BY_PLAYLIST.length;
 function median(a){ if (!a.length) return NaN; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
 function blocks(k){ k = Math.max(1, Math.min(k, NN)); const out = []; for (let i = 0; i < k; i++){ const a = Math.floor(i * NN / k), b = Math.floor((i + 1) * NN / k); out.push(BY_PLAYLIST.slice(a, b)); } return out; }
 function chapCount(n){ return Math.max(3, Math.min(10, Math.round(1.5 + Math.log2(n / 15)))); }
@@ -3545,13 +3616,11 @@ const yearsSpan = rs => { const ys = rs.map(r => r.year).filter(y => y !== NI); 
 
 /* ---------- statistics shared by all rules ---------- */
 const NOW_Y = new Date().getFullYear();
-const IS = (() => {
+function _computeIS(){
   const S = {N: NN};
   S.art = (() => {
-    /* uma faixa com vários artistas (ex.: "A, B") conta só para o principal (A) — splitArtists
-       já devolve só o primeiro nome —, guardando a grafia mais comum para exibição */
     const m = new Map();
-    for (const t of T){
+    for (const t of _activeT){
       const parts = splitArtists(t.artist), raw = splitArtistsRaw(t.artist);
       parts.forEach((p, i) => {
         if (!m.has(p)) m.set(p, {rs: [], names: new Map()});
@@ -3565,8 +3634,8 @@ const IS = (() => {
       .sort((a, b) => b.c - a.c || coll.compare(a.k, b.k));
   })();
   S.artMap = new Map(S.art.map(a => [a.k, a]));
-  S.alb = [...groupBy(T, "album")].map(([k, rs]) => ({k, rs, c: rs.length, sec: sum(rs, r => r.sec), artist: modeOf(rs, "artist").best || rs[0].artist})).sort((a, b) => b.c - a.c || coll.compare(a.k, b.k));
-  S.dated = T.filter(t => t.year !== NI);
+  S.alb = [...groupBy(_activeT, "album")].map(([k, rs]) => ({k, rs, c: rs.length, sec: sum(rs, r => r.sec), artist: modeOf(rs, "artist").best || rs[0].artist})).sort((a, b) => b.c - a.c || coll.compare(a.k, b.k));
+  S.dated = _activeT.filter(t => t.year !== NI);
   S.years = [...groupBy(S.dated, "year")].map(([y, rs]) => ({y, rs, c: rs.length})).sort((a, b) => b.c - a.c || a.y - b.y);
   S.minY = S.dated.length ? Math.min(...S.dated.map(t => t.year)) : null;
   S.maxY = S.dated.length ? Math.max(...S.dated.map(t => t.year)) : null;
@@ -3574,8 +3643,8 @@ const IS = (() => {
   S.dec = [...dm].map(([d, c]) => ({d, c})).sort((a, b) => a.d - b.d);
   S.runs = []; S.albRuns = [];
   if (NN){
-    let cur = [BY_PLAYLIST[0]], ca = [BY_PLAYLIST[0]];
-    for (const t of BY_PLAYLIST.slice(1)){
+    let cur = [_activeByPl[0]], ca = [_activeByPl[0]];
+    for (const t of _activeByPl.slice(1)){
       if (t.artist === cur[cur.length - 1].artist) cur.push(t); else { S.runs.push(cur); cur = [t]; }
       const p = ca[ca.length - 1];
       if (t.album === p.album && t.artist === p.artist && t.album !== NI) ca.push(t); else { S.albRuns.push(ca); ca = [t]; }
@@ -3584,19 +3653,19 @@ const IS = (() => {
   }
   S.runsSorted = [...S.runs].sort((a, b) => b.length - a.length || a[0].n - b[0].n);
   S.collabsOf = name => {
-    /* "colaborador" é quem divide uma faixa com este artista e conta como artista (ver SOLO no topo) */
     const nameLC = name.toLowerCase(), others = new Set();
-    for (const t of T){ const parts = splitArtists(t.artist); if (parts.length > 1 && parts.includes(nameLC)) parts.forEach(p => { if (p !== nameLC) others.add(p); }); }
+    for (const t of _activeT){ const parts = splitArtists(t.artist); if (parts.length > 1 && parts.includes(nameLC)) parts.forEach(p => { if (p !== nameLC) others.add(p); }); }
     return S.art.filter(a => others.has(a.k.toLowerCase()));
   };
   S.journey = NN >= 30;
   S.chap = S.journey ? blocks(chapCount(NN)) : [];
   return S;
-})();
+}
+let IS = _computeIS();
 IS_TOP = IS.art.length ? IS.art[0].k : "";
 
 /* ---------- chapters with names chosen by what happened in each ---------- */
-const CHI = (() => {
+function _computeCHI(){
   const seen = new Set();
   const ch = IS.chap.map((seg, i) => {
     const g = [...groupBy(seg, "artist")].map(([k, rs]) => [k, rs.length]).sort((a, b) => b[1] - a[1] || coll.compare(a[0], b[0]));
@@ -3618,7 +3687,8 @@ const CHI = (() => {
     used.add(name); c.name = name;
   });
   return ch;
-})();
+}
+let CHI = _computeCHI();
 
 /* ---------- small visual builders (HTML strings) ---------- */
 const V = {
@@ -3648,18 +3718,18 @@ const V = {
     }).join("") + `<div class="lg">${decs.map((d, i) => `<span><i style="background:${shade[i]}"></i>${String(d).slice(2)}s</span>`).join("")}<span class="r">faixas por década de lançamento</span></div>`;
   },
   strips(names){
-    const bounds = IS.chap.slice(1).map(seg => seg[0].n - 1);
+    const bounds = IS.chap.slice(1).map(seg => tPos(seg[0]) - 1);
     return names.map(nm => {
       const a = IS.artMap.get(nm); if (!a) return "";
-      const ticks = a.rs.map(t => `<rect x="${t.n - 1}" y="0" width="1" height="14" fill="hsl(var(--h),60%,64%)"/>`).join("");
+      const ticks = a.rs.map(t => `<rect x="${tPos(t) - 1}" y="0" width="1" height="14" fill="hsl(var(--h),60%,64%)"/>`).join("");
       const seps = bounds.map(x => `<rect x="${x}" y="0" width=".6" height="14" fill="hsla(var(--h),80%,98%,.18)"/>`).join("");
-      return `<div class="strip"><div class="sl"><span>${esc(nm)}</span><em>#${a.rs[0].n} → #${a.rs[a.rs.length - 1].n} · ${faixas(a.c)}</em></div>
+      return `<div class="strip"><div class="sl"><span>${esc(nm)}</span><em>#${tPos(a.rs[0])} → #${tPos(a.rs[a.rs.length - 1])} · ${faixas(a.c)}</em></div>
         <svg viewBox="0 0 ${NN} 14" preserveAspectRatio="none" class="strip-svg" aria-hidden="true"><rect width="${NN}" height="14" rx="3" fill="hsla(var(--h),60%,67%,.06)"/>${seps}${ticks}</svg></div>`;
     }).join("") + `<div class="sx"><span>#1</span><span>início → fim</span><span>#${NN}</span></div>`;
   },
   cells(win, a1, a2){
     const col = t => hasBand(t, a1) ? "hsl(var(--h),80%,98%)" : hasBand(t, a2) ? "hsl(var(--h),82%,38%)" : "hsla(var(--h),60%,67%,.14)";
-    return `<div class="cells">${win.map(t => `<i style="background:${col(t)}" title="#${t.n} ${esc(t.title)} — ${esc(t.artist)}"></i>`).join("")}</div>
+    return `<div class="cells">${win.map(t => `<i style="background:${col(t)}" title="#${tPos(t)} ${esc(t.title)} — ${esc(t.artist)}"></i>`).join("")}</div>
       <div class="lg"><span><i style="background:hsl(var(--h),80%,98%)"></i>${esc(a1)}</span>${a2 ? `<span><i style="background:hsl(var(--h),82%,38%)"></i>${esc(a2)}</span>` : ""}<span><i style="background:hsla(var(--h),60%,67%,.14)"></i>outros</span><span class="r">primeiras ${win.length} adições</span></div>`;
   },
   mbars(vals, labels, cap){
@@ -3671,7 +3741,7 @@ const V = {
     const rm = Math.max(...display);
     const fmt = vals ? (v => pc0(v * 100, 100)) : (v => v);
     const hdr = vals ? "% das faixas do artista" : "Faixas seguidas";
-    return `<div class="pf-h"><span>Artista · posições na playlist</span><b>${hdr}</b></div>` + list.map((r, i) => `<div class="hrow"><div class="hl"><span>${esc(r[0].artist)} <em>#${r[0].n}–${r[r.length - 1].n}</em></span><b>${fmt(display[i])}</b></div><div class="ht"><i style="width:${display[i] / rm * 100}%"></i></div></div>`).join("") + `<div class="cap2">${cap}</div>`;
+    return `<div class="pf-h"><span>Artista · posições na playlist</span><b>${hdr}</b></div>` + list.map((r, i) => `<div class="hrow"><div class="hl"><span>${esc(r[0].artist)} <em>#${tPos(r[0])}–${tPos(r[r.length - 1])}</em></span><b>${fmt(display[i])}</b></div><div class="ht"><i style="width:${display[i] / rm * 100}%"></i></div></div>`).join("") + `<div class="cap2">${cap}</div>`;
   },
   dur(rows, max){
     return rows.map(([label, sub, v]) => `<div class="hrow"><div class="hl"><span>${esc(label)} <em>${esc(sub)}</em></span><b>${fmtDur(v)}</b></div><div class="ht"><i style="width:${Math.max(2, v / max * 100)}%"></i></div></div>`).join("");
@@ -3820,7 +3890,7 @@ rule(() => {
 rule(() => {
   const withDur = T.filter(t => t.sec > 0); if (withDur.length < 10) return null;
   const lo = withDur.reduce((m, t) => t.sec < m.sec ? t : m), hi = withDur.reduce((m, t) => t.sec > m.sec ? t : m), avg = sum(withDur, t => t.sec) / withDur.length;
-  const xs = withDur.map(t => t.n), ys = withDur.map(t => t.sec), mx = sum(xs, x => x) / xs.length, my = avg;
+  const xs = withDur.map(t => tPos(t)), ys = withDur.map(t => t.sec), mx = sum(xs, x => x) / xs.length, my = avg;
   const r = sum(xs.map((x, i) => (x - mx) * (ys[i] - my)), v => v) / Math.sqrt(sum(xs, x => (x - mx) ** 2) * sum(ys, y => (y - my) ** 2) || 1);
   const ratio = hi.sec / lo.sec, rs = r.toLocaleString("pt-BR", {maximumFractionDigits: 2, minimumFractionDigits: 2});
   const durBlocks = [
@@ -3843,7 +3913,7 @@ rule(() => {
 rule(() => {
   if (!IS.journey) return null;
   const run = IS.runs[0], a0 = bandsOfRow(run[0])[0], k = run.length, art = IS.artMap.get(a0);
-  const later = art.c - k, last = art.rs[art.rs.length - 1].n;
+  const later = art.c - k, last = tPos(art.rs[art.rs.length - 1]);
   const win = BY_PLAYLIST.slice(0, Math.min(60, NN));
   const g = [...groupBy(win, "artist")].map(([x, rs]) => [x, rs.length]).sort((a, b) => b[1] - a[1]);
   const second = (g.find(([x]) => x !== a0) || [])[0];
@@ -3861,12 +3931,12 @@ rule(() => {
 // PLAYLIST · the catalogue leader that stopped (or that still rules)
 rule(() => {
   if (!IS.journey) return null;
-  const a1 = IS.art[0], last = a1.rs[a1.rs.length - 1].n, tail = NN - last;
+  const a1 = IS.art[0], last = tPos(a1.rs[a1.rs.length - 1]), tail = NN - last;
   const myRun = IS.runsSorted.find(r => hasBand(r[0], a1.k)), isBiggest = myRun && IS.runsSorted[0] === myRun;
   if (tail >= Math.max(15, NN * .15)){
     return {kind: "pl", theme: 1, score: 82,
       title: pickV("faded", ["O líder do catálogo ficou no passado", "O maior artista do catálogo parou de crescer"]),
-      body: `<p>${myRun && myRun.length >= 5 ? `${esc(a1.k)} tem ${isBiggest ? "a maior maratona da lista" : `uma maratona de ${myRun.length}`} (${B(`${myRun.length} seguidas, #${myRun[0].n} a #${myRun[myRun.length - 1].n}`)}) e depois some.` : `${esc(a1.k)} lidera o total, mas a última faixa entrou na ${B("#" + last)}.`}</p>`,
+      body: `<p>${myRun && myRun.length >= 5 ? `${esc(a1.k)} tem ${isBiggest ? "a maior maratona da lista" : `uma maratona de ${myRun.length}`} (${B(`${myRun.length} seguidas, #${tPos(myRun[0])} a #${tPos(myRun[myRun.length - 1])}`)}) e depois some.` : `${esc(a1.k)} lidera o total, mas a última faixa entrou na ${B("#" + last)}.`}</p>`,
       viz: V.strips([a1.k]), kick: ["0", `faixas de ${a1.k} nas últimas ${nf(tail)} adições`]};
   }
   const lastCh = CHI[CHI.length - 1], x = lastCh.seg.filter(t => hasBand(t, a1.k)).length;
@@ -3881,18 +3951,18 @@ rule(() => {
   if (!IS.journey) return null;
   const cut = Math.round(NN * .78);
   const cands = IS.art.filter(a => a.c >= 8).map(a => {
-    const early = a.rs.filter(t => t.n <= cut).length, late = a.c - early;
-    return {a, early, late, first: a.rs[0].n};
+    const early = a.rs.filter(t => tPos(t) <= cut).length, late = a.c - early;
+    return {a, early, late, first: tPos(a.rs[0])};
   }).filter(x => x.first <= NN * .5 && x.late / x.a.c >= .6).sort((x, y) => (y.late - y.early) - (x.late - x.early));
   const c = cands[0]; if (!c) return null;
   SLOW = c.a.k;
-  const turn = c.a.rs[c.early] ? c.a.rs[c.early].n : cut;
+  const turn = c.a.rs[c.early] ? tPos(c.a.rs[c.early]) : cut;
   const wait = turn - c.first, waitTxt = wait >= 50 ? `mais de ${Math.floor(wait / 50) * 50}` : nf(wait);
-  const run = IS.runsSorted.find(r => hasBand(r[0], c.a.k) && r[0].n > cut * .9);
-  const col = IS.collabsOf(c.a.k).flatMap(x => x.rs).filter(t => t.n > cut).map(t => "#" + t.n);
+  const run = IS.runsSorted.find(r => hasBand(r[0], c.a.k) && tPos(r[0]) > cut * .9);
+  const col = IS.collabsOf(c.a.k).flatMap(x => x.rs).filter(t => tPos(t) > cut).map(t => "#" + tPos(t));
   return {kind: "pl", theme: 2, score: 76,
     title: `${c.a.k} levou ${waitTxt} adições para engrenar`,
-    body: `<p>Chegou na #${c.first}, mas teve só ${B(faixas(c.early))} nas primeiras ${nf(cut)} adições${run && run.length >= 5 ? `; depois explodiu, com maratona de ${run.length} (#${run[0].n} a #${run[run.length - 1].n})` : ""}${col.length ? ` e a playlist seguiu a banda até as parcerias (${listPt(col.slice(0, 3))})` : ""}. ${pickV("slow" + c.a.k, ["Foi conversão lenta, não amor à primeira vista.", "Um gosto adquirido, não instantâneo.", ""])}</p>`,
+    body: `<p>Chegou na #${c.first}, mas teve só ${B(faixas(c.early))} nas primeiras ${nf(cut)} adições${run && run.length >= 5 ? `; depois explodiu, com maratona de ${run.length} (#${tPos(run[0])} a #${tPos(run[run.length - 1])})` : ""}${col.length ? ` e a playlist seguiu a banda até as parcerias (${listPt(col.slice(0, 3))})` : ""}. ${pickV("slow" + c.a.k, ["Foi conversão lenta, não amor à primeira vista.", "Um gosto adquirido, não instantâneo.", ""])}</p>`,
     viz: V.strips([c.a.k]), kick: [`${c.early} → ${c.late}`, `faixas nas primeiras ${nf(cut)} vs. nas últimas ${nf(NN - cut)} adições`]};
 });
 
@@ -3902,14 +3972,14 @@ rule(() => {
   const skip = new Set([IS.art[0].k, SLOW]);
   const cands = IS.art.filter(a => a.c >= 8 && !skip.has(a.k)).map(a => {
     const need = Math.max(2, a.c - 1); let best = null;
-    for (let i = 0; i + need - 1 < a.rs.length; i++){ const w = a.rs[i + need - 1].n - a.rs[i].n + 1; if (!best || w < best.w) best = {w, from: a.rs[i].n, to: a.rs[i + need - 1].n}; }
+    for (let i = 0; i + need - 1 < a.rs.length; i++){ const w = tPos(a.rs[i + need - 1]) - tPos(a.rs[i]) + 1; if (!best || w < best.w) best = {w, from: tPos(a.rs[i]), to: tPos(a.rs[i + need - 1])}; }
     return {a, need, ...best};
   }).filter(x => x.w <= NN * .35).sort((x, y) => (y.need / y.w) - (x.need / x.w));
   const c = cands[0]; if (!c) return null;
-  const stopped = IS.art.filter(a => a.c >= 6 && !skip.has(a.k) && a.k !== c.a.k && a.rs[a.rs.length - 1].n <= NN * .7).slice(0, 3);
+  const stopped = IS.art.filter(a => a.c >= 6 && !skip.has(a.k) && a.k !== c.a.k && tPos(a.rs[a.rs.length - 1]) <= NN * .7).slice(0, 3);
   return {tech: true, kind: "pl", theme: 2, score: 72,
     title: stopped.length >= 2 ? pickV("waves", ["Cada fase teve um dono, e as ondas não voltam", "Paixões em ondas: intensas e passageiras"]) : `${c.a.k} foi uma febre concentrada`,
-    body: `<p>${esc(c.a.k)} ${pickV("wv" + c.a.k, ["foi uma febre concentrada.", "chegou como uma onda."])}${stopped.length ? ` ${stopped.map((a, i) => `${esc(a.k)} parou na #${a.rs[a.rs.length - 1].n}`).join(", ")}.` : ""}</p>`,
+    body: `<p>${esc(c.a.k)} ${pickV("wv" + c.a.k, ["foi uma febre concentrada.", "chegou como uma onda."])}${stopped.length ? ` ${stopped.map((a, i) => `${esc(a.k)} parou na #${tPos(a.rs[a.rs.length - 1])}`).join(", ")}.` : ""}</p>`,
     viz: V.strips([c.a.k, ...stopped.map(a => a.k)]), kick: [`${c.need}/${c.a.c}`, `faixas de ${c.a.k} entraram entre #${c.from} e #${c.to}`]};
 });
 
@@ -3918,18 +3988,18 @@ rule(() => {
   if (NN < 36) return null;
   const bl = blocks(12);
   const cands = IS.art.filter(a => a.c >= 6).map(a => {
-    const cov = bl.filter(seg => seg.some(t => hasBand(t, a.k))).length, span = a.rs[a.rs.length - 1].n - a.rs[0].n;
-    let gap = 0, gi = 0; for (let i = 1; i < a.rs.length; i++){ const g = a.rs[i].n - a.rs[i - 1].n; if (g > gap){ gap = g; gi = i; } }
+    const cov = bl.filter(seg => seg.some(t => hasBand(t, a.k))).length, span = tPos(a.rs[a.rs.length - 1]) - tPos(a.rs[0]);
+    let gap = 0, gi = 0; for (let i = 1; i < a.rs.length; i++){ const g = tPos(a.rs[i]) - tPos(a.rs[i - 1]); if (g > gap){ gap = g; gi = i; } }
     return {a, cov, span, gap, back: a.rs.slice(gi).length};
   }).filter(x => x.span >= NN * .6).sort((x, y) => y.cov - x.cov || y.span - x.span).slice(0, 3);
   if (cands.length < 2) return null;
   const arc = [...cands].sort((x, y) => y.span - x.span)[0];
   const ret = [...cands].sort((x, y) => y.gap - x.gap)[0];
-  const lastW = NN - (ret.a.rs[ret.a.rs.length - ret.back].n) + 1;
+  const lastW = NN - tPos(ret.a.rs[ret.a.rs.length - ret.back]) + 1;
   return {kind: "pl", theme: 2, score: 74,
     title: `${cands.length === 3 ? "Três" : "Duas"} bandas atravessam a playlist inteira`,
     body: `<p>${esc(cands[0].a.k)} aparece em ${cands[0].cov} dos 12 trechos${ret.gap >= NN * .2 ? `; ${esc(ret.a.k)} sumiu por ${ret.gap} posições e voltou com ${faixas(ret.back)} nas últimas ${nf(lastW)}` : ""}.</p>`,
-    viz: V.strips(cands.map(x => x.a.k)), kick: [nf(arc.span), `posições de arco de ${arc.a.k}, do #${arc.a.rs[0].n} ao #${arc.a.rs[arc.a.rs.length - 1].n}`]};
+    viz: V.strips(cands.map(x => x.a.k)), kick: [nf(arc.span), `posições de arco de ${arc.a.k}, do #${tPos(arc.a.rs[0])} ao #${tPos(arc.a.rs[arc.a.rs.length - 1])}`]};
 });
 
 // PLAYLIST · does the taste get newer or older?
@@ -3966,7 +4036,7 @@ rule(() => {
     const blockRuns = runs.filter(r => r.length >= 2);
     const tc = blockRuns.reduce((s, r) => s + r.length, 0);
     // posições ordenadas de TODAS as faixas do artista na playlist
-    const allPos = runs.flatMap(r => r.map(t => t.n)).sort((a, b) => a - b);
+    const allPos = runs.flatMap(r => r.map(t => tPos(t))).sort((a, b) => a - b);
     const n = allPos.length;
     // passo 1 — gravidade entre pares consecutivos; bond decai com faixas alheias entre elas
     const LAMBDA = 0.18, MERGE_MIN = Math.exp(-LAMBDA * 4);
@@ -4036,10 +4106,10 @@ rule(() => {
   if (!IS.journey || !CHI || !CHI.length) return null;
   const best = [...CHI].sort((a, b) => b.arts - a.arts)[0];
   if (!best || best.arts < 3) return null;
-  const seg = best.seg, segStart = seg[0].n, segEnd = seg[seg.length - 1].n;
+  const seg = best.seg, segStart = tPos(seg[0]), segEnd = tPos(seg[seg.length - 1]);
   const seen = new Set(), newInSeg = [];
   for (const t of BY_PLAYLIST) {
-    if (!seen.has(t.artist)) { seen.add(t.artist); if (t.n >= segStart && t.n <= segEnd) newInSeg.push(t.artist); }
+    if (!seen.has(t.artist)) { seen.add(t.artist); if (tPos(t) >= segStart && tPos(t) <= segEnd) newInSeg.push(t.artist); }
   }
   if (newInSeg.length < 2) return null;
   const findKey = name => (IS.art.find(a => a.k === name) || IS.art.find(a => a.k.toLowerCase() === name.toLowerCase()) || {}).k;
@@ -4059,20 +4129,19 @@ rule(() => {
   if (!IS.journey) return null;
   const seen = new Set(), firstAt = []; for (const t of BY_PLAYLIST){ if (!seen.has(t.artist)){ seen.add(t.artist); firstAt.push(t); } }
   const total = seen.size, half = firstAt[Math.ceil(total / 2) - 1], cut = Math.round(NN * 2 / 3);
-  const fresh = firstAt.filter(t => t.n > cut), col = fresh.filter(t => splitArtistsAll(t.artist).length > 1);
+  const fresh = firstAt.filter(t => tPos(t) > cut), col = fresh.filter(t => splitArtistsAll(t.artist).length > 1);
   const best = [...CHI].sort((a, b) => b.arts - a.arts)[0], slow = fresh.length <= Math.max(2, total * .2);
   const colOwner = col.length ? (splitArtists(col[0].artist).map(p => IS.art.find(a => a.k.toLowerCase() === p)).find(Boolean) || {}).k : null;
-  const halfPct = +(half.n / NN * 100).toFixed(2);
+  const halfPct = +(tPos(half) / NN * 100).toFixed(2);
   const lastNew = firstAt[firstAt.length - 1];
   const rate = Math.round(NN / total);
-  const q1count = firstAt.filter(t => t.n <= Math.round(NN / 4)).length;
+  const q1count = firstAt.filter(t => tPos(t) <= Math.round(NN / 4)).length;
   const q1pct = Math.round(q1count / total * 100);
-  const earlyRate = (Math.ceil(total / 2)) / (half.n);
-  const lateRate = (total - Math.ceil(total / 2)) / (NN - half.n);
+  const earlyRate = (Math.ceil(total / 2)) / (tPos(half));
+  const lateRate = (total - Math.ceil(total / 2)) / (NN - tPos(half));
   const linearity = Math.min(earlyRate, lateRate) / Math.max(earlyRate, lateRate);
   const curveShape = linearity > 0.75 ? "linha quase reta" : linearity > 0.5 ? "curva suave" : "curva acentuada";
-  // % de artistas descobertos na primeira metade das faixas (complementar ao halfPct)
-  const midArtPctRaw = firstAt.filter(t => t.n <= Math.round(NN / 2)).length / total * 100;
+  const midArtPctRaw = firstAt.filter(t => tPos(t) <= Math.round(NN / 2)).length / total * 100;
   const midArtPct = Math.round(midArtPctRaw);
   const midArtPctStr = +midArtPctRaw.toFixed(2);
   const curveInterpretShort = midArtPct >= 65
@@ -4083,7 +4152,7 @@ rule(() => {
 
   return {tech: true, kind: "pl", theme: 5, score: 66,
     title: slow ? "A descoberta desacelerou" : "A playlist segue descobrindo artistas",
-    body: `<div class="dsc-keys"><div class="dsc-key"><svg width="28" height="10" aria-hidden="true"><path d="M0,5L28,5" fill="none" stroke="hsl(var(--h),55%,68%)" stroke-width="2"/></svg>artistas únicos acumulados</div><div class="dsc-key"><svg width="28" height="10" aria-hidden="true"><line x1="0" y1="5" x2="28" y2="5" stroke="hsla(var(--h),50%,80%,.5)" stroke-width="1.5" stroke-dasharray="4 3"/></svg>ritmo ideal constante</div></div><p class="dsc-how">Cada ponto da curva mostra quantos artistas únicos já entraram até aquela faixa da playlist.</p><div class="dsc-stats"><div class="dsc-chip" id="dsc-rate-chip"><b>${rate}</b><span>faixas por artista novo</span></div><div class="dsc-chip" id="dsc-avg-chip"><b>${+(total / NN * 100).toFixed(2)}%</b><span>média de novidades por faixa</span></div><div class="dsc-chip" id="dsc-half-chip"><b>${halfPct}%</b><span>da playlist até a metade dos artistas</span></div><div class="dsc-chip" id="dsc-last-chip"><b>#${lastNew.n}</b><span>último artista novo</span></div><div class="dsc-chip" id="dsc-gap-chip"><b>—</b><span>faixas seguidas sem artista novo</span></div>${(() => { const [t] = curveInterpretShort.split(' — '); return `<div class="dsc-chip" id="dsc-curve-chip"><b>${midArtPctStr}%</b><span>dos artistas na 1ª metade · ${t.toLowerCase()}</span></div>`; })()}</div><div class="dsc-zones"></div>`,
+    body: `<div class="dsc-keys"><div class="dsc-key"><svg width="28" height="10" aria-hidden="true"><path d="M0,5L28,5" fill="none" stroke="hsl(var(--h),55%,68%)" stroke-width="2"/></svg>artistas únicos acumulados</div><div class="dsc-key"><svg width="28" height="10" aria-hidden="true"><line x1="0" y1="5" x2="28" y2="5" stroke="hsla(var(--h),50%,80%,.5)" stroke-width="1.5" stroke-dasharray="4 3"/></svg>ritmo ideal constante</div></div><p class="dsc-how">Cada ponto da curva mostra quantos artistas únicos já entraram até aquela faixa da playlist.</p><div class="dsc-stats"><div class="dsc-chip" id="dsc-rate-chip"><b>${rate}</b><span>faixas por artista novo</span></div><div class="dsc-chip" id="dsc-avg-chip"><b>${+(total / NN * 100).toFixed(2)}%</b><span>média de novidades por faixa</span></div><div class="dsc-chip" id="dsc-half-chip"><b>${halfPct}%</b><span>da playlist até a metade dos artistas</span></div><div class="dsc-chip" id="dsc-last-chip"><b>#${tPos(lastNew)}</b><span>último artista novo</span></div><div class="dsc-chip" id="dsc-gap-chip"><b>—</b><span>faixas seguidas sem artista novo</span></div>${(() => { const [t] = curveInterpretShort.split(' — '); return `<div class="dsc-chip" id="dsc-curve-chip"><b>${midArtPctStr}%</b><span>dos artistas na 1ª metade · ${t.toLowerCase()}</span></div>`; })()}</div><div class="dsc-zones"></div>`,
     wide: true, noSplit: true, viz: V.disc(), mvClass: "disc", pairWith: "disc-row",
     kick: [nf(fresh.length), `artista${fresh.length === 1 ? "" : "s"} novo${fresh.length === 1 ? "" : "s"} nas últimas ${nf(NN - cut)} adições${col.length ? `, ${col.length} ${col.length > 1 ? "deles parcerias" : "deles parceria"}${colOwner ? ` de ${colOwner}` : ""}` : ""}`]};
 });
@@ -4476,9 +4545,9 @@ function renderHero(){
   cat.push(["Artistas únicos", nf(IS.art.length), `em ${nf(IS.alb.length)} álbuns`], ["Tempo de música", fmtLong(tot), `${nf(N)} faixas`]);
   if (IS.journey){
     if (a0run.length >= 3) pl.push([`Primeiras ${a0run.length} faixas`, `${a0run.length}/${a0run.length}`, `todas de ${a0}`]);
-    const a1 = IS.art[0], tail = N - a1.rs[a1.rs.length - 1].n;
-    if (tail >= Math.max(15, N * .15)) pl.push([`${a1.k} nas últimas ${nf(tail)}`, "0", `o líder parou em #${a1.rs[a1.rs.length - 1].n}`]);
-    if (SLOW){ const cut = Math.round(N * .78), late = IS.artMap.get(SLOW).rs.filter(t => t.n > cut).length; pl.push([`${SLOW} nas últimas ${nf(N - cut)}`, nf(late), `${pc0(late, N - cut)} das adições recentes`]); }
+    const a1 = IS.art[0], tail = N - tPos(a1.rs[a1.rs.length - 1]);
+    if (tail >= Math.max(15, N * .15)) pl.push([`${a1.k} nas últimas ${nf(tail)}`, "0", `o líder parou em #${tPos(a1.rs[a1.rs.length - 1])}`]);
+    if (SLOW && IS.artMap.get(SLOW)){ const cut = Math.round(N * .78), late = IS.artMap.get(SLOW).rs.filter(t => tPos(t) > cut).length; pl.push([`${SLOW} nas últimas ${nf(N - cut)}`, nf(late), `${pc0(late, N - cut)} das adições recentes`]); }
     const big = sum(IS.runs.filter(r => r.length >= 5), r => r.length); if (big) pl.push(["Entraram em maratonas", pc0(big, N), `${nf(big)} faixas em sequências de 5+`]);
     if (lastCh) pl.push([`Mais presente no final`, lastCh.top[0], `${lastCh.top[1]} de ${lastCh.seg.length} adições`]);
   }
@@ -4494,7 +4563,7 @@ function renderJourney(){
   if (!IS.journey) return;
   $("#chapters").innerHTML = CHI.map(c => `<div class="chap" style="--o:${(.25 + .75 * c.share / Math.max(...CHI.map(x => x.share))).toFixed(2)}" data-i="${c.i}" data-art="${esc(c.top[0])}">
       <div class="chap-cov"></div>
-      <div class="cn">${c.i + 1}</div><div class="ct">${esc(c.name)}</div><div class="cr">#${c.seg[0].n} → #${c.seg[c.seg.length - 1].n}</div>
+      <div class="cn">${c.i + 1}</div><div class="ct">${esc(c.name)}</div><div class="cr">#${tPos(c.seg[0])} → #${tPos(c.seg[c.seg.length - 1])}</div>
       <div class="cw"><b>${esc(c.top[0])}</b>${c.top[1]} de ${c.seg.length} faixas${c.g[1] ? ` · depois ${esc(c.g[1][0])} (${c.g[1][1]})` : ""}</div>
       <div class="cs"><span><b>${c.arts}</b> artistas</span><span><b>${c.fresh}</b> novos</span>${isNaN(c.yr) ? "" : `<span>lanç. mediano <b>${Math.round(c.yr)}</b></span>`}</div></div>`).join("");
   document.querySelectorAll(".chap").forEach(el => {
@@ -4508,7 +4577,7 @@ function renderJourney(){
   });
   document.querySelectorAll(".chap").forEach(el => bindTip(el, () => {
     const c = CHI[+el.dataset.i];
-    return `<div class="eyebrow">Parte ${c.i + 1} · #${c.seg[0].n} a #${c.seg[c.seg.length - 1].n}</div><div class="t">${esc(c.name)}</div>
+    return `<div class="eyebrow">Parte ${c.i + 1} · #${tPos(c.seg[0])} a #${tPos(c.seg[c.seg.length - 1])}</div><div class="t">${esc(c.name)}</div>
       <div class="k"><span>Tempo adicionado</span><b>${fmtLong(sum(c.seg, r => r.sec))}</b></div><hr>
       <div class="eyebrow">Quem mais entrou</div>${sbars(c.g.slice(0, 4).map(([a, n]) => [a, `${n} · ${pc0(n, c.seg.length)}`, n / c.seg.length]))}`;
   }));
@@ -4531,7 +4600,7 @@ function renderJourney(){
       grid[ai].forEach((rs, bi) => { const k = rs.length / mx; const bg = rs.length ? `hsla(var(--h), 70%, ${18 + 50 * k}%, ${.35 + .65 * k})` : "hsla(var(--h),60%,67%,.04)";
         html += `<div class="hc" data-a="${ai}" data-b="${bi}" data-bg="${bg}" style="background:hsla(var(--h),60%,67%,.04);color:${k > .55 ? "hsl(var(--h),90%,8%)" : "var(--ink)"}">${rs.length || ""}</div>`; });
     });
-    html += `<div></div>` + BL.map((seg, i) => `<div class="hx">${i % 3 === 0 ? "#" + seg[0].n : ""}</div>`).join("");
+    html += `<div></div>` + BL.map((seg, i) => `<div class="hx">${i % 3 === 0 ? "#" + tPos(seg[0]) : ""}</div>`).join("");
     const heat = $("#heat"); heat.style.gridTemplateColumns = `auto repeat(${BL.length},minmax(0,1fr))`; heat.innerHTML = html;
     top.forEach((a, ai) => {
       const artObj = IS.artMap.get(a);
@@ -4543,9 +4612,9 @@ function renderJourney(){
     $("#heat-hint").textContent = `cada coluna = ~${Math.round(NN / BL.length)} adições · passe o mouse`;
     heat.querySelectorAll(".hc").forEach(el => bindTip(el, () => {
       const a = top[+el.dataset.a], seg = BL[+el.dataset.b], rs = grid[+el.dataset.a][+el.dataset.b];
-      return `<div class="eyebrow">Adições #${seg[0].n} a #${seg[seg.length - 1].n}</div><div class="t">${esc(a)}</div>
+      return `<div class="eyebrow">Adições #${tPos(seg[0])} a #${tPos(seg[seg.length - 1])}</div><div class="t">${esc(a)}</div>
         <div class="k"><span>Faixas neste trecho</span><b>${rs.length} de ${seg.length} · ${pc0(rs.length, seg.length)}</b></div>
-        ${rs.length ? `<hr><div class="eyebrow">Entraram aqui</div>${rs.slice(0, 4).map(r => `<div class="k"><span style="color:var(--ink)">#${r.n} ${esc(r.title)}</span></div>`).join("")}${rs.length > 4 ? `<div class="k"><span>+ ${rs.length - 4} faixas</span></div>` : ""}` : `<hr><div class="k"><span>Nenhuma faixa neste trecho</span></div>`}`;
+        ${rs.length ? `<hr><div class="eyebrow">Entraram aqui</div>${rs.slice(0, 4).map(r => `<div class="k"><span style="color:var(--ink)">#${tPos(r)} ${esc(r.title)}</span></div>`).join("")}${rs.length > 4 ? `<div class="k"><span>+ ${rs.length - 4} faixas</span></div>` : ""}` : `<hr><div class="k"><span>Nenhuma faixa neste trecho</span></div>`}`;
     }));
     requestAnimationFrame(() => heat.querySelectorAll(".hc").forEach((el, k) => setTimeout(() => el.style.background = el.dataset.bg, k * 6)));
   }
@@ -4568,7 +4637,7 @@ function drawScatter(){
   const X = n => L + (n - 1) / Math.max(1, NN - 1) * (W - L - R);
   const Y = y => Tp + (1 - (y - y0) / (y1 - y0)) * (H - Tp - Bt);
   let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Ano de lançamento de cada faixa pela ordem de entrada na playlist">`;
-  CHI.forEach((c, i) => { const xa = X(c.seg[0].n), xb = X(c.seg[c.seg.length - 1].n);
+  CHI.forEach((c, i) => { const xa = X(tPos(c.seg[0])), xb = X(tPos(c.seg[c.seg.length - 1]));
     if (i % 2) svg += `<rect x="${xa}" y="${Tp - 16}" width="${xb - xa}" height="${H - Tp - Bt + 16}" fill="hsla(var(--h),60%,67%,.04)" rx="6"/>`;
     svg += `<text x="${(xa + xb) / 2}" y="${Tp - 6}" text-anchor="middle">${i + 1}</text>`; });
   const step = (y1 - y0) > 60 ? 20 : 10;
@@ -4576,9 +4645,9 @@ function drawScatter(){
   const ticks = [1, Math.round(NN / 4), Math.round(NN / 2), Math.round(NN * 3 / 4), NN];
   ticks.forEach((n, i, arr) => svg += `<text x="${X(n)}" y="${H - 6}" text-anchor="${i === 0 ? "start" : i === arr.length - 1 ? "end" : "middle"}">#${n}</text>`);
   const pivot = IS.dec.length > 1 ? IS.dec[Math.floor(IS.dec.length / 2)].d : 2000;
-  pts.forEach(t => svg += `<circle cx="${X(t.n)}" cy="${Y(t.year)}" r="3" fill="${t.year < pivot ? "hsl(var(--h),60%,64%)" : "hsl(var(--h),82%,38%)"}" opacity=".55"/>`);
+  pts.forEach(t => svg += `<circle cx="${X(tPos(t))}" cy="${Y(t.year)}" r="3" fill="${t.year < pivot ? "hsl(var(--h),60%,64%)" : "hsl(var(--h),82%,38%)"}" opacity=".55"/>`);
   const win = Math.max(5, Math.min(41, Math.floor(pts.length / 8) | 1));
-  const med = pts.map((t, i) => { const w = pts.slice(Math.max(0, i - (win >> 1)), i + (win >> 1) + 1).map(x => x.year); return [X(t.n), Y(median(w))]; });
+  const med = pts.map((t, i) => { const w = pts.slice(Math.max(0, i - (win >> 1)), i + (win >> 1) + 1).map(x => x.year); return [X(tPos(t)), Y(median(w))]; });
   svg += `<path d="M${med.map(p => p.map(v => v.toFixed(1)).join(",")).join("L")}" fill="none" stroke="hsl(var(--h),80%,98%)" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" style="filter:drop-shadow(0 0 6px hsla(var(--h),75%,82%,.6))"/>`;
   svg += `<circle id="sc-hot" r="6" fill="none" stroke="hsl(var(--h),80%,98%)" stroke-width="2" opacity="0"/></svg>`;
   box.innerHTML = svg;
@@ -4586,11 +4655,11 @@ function drawScatter(){
   s.addEventListener("pointermove", e => {
     const b = s.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
     let best = null, bd = 1e9;
-    for (const t of pts){ const d = Math.hypot(X(t.n) - x, (Y(t.year) - y) * .6); if (d < bd){ bd = d; best = t; } }
+    for (const t of pts){ const d = Math.hypot(X(tPos(t)) - x, (Y(t.year) - y) * .6); if (d < bd){ bd = d; best = t; } }
     if (!best || bd > 40){ hot.setAttribute("opacity", 0); hideTip(); return; }
-    hot.setAttribute("cx", X(best.n)); hot.setAttribute("cy", Y(best.year)); hot.setAttribute("opacity", 1);
+    hot.setAttribute("cx", X(tPos(best))); hot.setAttribute("cy", Y(best.year)); hot.setAttribute("opacity", 1);
     const i = pts.indexOf(best), md = Math.round(median(pts.slice(Math.max(0, i - (win >> 1)), i + (win >> 1) + 1).map(x => x.year)));
-    showTip(`<div class="eyebrow">#${best.n} na playlist</div><div class="t">${esc(best.title)}</div>
+    showTip(`<div class="eyebrow">#${tPos(best)} na playlist</div><div class="t">${esc(best.title)}</div>
       <div class="k"><span>${esc(best.artist)}</span></div><div class="k"><span>${best.ty === "single" ? TYPE_PT.single : esc(best.album)}</span></div><hr>
       <div class="k"><span>Lançada em</span><b>${best.year}</b></div>
       <div class="k"><span>Mediana do trecho</span><b>${md}</b></div>
@@ -4600,7 +4669,7 @@ function drawScatter(){
 }
 function renderDisc(){
   const el = $("#disc"); if (!el) return;
-  const pl = state.upTo != null ? BY_PLAYLIST.filter(t => t.n <= state.upTo) : BY_PLAYLIST;
+  const pl = state.upTo != null ? _activeByPl.filter(t => tPos(t) <= state.upTo) : _activeByPl;
   const seen = new Set(); const cum = pl.map(t => (seen.add(t.artist), seen.size));
   const W = 300, n = cum.length, mx = cum[n - 1];
   const H = Math.max(Math.round(W * 0.5), Math.min(W, Math.round(mx * W / Math.max(n, 1) + 8)));
@@ -9079,6 +9148,7 @@ function openExampleNotice(){
     setTimeout(() => { if (!npmIsOpen) npmBg.hidden = true; }, 280);
     if (goBack && location.hash === '#ouvindo-agora') history.back();
   }
+  window.closeNpPage = closeNpPage;
   if (npmBack) npmBack.addEventListener('click', () => closeNpPage());
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && npmIsOpen){ e.stopPropagation(); closeNpPage(); } }, true);
   window.addEventListener('popstate', () => {
@@ -9120,6 +9190,11 @@ function openExampleNotice(){
     html += `<button class="npm-ctx-item" data-ctx="play">${PLAY_ICO}Tocar agora</button>`;
     html += `<button class="npm-ctx-item" data-ctx="shuffle">${SHUF_ICO}Tocar aleatório</button>`;
     if (!isForeign){ html += `<div class="npm-ctx-sep"></div>`; html += `<button class="npm-ctx-item" data-ctx="open">${OPEN_ICO}${isCat?'Ver músicas':'Ver faixas'}</button>`; }
+    if (!isForeign && !isCat){
+      const ANALYZE_ICO = `<svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 14H7v-2h5v2zm5-4H7v-2h10v2zm0-4H7V7h10v2z"/></svg>`;
+      html += `<button class="npm-ctx-item" data-ctx="analyze">${ANALYZE_ICO}Analisar no Painel</button>`;
+    }
+    if (state.playlistIds) html += `<button class="npm-ctx-item npm-ctx-item--warn" data-ctx="clear-analyze">✕ Voltar ao catálogo completo</button>`;
     npmCtxMenuEl.innerHTML = html;
     npmCtxMenuEl.hidden = false;
     npmCtxMenuEl.style.left = '0'; npmCtxMenuEl.style.top = '0';
@@ -9134,7 +9209,36 @@ function openExampleNotice(){
       if (a === 'play')    isCat ? npmPlayCatalogTracks(false) : npmPlayContext(`spotify:playlist:${id}`, false);
       else if (a === 'shuffle') isCat ? npmPlayCatalogTracks(true)  : npmPlayContext(`spotify:playlist:${id}`, true);
       else if (a === 'open'){ if (isCat) npmOpenCatalog(); else npmOpenPlaylist(id, name, img, tot); }
+      else if (a === 'analyze') npmAnalyzePlaylistInPanel(id, name);
+      else if (a === 'clear-analyze') clearPlaylistFilter();
     };
+  }
+
+  const NPM_MIN_ANALYZE = 10;
+  async function npmAnalyzePlaylistInPanel(id, name){
+    const banner = document.getElementById('pl-filter-banner');
+    const showErr = msg => {
+      if (!banner) return;
+      banner.innerHTML = `${msg} &nbsp;<button onclick="clearPlaylistFilter()" title="Fechar">✕</button>`;
+      banner.hidden = false;
+    };
+    if (banner){ banner.innerHTML = `Carregando faixas de <strong>${name}</strong>…`; banner.hidden = false; }
+    const tracks = await npmFetchPlTracks(id);
+    if (!tracks || tracks.forbidden || tracks.length === 0){
+      showErr(`Não foi possível carregar as faixas de <strong>${name}</strong>.`);
+      return;
+    }
+    if (tracks.length < NPM_MIN_ANALYZE){
+      showErr(`<strong>${name}</strong> tem apenas ${tracks.length} faixa${tracks.length !== 1 ? 's' : ''} — mínimo para análise é ${NPM_MIN_ANALYZE}.`);
+      return;
+    }
+    const ids = new Set(tracks.map(t => t.id).filter(Boolean));
+    if (window.closeNpPage) window.closeNpPage();
+    setPlaylistFilter(name, ids, tracks.length);
+    if (_activeT.length < 3){
+      showErr(`<strong>${name}</strong>: apenas ${_activeT.length} faixa${_activeT.length !== 1 ? 's' : ''} dessa playlist estão no seu catálogo — insuficiente para analisar.`);
+      clearPlaylistFilter();
+    }
   }
 
   let npmPlClickTimer = null;

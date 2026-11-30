@@ -59,6 +59,8 @@ CONCLUÍDO
 ✅ Pill now-playing: scroll-dock automático (IntersectionObserver), barra de progresso full-width no header, controles centralizados, barra de progresso preditiva (requestAnimationFrame), updates otimistas ao clicar próxima/anterior.
 ✅ TASK 51 — Carregamento progressivo do catálogo no "Ouvindo Agora": primeiras 40 linhas no load, IntersectionObserver + sentinela appenda 40 a 40 conforme scroll, covers carregam por batch, event delegation único para click no flat mode.
 ✅ TASK 52 — Design C no modal Duplicadas e Covers: auto-sugestão com confiança (alta/média/baixa) por grupo; cards com role badges por faixa (★ Original, ✓ Manter, ✕ Remover, ♪ Versão, ◎ Cover, ≠ Diferente); badge composto no cabeçalho (repetida + outra versão quando misto); ordenação por confiança crescente; "Ajustar faixa por faixa" expande tabela com botões de papel; "Confirmar sugestão" aplica ação diretamente. Inclui botão "Independente" por faixa nos grupos de covers (cover-ind, localStorage).
+✅ TASK 60 — "Analisar no Painel": filtrar painel por playlist + fixes de posição nos Insights. setPlaylistFilter/clearPlaylistFilter, _activeT/_activeByPl, tPos(t), ~40 t.n→tPos(t), menu de contexto "Analisar no Painel", npmAnalyzePlaylistInPanel, banner pl-filter-banner.
+✅ TASK 61 — BUG TM fix: tmGo/tmSync/cardFrame/tmFrame/Treemap usam max = state.playlistIds ? NN : TM_N; rows() usa (state.playlistIds ? t._rn : t.n) <= state.upTo.
 
 =====
 PRÓXIMAS TASKS — ordenadas da MENOS para a MAIS prioritária
@@ -812,55 +814,3 @@ Funciona no modo Lista e no modo Grade (TASK 58). Touch: segurar 400ms
 ativa o drag (igual ao comportamento nativo de listas touch).
 Playlists fixadas (pin) continuam no topo, mas dentro delas também se
 pode reordenar.
-
----------------------------------------------------------------------
-TASK 60 — v1.6.0 — "Analisar no Painel": filtrar painel por playlist + fixes de posição nos Insights
----------------------------------------------------------------------
-Funcionalidade completa a restaurar do git stash (implementada e funcionando antes do reset do commit):
-
-1. Botão "Analisar no Painel" no menu de contexto de cada playlist (Ouvindo Agora):
-   - Carrega as faixas da playlist, cruza com o catálogo local e aplica setPlaylistFilter()
-   - Banner no topo do painel mostra "Nome · N/total no catálogo" com botão ✕ para limpar
-   - Mínimo de 10 faixas no catálogo para analisar; mensagem de erro se insuficiente
-   - Ao clicar "Analisar", fecha o painel Ouvindo Agora automaticamente
-
-2. setPlaylistFilter / clearPlaylistFilter:
-   - Filtram _activeT, calculam _activeByPl, atribuem t._rn (posição relativa 1–N)
-   - Atualizam NN para o tamanho da playlist filtrada
-   - Atualizam o slider da Máquina do Tempo (max e value)
-   - Recalculam IS, CHI, AVG_ALL; atualizam a linha de faixas/artistas/álbuns no header
-   - _refreshViews() re-renderiza tudo (painel + insights se abertos)
-
-3. Helper tPos(t) = t._rn ?? t.n (posição relativa quando filtro ativo, catálogo quando não)
-   + ~40 ocorrências de t.n → tPos(t) em insights, tooltips, regras, gráficos e tabela de músicas
-
-Depende de TASK 61 (TM fix) para funcionar completamente.
-
----------------------------------------------------------------------
-TASK 61 — BUG: Máquina do tempo com filtro "Analisar no Painel" mostra 0 faixas
----------------------------------------------------------------------
-Contexto:
-- state.upTo guarda uma posição do catálogo (1–2305, via t.n)
-- Com filtro ativo (ex.: "As Melhores" = 239 faixas), os tracks da playlist têm t._rn = 1–239
-- rows() usava t.n <= state.upTo, mas a playlist não contém necessariamente o track de t.n=1
-  → slider na posição 1 = 0 faixas (nenhum track da playlist tem t.n ≤ 1)
-
-Abordagem correta (já codificada mas que causou regressão ao ser implementada errada):
-1. rows(): usar (state.playlistIds ? t._rn : t.n) <= state.upTo
-   → com filtro: compara posição relativa (_rn 1–239)
-   → sem filtro: compara posição do catálogo (t.n 1–2305)
-2. setPlaylistFilter(): após NN = _activeByPl.length:
-   · if (state.upTo != null && state.upTo > NN) state.upTo = null;
-   · r = document.getElementById("tm-range"); if (r){ r.max = NN; r.value = state.upTo ?? NN; }
-3. clearPlaylistFilter(): após NN = BY_PLAYLIST.length:
-   · state.upTo = null;
-   · r = document.getElementById("tm-range"); if (r){ r.max = TM_N; r.value = TM_N; }
-4. tmGo(n): usar max = state.playlistIds ? NN : TM_N
-5. tmSync(): usar max = state.playlistIds ? NN : TM_N para r.value, percentual, label e last
-6. cardFrame() e tmFrame(): usar max = state.playlistIds ? NN : TM_N
-7. Treemap: usar tmMax = state.playlistIds ? NN : TM_N
-8. NÃO chamar tmSync() dentro de _refreshViews() — era isso que causava o 0 (se tmSync()
-   falhasse por qualquer motivo, bloqueava o render() antes dele)
-
-O stash (git stash list) tem a versão correta e funcionando desse fix.
-Reaplicar manualmente do stash seguindo os passos acima — NÃO fazer git stash pop direto.
