@@ -419,7 +419,7 @@ const albtotKey = (artist, album) => `${albArtKey(artist)}|${String(album || "")
 const singleKey = t => `${(splitArtistsRaw(t.artist)[0] || "").toLowerCase()}|${normC(cleanTitle(t.title))}`;
 /* memo evita recalcular genresOf/shownGenres N vezes para o mesmo artista numa playlist grande */
 const _mGS = new Map(), _mGE = new Map();
-const T = RAW.map(([n, title, artist, album, sec, date, meta], ri) => {
+let T = RAW.map(([n, title, artist, album, sec, date, meta], ri) => {
   const a = (artist || "").trim() || NI, m = meta && typeof meta === "object" ? meta : null;
   if (!_mGS.has(a)) _mGS.set(a, genresOf(a));
   if (!_mGE.has(a)) _mGE.set(a, shownGenres(a));
@@ -429,9 +429,9 @@ const T = RAW.map(([n, title, artist, album, sec, date, meta], ri) => {
   return {n, title, artist: a, dfix: !!(dfx && dfx.review && yearOnly(date)), artistRaw: String(RAW0[ri][2] || "").trim(), bands: bandsOf(a), album: albumCanon(artist, album), albumRaw: (album || "").trim() || NI,
     sec: sec, date: dateUse, dateRaw: date || "", year: dateUse ? +dateUse.slice(0, 4) : NI, m, gs, ge, ...extraProps(m, ge)};
 });
-const ALL_BANDS = [...new Set(T.flatMap(t => t.bands))].sort(niLast);
-const ALL_ALBUMS = [...new Set(T.map(t => t.album))].sort(niLast);
-const ALL_YEARS = [...new Set(T.map(t => t.year))].sort((a, b) => a === NI ? 1 : b === NI ? -1 : a - b);
+let ALL_BANDS = [...new Set(T.flatMap(t => t.bands))].sort(niLast);
+let ALL_ALBUMS = [...new Set(T.map(t => t.album))].sort(niLast);
+let ALL_YEARS = [...new Set(T.map(t => t.year))].sort((a, b) => a === NI ? 1 : b === NI ? -1 : a - b);
 function niLast(a, b){ return a === NI ? 1 : b === NI ? -1 : coll.compare(a, b); }
 const bandAlbums = new Map(), albumBands = new Map();
 for (const t of T){
@@ -444,11 +444,19 @@ const state = {bands: new Set(), albums: new Set(), genres: new Set(), years: ne
 let expandedGenreBucket = null;
 let tmBusy = false;
 let _plFilterName = null;
+let _savedCatalog = null;
 function _recomputeStats(){
+  // reconstrói mapas banda↔álbum a partir do T atual
+  bandAlbums.clear(); albumBands.clear();
+  for (const t of T){ for (const b of t.bands){ (bandAlbums.get(b)||bandAlbums.set(b,new Set()).get(b)).add(t.album); (albumBands.get(t.album)||albumBands.set(t.album,new Set()).get(t.album)).add(b); } }
+  TREE_FINAL = null; // invalida cache da treemap
   AVG_ALL = _activeT.length ? sum(_activeT, t => t.sec) / _activeT.length : 0;
   IS = _computeIS();
   IS_TOP = IS.art.length ? IS.art[0].k : "";
   CHI = _computeCHI();
+  MT = _activeT.filter(t => t.m && t.m.x !== undefined);
+  GT = _activeT.filter(t => t.ge && t.ge.length);
+  GCOUNT = (() => { const m = new Map(); for (const t of GT) for (const g of t.ge) m.set(g, (m.get(g) || 0) + 1); return [...m].sort((a, b) => b[1] - a[1]); })();
 }
 function _refreshViews(){
   render();
@@ -462,19 +470,27 @@ function _refreshViews(){
   }
 }
 function _updateSrcLine(){
-  if (state.playlistIds){
-    const arts = new Set(_activeT.flatMap(t => t.bands || [t.artist])).size;
-    const albs = new Set(_activeT.map(t => t.album)).size;
-    $("#srcline").textContent = `${fmtInt(_activeT.length)} faixas · ${arts} artistas · ${albs} álbuns`;
-  } else {
-    $("#srcline").textContent = `${fmtInt(T.length)} faixas · ${ALL_BANDS.length} artistas · ${ALL_ALBUMS.length} álbuns`;
-  }
+  $("#srcline").textContent = `${fmtInt(T.length)} faixas · ${ALL_BANDS.length} artistas · ${ALL_ALBUMS.length} álbuns`;
 }
-function setPlaylistFilter(name, ids, total = ids.size){
+function setPlaylistFilter(name, ids, total = ids.size, orderedIds = null){
+  // salva catálogo original apenas na primeira ativação (evita sobrescrever ao chamar de novo)
+  if (!_savedCatalog) _savedCatalog = { T, ALL_BANDS, ALL_ALBUMS, ALL_YEARS, BY_PLAYLIST, BY_RELEASE };
   state.playlistIds = ids;
   _plFilterName = name;
-  _activeT = T.filter(t => t.m && ids.has(t.m.id));
-  _activeByPl = _activeT.slice().sort((a, b) => a.n - b.n);
+  // substitui T pelo subconjunto filtrado — todo código que usa T passa a ver só a playlist
+  T = _savedCatalog.T.filter(t => t.m && ids.has(t.m.id));
+  ALL_BANDS   = [...new Set(T.flatMap(t => t.bands))].sort(niLast);
+  ALL_ALBUMS  = [...new Set(T.map(t => t.album))].sort(niLast);
+  ALL_YEARS   = [...new Set(T.map(t => t.year))].sort((a, b) => a === NI ? 1 : b === NI ? -1 : a - b);
+  if (orderedIds) {
+    const idxMap = new Map(orderedIds.map((id, i) => [id, i]));
+    BY_PLAYLIST = [...T].sort((a, b) => (idxMap.get(a.m && a.m.id) ?? Infinity) - (idxMap.get(b.m && b.m.id) ?? Infinity));
+  } else {
+    BY_PLAYLIST = [...T].sort((a, b) => a.n - b.n);
+  }
+  BY_RELEASE  = [...T].sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999") || a.n - b.n);
+  _activeT    = T;
+  _activeByPl = BY_PLAYLIST;
   _activeByPl.forEach((t, i) => { t._rn = i + 1; });
   NN = _activeByPl.length;
   if (state.upTo != null && state.upTo > NN) state.upTo = null;
@@ -484,7 +500,7 @@ function setPlaylistFilter(name, ids, total = ids.size){
   _updateSrcLine();
   const banner = document.getElementById('pl-filter-banner');
   if (banner){
-    banner.innerHTML = `<strong>${name}</strong> · ${_activeT.length}/${total} no catálogo &nbsp;<button onclick="clearPlaylistFilter()" title="Voltar ao catálogo completo">✕</button>`;
+    banner.innerHTML = `<strong>${name}</strong> · ${T.length}/${total} no catálogo &nbsp;<button onclick="clearPlaylistFilter()" title="Voltar ao catálogo completo">✕</button>`;
     banner.hidden = false;
   }
   _refreshViews();
@@ -492,9 +508,18 @@ function setPlaylistFilter(name, ids, total = ids.size){
 function clearPlaylistFilter(){
   const banner = document.getElementById('pl-filter-banner');
   if (banner) banner.hidden = true;
+  if (_savedCatalog){
+    T          = _savedCatalog.T;
+    ALL_BANDS  = _savedCatalog.ALL_BANDS;
+    ALL_ALBUMS = _savedCatalog.ALL_ALBUMS;
+    ALL_YEARS  = _savedCatalog.ALL_YEARS;
+    BY_PLAYLIST= _savedCatalog.BY_PLAYLIST;
+    BY_RELEASE = _savedCatalog.BY_RELEASE;
+    _savedCatalog = null;
+  }
   state.playlistIds = null;
   _plFilterName = null;
-  _activeT = T;
+  _activeT    = T;
   _activeByPl = BY_PLAYLIST;
   BY_PLAYLIST.forEach(t => { delete t._rn; });
   NN = BY_PLAYLIST.length;
@@ -735,7 +760,7 @@ function modeOf(rows, key){
 function renderHeroTotal(R){
   const total = R.length, secs = sum(R, r => r.sec);
   tween($("#k-total"), total, v => fmtInt(Math.round(v)));
-  $("#k-total-sub").innerHTML = `<strong>${fmtLong(secs)}</strong> de música${state.bands.size + state.albums.size + state.years.size + (state.upTo != null ? 1 : 0) ? ` · ${pct(total, T.length)} do catálogo` : " em sequência"}`;
+  $("#k-total-sub").innerHTML = `<strong>${fmtLong(secs)}</strong> de música${state.bands.size + state.albums.size + state.years.size + (state.upTo != null ? 1 : 0) ? ` · ${pct(total, _activeT.length)} do catálogo` : " em sequência"}`;
 }
 function renderKPIs(R){
   renderHeroTotal(R);
@@ -772,8 +797,8 @@ function renderKPIs(R){
 }
 
 /* ---------------- wave (surprise: every track as a stroke) ---------------- */
-const BY_RELEASE = [...T].sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999") || a.n - b.n);
-const BY_PLAYLIST = [...T].sort((a, b) => a.n - b.n);
+let BY_RELEASE = [...T].sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999") || a.n - b.n);
+let BY_PLAYLIST = [...T].sort((a, b) => a.n - b.n);
 let WAVE = BY_PLAYLIST, waveMode = "playlist";
 const wave = $("#wave");
 (function buildWave(){
@@ -812,7 +837,7 @@ const wave = $("#wave");
     const i = Math.min(W - 1, Math.max(0, Math.floor((e.clientX - b.left) / b.width * W)));
     const t = WAVE[i];
     if (hot !== t){ hot && hot._w.classList.remove("hot"); t._w.classList.add("hot"); hot = t; }
-    const mine = T.filter(x => hasBand(x, bandsOfRow(t)[0]));
+    const mine = _activeT.filter(x => hasBand(x, bandsOfRow(t)[0]));
     showTip(`<div class="eyebrow">#${tPos(t)} na playlist · lançada em ${t.date || NI}</div><div class="t">${esc(t.title)}</div>
       <div class="k"><span>${esc(t.artist)}</span></div><div class="k"><span>${t.ty === "single" ? TYPE_PT.single : esc(t.album)}</span></div><hr>
       <div class="k"><span>Duração</span><b>${fmtDur(t.sec)}</b></div>
@@ -1082,7 +1107,7 @@ function stableSquarify(items, W, H, now = false, progress = 1, final = null){
 let TREE_FINAL = null, TREE_FINAL_KEY = "";
 function treeFinal(){   // quantas faixas cada banda (ou álbum) tem no momento atual (sem a máquina do tempo), pra saber quem vai terminar grande
   const byAlbum = treeByAlbum();
-  const key = T.length + "|" + byAlbum + "|" + [...state.albums].join(",") + "|" + [...state.bands].join(",") + "|" + [...state.years].join(",");
+  const key = _activeT.length + "|" + byAlbum + "|" + [...state.albums].join(",") + "|" + [...state.bands].join(",") + "|" + [...state.years].join(",");
   if (TREE_FINAL && TREE_FINAL_KEY === key) return TREE_FINAL;
   TREE_FINAL = new Map(); for (const [k, rs] of groupBy(byAlbum ? rows(true, false, true, false) : rows(false, true, true, false), byAlbum ? "album" : "artist")) TREE_FINAL.set(k, rs.length);
   TREE_FINAL_KEY = key; return TREE_FINAL;
@@ -3888,7 +3913,7 @@ rule(() => {
 
 // CATÁLOGO + PLAYLIST · duration extremes vs. order
 rule(() => {
-  const withDur = T.filter(t => t.sec > 0); if (withDur.length < 10) return null;
+  const withDur = _activeT.filter(t => t.sec > 0); if (withDur.length < 10) return null;
   const lo = withDur.reduce((m, t) => t.sec < m.sec ? t : m), hi = withDur.reduce((m, t) => t.sec > m.sec ? t : m), avg = sum(withDur, t => t.sec) / withDur.length;
   const xs = withDur.map(t => tPos(t)), ys = withDur.map(t => t.sec), mx = sum(xs, x => x) / xs.length, my = avg;
   const r = sum(xs.map((x, i) => (x - mx) * (ys[i] - my)), v => v) / Math.sqrt(sum(xs, x => (x - mx) ** 2) * sum(ys, y => (y - my) ** 2) || 1);
@@ -4160,7 +4185,7 @@ rule(() => {
 // PLAYLIST · same title recorded by different artists
 rule(() => {
   if (!IS.journey) return null;
-  const g = groupBy(T.map(t => ({...t, key: cleanTitle(t.title).toLowerCase()})).filter(t => t.key.length > 2), "key");
+  const g = groupBy(_activeT.map(t => ({...t, key: cleanTitle(t.title).toLowerCase()})).filter(t => t.key.length > 2), "key");
   const pairs = [...g.values()].filter(rs => new Set(rs.map(r => r.artist)).size > 1 && !coverIgnored(cleanTitle(rs[0].title))).map(rs => {
     const s = [...rs].sort((a, b) => a.n - b.n), a = s[0], b = s.find(x => x.artist !== a.artist);
     return {title: cleanTitle(a.title), a, b, older: a.year !== NI && b.year !== NI && a.year <= b.year};
@@ -4174,7 +4199,7 @@ rule(() => {
 });
 
 /* ---------- rules from the extra Spotify data (only when enough tracks have it) ---------- */
-const MT = T.filter(t => t.m && t.m.x !== undefined);
+let MT = T.filter(t => t.m && t.m.x !== undefined);
 const covNote = M => M.length < NN ? `<p class="muted" style="margin-top:10px">Com base nas ${nf(M.length)} faixas que têm esse dado (importadas por link ou atualizadas).</p>` : "";
 
 // CATÁLOGO · profile (duração + tipo de lançamento + explícitas)
@@ -4183,7 +4208,7 @@ rule(() => {
   const ex = MT.filter(t => t.m.x).length, f = ex / MT.length;
 
   // --- duração ---
-  const withSec = T.filter(t => t.sec > 0);
+  const withSec = _activeT.filter(t => t.sec > 0);
   const dur = {short: 0, normal: 0, long: 0, epic: 0};
   for (const t of withSec){ if (t.sec < 180) dur.short++; else if (t.sec < 300) dur.normal++; else if (t.sec < 480) dur.long++; else dur.epic++; }
   const dTotal = withSec.length;
@@ -4263,8 +4288,8 @@ rule(() => {
 });
 
 // CATÁLOGO · genre profile
-const GT = T.filter(t => t.ge && t.ge.length);
-const GCOUNT = (() => { const m = new Map(); for (const t of GT) for (const g of t.ge) m.set(g, (m.get(g) || 0) + 1); return [...m].sort((a, b) => b[1] - a[1]); })();
+let GT = T.filter(t => t.ge && t.ge.length);
+let GCOUNT = (() => { const m = new Map(); for (const t of GT) for (const g of t.ge) m.set(g, (m.get(g) || 0) + 1); return [...m].sort((a, b) => b[1] - a[1]); })();
 rule(() => {
   if (GT.length < 20 || GCOUNT.length < 2) return null;
   const [g1, n1] = GCOUNT[0], f1 = n1 / GT.length;
@@ -4301,7 +4326,7 @@ rule(() => {
 
 // FAVORITAS · resumo pessoal
 rule(() => {
-  const favs = T.filter(isFavT);
+  const favs = _activeT.filter(isFavT);
   if (!favs.length) return null;
   const artsFavAll = [...groupBy(favs, "artist")].map(([k, rs]) => [k, rs.length]).sort((a, b) => b[1] - a[1]);
   const artsFav = artsFavAll.slice(0, 3);
@@ -4313,7 +4338,7 @@ rule(() => {
   // donut arc — cor varia com o percentual: quanto mais favoritas, mais intensa
   const rr = 30, ccx = 40, ccy = 40;
   const circ = +(2 * Math.PI * rr).toFixed(1);
-  const pct = favs.length / T.length;
+  const pct = favs.length / _activeT.length;
   const filled = +(circ * pct).toFixed(1);
   const favS = Math.round(40 + pct * 45), favL = Math.round(48 + pct * 22);
   const artMax = artsFav[0] ? artsFav[0][1] : 1;
@@ -4323,7 +4348,7 @@ rule(() => {
       <circle class="fav-arc" cx="${ccx}" cy="${ccy}" r="${rr}" fill="none" stroke-width="8"
         stroke-dasharray="0 ${circ}" data-arc="${filled} ${circ}"
         stroke-linecap="round" transform="rotate(-90 ${ccx} ${ccy})"/>
-      <text x="${ccx}" y="${ccy - 3}" text-anchor="middle" font-size="13" font-weight="700" class="fav-pct" font-family="inherit">${pc1(favs.length, T.length)}</text>
+      <text x="${ccx}" y="${ccy - 3}" text-anchor="middle" font-size="13" font-weight="700" class="fav-pct" font-family="inherit">${pc1(favs.length, _activeT.length)}</text>
       <text x="${ccx}" y="${ccy + 10}" text-anchor="middle" font-size="7.5" fill="var(--ink-3)" font-family="inherit">favoritas</text>
     </svg>
     <div class="fav-arts">${artsFav.map(([a, n]) => `<div class="fav-art-row">
@@ -4337,7 +4362,7 @@ rule(() => {
     title: "Suas favoritas",
     body: `<div><p>${B(faixas(favs.length))} da playlist favoritadas.</p>${genChips}${decLine}</div>`,
     viz,
-    kick: [`${nf(nArtsFav)} de ${nf([...groupBy(T, "artist")].length)}`, `artista${nArtsFav === 1 ? "" : "s"} são favoritados`]};
+    kick: [`${nf(nArtsFav)} de ${nf([...groupBy(_activeT, "artist")].length)}`, `artista${nArtsFav === 1 ? "" : "s"} são favoritados`]};
 });
 
 // EVOLUÇÃO · fases de dominância
@@ -4534,7 +4559,7 @@ function renderHero(){
   let h2 = `Um catálogo ${pd ? `forte nos <em>${decLabel(pd.d)}</em>, ` : ""}${conc}`;
   if (IS.journey) h2 += opener === current ? `, fiel a <em>${esc(opener)}</em> do começo ao fim.` : `, que começou com <em>${esc(opener)}</em> e hoje respira <em>${esc(current)}</em>.`;
   else h2 += ".";
-  const tot = sum(T, t => t.sec);
+  const tot = sum(_activeT, t => t.sec);
   const facts = [];
   const add = (lbl, n, d) => facts.push(`<div class="fact"><div class="eyebrow">${esc(lbl)}</div><div class="n">${esc(n)}</div><div class="d">${esc(d)}</div></div>`);
   const cat = [], pl = [];
@@ -7718,7 +7743,7 @@ function openExampleNotice(){
   let npmSortKey = 'n', npmSortDir = 1, npmSearchQ = '', npmFilterArtist = '';
   let npmPageRows = [], npmRenderedCount = 0, npmIsAppending = false, npmSentinelObs = null;
   const NPM_BATCH = 40;
-  let npmAlbumMode = 'count', npmArtistMode = 'alpha', npmYearMode = 'year';
+  let npmAlbumMode = 'count', npmArtistMode = 'count', npmYearMode = 'year';
   const npmExpandedGroups = new Set(), npmExpandedSubgroups = new Set();
   const npmHueCache = {}; // key: "artist|album" → hue 0-359 or null
   const SKIP_LIMIT = 5, SKIP_WINDOW = 20000, COOLDOWN = 6000;
@@ -7778,6 +7803,7 @@ function openExampleNotice(){
     const imgs = track.album && track.album.images;
     if (imgs && imgs.length) npArt.style.backgroundImage = `url("${imgs[0].url}")`;
     lastTrackId = track.id;
+    npmSyncPlayingRows();
     lastDurationMs = track.duration_ms;
     lastProgressMs = 0; lastProgressTs = Date.now();
     npProg.style.width = '0%';
@@ -7900,6 +7926,45 @@ function openExampleNotice(){
   }
 
   /* ---- modal controls ---- */
+  const npmModeBtn = document.getElementById('npm-mode');
+  let npmRepeatState = 'off';
+  const _NPM_MODE_ICONS = {
+    off:     `<path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/>`,
+    shuffle: `<path d="M10.59 9.17L5.41 4 4 5.41l5.17 5.17 1.42-1.41zM14.5 4l2.04 2.04L4 18.59 5.41 20 17.96 7.46 20 9.5V4h-5.5zm.33 9.41l-1.41 1.41 3.13 3.13L14.5 20H20v-5.5l-2.04 2.04-3.13-3.13z"/>`,
+    context: `<path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v5z"/>`,
+    track:   `<path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v5zm-4-2v-5h-1l-2 1v1h1.5v3H13z"/>`
+  };
+  function npmUpdateModeBtn(shuffle, repeat) {
+    if (!npmModeBtn) return;
+    const mode = shuffle ? 'shuffle' : (repeat === 'context' ? 'context' : (repeat === 'track' ? 'track' : 'off'));
+    npmModeBtn.dataset.mode = mode;
+    npmModeBtn.classList.toggle('npm-mode--on', mode !== 'off');
+    const ico = document.getElementById('npm-mode-icon');
+    if (ico) ico.innerHTML = _NPM_MODE_ICONS[mode];
+    const titles = { off:'Reprodução normal', shuffle:'Aleatório', context:'Repetir playlist', track:'Repetir música' };
+    npmModeBtn.title = titles[mode] || 'Modo de reprodução';
+  }
+  if (npmModeBtn) npmModeBtn.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    try {
+      const token = await spotifyUserToken(); if (!token) return;
+      const cur = npmModeBtn.dataset.mode || 'off';
+      const ORDER = ['off','shuffle','context','track'];
+      const next = ORDER[(ORDER.indexOf(cur) + 1) % ORDER.length];
+      const nextShuffle = next === 'shuffle';
+      const nextRepeat = next === 'context' ? 'context' : (next === 'track' ? 'track' : 'off');
+      const curShuffle = cur === 'shuffle';
+      const curRepeat = cur === 'context' ? 'context' : (cur === 'track' ? 'track' : 'off');
+      npmRepeatState = nextRepeat;
+      npmUpdateModeBtn(nextShuffle, nextRepeat);
+      const shufBtn2 = document.getElementById('npm-shuf2');
+      if (shufBtn2) shufBtn2.classList.toggle('npm-shuf-on', nextShuffle);
+      if (nextShuffle !== curShuffle)
+        await fetch(`https://api.spotify.com/v1/me/player/shuffle?state=${nextShuffle}`, {method:'PUT', headers:{Authorization:`Bearer ${token}`}});
+      if (nextRepeat !== curRepeat)
+        await fetch(`https://api.spotify.com/v1/me/player/repeat?state=${nextRepeat}`, {method:'PUT', headers:{Authorization:`Bearer ${token}`}});
+    } catch(e){ toast('Erro ao alterar modo.'); }
+  });
   const npmShuf2 = document.getElementById('npm-shuf2');
   if (npmShuf2) npmShuf2.addEventListener('click', async () => {
     try {
@@ -8000,7 +8065,7 @@ function openExampleNotice(){
     const playing = lastTrackData && t.m && t.m.id && t.m.id === lastTrackId;
     const artist = t.bands[0]||''; const year = t.date ? t.date.slice(0,4) : '—';
     const dur = typeof fmtDur==='function' ? fmtDur(t.sec) : '';
-    return `<tr class="npm-trow${playing?' npm-trow--playing':''}" data-ri="${ri}"${sgId?` data-sgid="${esc(sgId)}"`:''} ${hidden?' hidden':''}>
+    return `<tr class="npm-trow${playing?' npm-trow--playing':''}" data-ri="${ri}"${sgId?` data-sgid="${esc(sgId)}"`:''} ${hidden?' hidden':''}${t.m&&t.m.id?` data-tid="${esc(t.m.id)}"`:''}>
       <td class="npm-trow-n">${t.n}</td>
       <td class="npm-trow-art"><div class="npm-trow-art-bg" data-artist="${esc(artist)}" data-album="${esc(t.album||'')}"></div></td>
       <td class="npm-col-nm"><div class="npm-trow-info"><span class="npm-trow-nm">${esc(t.title)}</span><span class="npm-trow-alb">${esc(t.album&&t.album!=='—'?t.album:'')}</span></div></td>
@@ -8215,7 +8280,8 @@ function openExampleNotice(){
           artAlbum=albums[0][0];
           const years=tracks.map(t=>t.date?t.date.slice(0,4):'').filter(Boolean);
           if(years.length){const mn=Math.min(...years),mx=Math.max(...years);yearRange=mn===mx?String(mn):`${mn}–${mx}`;}
-          html.push(`<tr class="npm-group-row${isOpen?' npm-group-open':''}" data-gkey="${esc(key)}">
+          const artistPlaying = tracks.some(t => t.m && t.m.id && t.m.id === lastTrackId);
+          html.push(`<tr class="npm-group-row${isOpen?' npm-group-open':''}${artistPlaying?' npm-trow--playing':''}" data-gkey="${esc(key)}">
             <td class="npm-trow-n"><span class="npm-group-arr">▶</span></td>
             <td class="npm-trow-art"><div class="npm-trow-art-bg" data-artist="${esc(artArtist)}" data-album="${esc(artAlbum)}"></div></td>
             <td class="npm-col-nm"><div class="npm-trow-info"><span class="npm-group-label">${esc(key)}</span></div></td>
@@ -8229,8 +8295,9 @@ function openExampleNotice(){
             const isAlbOpen = isOpen && (singleAlbum || npmExpandedSubgroups.has(sgId));
             const albAr = albTracks[0].bands[0]||'';
             const albYr = albTracks[0].date?albTracks[0].date.slice(0,4):'';
+            const albPlaying = albTracks.some(t => t.m && t.m.id && t.m.id === lastTrackId);
             if(!singleAlbum){
-              html.push(`<tr class="npm-subgroup-row${isAlbOpen?' npm-group-open':''}" data-gkey="${esc(key)}" data-sgid="${esc(sgId)}"${isOpen?'':' hidden'}>
+              html.push(`<tr class="npm-subgroup-row${isAlbOpen?' npm-group-open':''}${albPlaying?' npm-trow--playing':''}" data-gkey="${esc(key)}" data-sgid="${esc(sgId)}"${isOpen?'':' hidden'}>
                 <td class="npm-trow-n npm-subgroup-indent"><span class="npm-group-arr">▶</span></td>
                 <td class="npm-trow-art"><div class="npm-trow-art-bg" data-artist="${esc(albAr)}" data-album="${esc(albKey)}"></div></td>
                 <td class="npm-col-nm"><div class="npm-trow-info"><span class="npm-group-label">${esc(albKey)}</span></div></td>
@@ -8261,7 +8328,8 @@ function openExampleNotice(){
               ?`<div class="npm-dur-symbol">${durSymMap[key]}</div>`
               :'';
           const tdAr=npmSortKey==='cor'?groupAr:''; const tdYr=npmSortKey==='cor'?(groupYr||''):'';
-          html.push(`<tr class="npm-group-row${isOpen?' npm-group-open':''}" data-gkey="${esc(key)}">
+          const groupPlaying = tracks.some(t => t.m && t.m.id && t.m.id === lastTrackId);
+          html.push(`<tr class="npm-group-row${isOpen?' npm-group-open':''}${groupPlaying?' npm-trow--playing':''}" data-gkey="${esc(key)}">
             <td class="npm-trow-n"><span class="npm-group-arr">▶</span></td>
             <td class="npm-trow-art">${artEl}</td>
             <td class="npm-col-nm"><div class="npm-trow-info"><span class="npm-group-label">${esc(key)}</span></div></td>
@@ -8281,11 +8349,11 @@ function openExampleNotice(){
           if(isOpen) npmExpandedGroups.add(key); else npmExpandedGroups.delete(key);
           if(npmSortKey==='artist'){
             npmBrowseList.querySelectorAll(`.npm-subgroup-row[data-gkey="${CSS.escape(key)}"]`).forEach(tr=>{tr.hidden=!isOpen;});
-            // tracks of single-album artists
             npmBrowseList.querySelectorAll(`.npm-trow[data-sgid]`).forEach(tr=>{
               const sgId=tr.dataset.sgid||''; if(!sgId.startsWith(key+'|')) return;
+              if(!isOpen){ tr.hidden=true; return; } // fechou artista → esconde todas as faixas
               const subRow=npmBrowseList.querySelector(`.npm-subgroup-row[data-sgid="${CSS.escape(sgId)}"]`);
-              if(!subRow) tr.hidden=!isOpen; // single album — no sub-row
+              tr.hidden = subRow ? !subRow.classList.contains('npm-group-open') : false;
             });
           } else {
             npmBrowseList.querySelectorAll('.npm-trow[data-ri]').forEach(tr=>{
@@ -8435,23 +8503,7 @@ function openExampleNotice(){
     });
   }
   npmSortBtns.forEach(btn => {
-    btn.addEventListener('mousemove', e => {
-      const rect = btn.getBoundingClientRect();
-      const left = e.clientX < rect.left + rect.width / 2;
-      btn.classList.toggle('npm-hover-left', left);
-      btn.classList.toggle('npm-hover-right', !left);
-    });
-    btn.addEventListener('mouseleave', () => {
-      btn.classList.remove('npm-hover-left', 'npm-hover-right');
-    });
     btn.addEventListener('click', e => {
-      const rect = btn.getBoundingClientRect();
-      const isLeftHalf = e.clientX < rect.left + rect.width / 2;
-      if (isLeftHalf && npmSortModesCfg[btn.dataset.sort]) {
-        e.stopPropagation();
-        npmShowSortModePop(e, btn.dataset.sort);
-        return;
-      }
       if (btn.dataset.sort === npmSortKey){
         npmSortDir *= -1;
       } else {
@@ -8461,9 +8513,12 @@ function openExampleNotice(){
       npmUpdateSortUI();
       npmBuildBrowseList();
     });
-  });
-  document.querySelectorAll('.npm-col-menu-btn').forEach(btn => {
-    btn.addEventListener('click', e => { e.stopPropagation(); npmShowSortModePop(e, btn.dataset.sortMenu); });
+    btn.addEventListener('contextmenu', e => {
+      if (!npmSortModesCfg[btn.dataset.sort]) return;
+      e.preventDefault();
+      e.stopPropagation();
+      npmShowSortModePop(e, btn.dataset.sort);
+    });
   });
   document.addEventListener('click', e => {
     if (npmSortModePop && !npmSortModePop.hidden && !npmSortModePop.contains(e.target)) npmSortModePop.hidden = true;
@@ -8675,7 +8730,7 @@ function openExampleNotice(){
         const j = await r.json();
         for (const it of (j.items||[])){
           const tr = it.item || it.track;
-          if (tr && tr.id) tracks.push(tr);
+          if (tr && tr.id){ tr._addedAt = it.added_at || null; tr._plIdx = tracks.length; tracks.push(tr); }
         }
         url = j.next;
       }
@@ -9068,9 +9123,22 @@ function openExampleNotice(){
   async function npmPlayContext(contextUri, shuffle){
     try {
       const token = await spotifyUserToken(); if (!token) return;
-      await fetch(`https://api.spotify.com/v1/me/player/shuffle?state=${shuffle}`, {method:'PUT', headers:{Authorization:`Bearer ${token}`}});
+      const shufBtn = document.getElementById('npm-shuf2');
+      const alreadyShuffling = shufBtn ? shufBtn.classList.contains('npm-shuf-on') : false;
+      if (shuffle !== alreadyShuffling) {
+        await fetch(`https://api.spotify.com/v1/me/player/shuffle?state=${shuffle}`, {method:'PUT', headers:{Authorization:`Bearer ${token}`}});
+      }
       await fetch('https://api.spotify.com/v1/me/player/play', {method:'PUT', headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'}, body:JSON.stringify({context_uri: contextUri})});
       toast(shuffle ? 'Aleatório iniciado ✓' : 'Playlist iniciada ✓');
+      if (shuffle) setTimeout(async () => {
+        const btn = document.getElementById('npm-shuf2');
+        if (btn && !btn.classList.contains('npm-shuf-on')) {
+          try {
+            const t = await spotifyUserToken();
+            if (t) { await fetch(`https://api.spotify.com/v1/me/player/shuffle?state=true`, {method:'PUT', headers:{Authorization:`Bearer ${t}`}}); btn.classList.add('npm-shuf-on'); }
+          } catch(e){}
+        }
+      }, 600);
     } catch(e){ toast('Erro ao iniciar reprodução.'); }
   }
 
@@ -9081,9 +9149,22 @@ function openExampleNotice(){
     if (shuffle) uris = uris.slice().sort(() => Math.random() - 0.5);
     try {
       const token = await spotifyUserToken(); if (!token) return;
-      await fetch(`https://api.spotify.com/v1/me/player/shuffle?state=${shuffle}`, {method:'PUT', headers:{Authorization:`Bearer ${token}`}});
+      const shufBtn = document.getElementById('npm-shuf2');
+      const alreadyShuffling = shufBtn ? shufBtn.classList.contains('npm-shuf-on') : false;
+      if (shuffle !== alreadyShuffling) {
+        await fetch(`https://api.spotify.com/v1/me/player/shuffle?state=${shuffle}`, {method:'PUT', headers:{Authorization:`Bearer ${token}`}});
+      }
       await fetch('https://api.spotify.com/v1/me/player/play', {method:'PUT', headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'}, body:JSON.stringify({uris: uris.slice(0, 100)})});
       toast(shuffle ? 'Aleatório iniciado ✓' : 'Catálogo iniciado ✓');
+      if (shuffle) setTimeout(async () => {
+        const btn = document.getElementById('npm-shuf2');
+        if (btn && !btn.classList.contains('npm-shuf-on')) {
+          try {
+            const t = await spotifyUserToken();
+            if (t) { await fetch(`https://api.spotify.com/v1/me/player/shuffle?state=true`, {method:'PUT', headers:{Authorization:`Bearer ${t}`}}); btn.classList.add('npm-shuf-on'); }
+          } catch(e){}
+        }
+      }, 600);
     } catch(e){ toast('Erro ao iniciar reprodução.'); }
   }
 
@@ -9215,6 +9296,59 @@ function openExampleNotice(){
   }
 
   const NPM_MIN_ANALYZE = 10;
+
+  function npmShowOrderModal(name, tracks, onConfirm){
+    const overlay = document.createElement('div');
+    overlay.className = 'npm-order-overlay';
+    overlay.innerHTML = `
+      <div class="npm-order-box">
+        <h3>Analisar "${name}"</h3>
+        <p>Em qual ordem as músicas devem aparecer no painel?</p>
+        <div class="npm-order-opts">
+          <label class="npm-order-opt npm-order-opt--active">
+            <input type="radio" name="npm-order" value="added" checked>
+            <span class="npm-order-opt-label">
+              <span class="npm-order-opt-title">Ordem de adicionadas</span>
+              <span class="npm-order-opt-desc">Músicas na sequência em que foram adicionadas à playlist.</span>
+              <span class="npm-order-opt-rec">Recomendado</span>
+            </span>
+          </label>
+          <label class="npm-order-opt">
+            <input type="radio" name="npm-order" value="catalog">
+            <span class="npm-order-opt-label">
+              <span class="npm-order-opt-title">Ordem do catálogo</span>
+              <span class="npm-order-opt-desc">Mantém a ordem original do seu catálogo.</span>
+            </span>
+          </label>
+        </div>
+        <div class="npm-order-actions">
+          <button class="npm-order-cancel">Cancelar</button>
+          <button class="npm-order-confirm">Analisar</button>
+        </div>
+      </div>`;
+    const opts = overlay.querySelectorAll('.npm-order-opt');
+    overlay.querySelectorAll('input[type=radio]').forEach(radio => {
+      radio.addEventListener('change', () => {
+        opts.forEach(o => o.classList.remove('npm-order-opt--active'));
+        radio.closest('.npm-order-opt').classList.add('npm-order-opt--active');
+      });
+    });
+    opts.forEach(opt => {
+      opt.addEventListener('click', () => {
+        const radio = opt.querySelector('input[type=radio]');
+        if (radio && !radio.checked){ radio.checked = true; radio.dispatchEvent(new Event('change')); }
+      });
+    });
+    overlay.querySelector('.npm-order-cancel').addEventListener('click', () => overlay.remove());
+    overlay.querySelector('.npm-order-confirm').addEventListener('click', () => {
+      const val = overlay.querySelector('input[name="npm-order"]:checked')?.value || 'added';
+      overlay.remove();
+      onConfirm(val);
+    });
+    overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
+    document.body.appendChild(overlay);
+  }
+
   async function npmAnalyzePlaylistInPanel(id, name){
     const banner = document.getElementById('pl-filter-banner');
     const showErr = msg => {
@@ -9232,13 +9366,26 @@ function openExampleNotice(){
       showErr(`<strong>${name}</strong> tem apenas ${tracks.length} faixa${tracks.length !== 1 ? 's' : ''} — mínimo para análise é ${NPM_MIN_ANALYZE}.`);
       return;
     }
-    const ids = new Set(tracks.map(t => t.id).filter(Boolean));
-    if (window.closeNpPage) window.closeNpPage();
-    setPlaylistFilter(name, ids, tracks.length);
-    if (_activeT.length < 3){
-      showErr(`<strong>${name}</strong>: apenas ${_activeT.length} faixa${_activeT.length !== 1 ? 's' : ''} dessa playlist estão no seu catálogo — insuficiente para analisar.`);
-      clearPlaylistFilter();
-    }
+    if (banner) banner.hidden = true;
+
+    npmShowOrderModal(name, tracks, (order) => {
+      const ids = new Set(tracks.map(t => t.id).filter(Boolean));
+      let orderedIds = null;
+      if (order === 'added'){
+        const sorted = [...tracks].sort((a, b) => {
+          const da = a._addedAt ? new Date(a._addedAt).getTime() : Infinity;
+          const db = b._addedAt ? new Date(b._addedAt).getTime() : Infinity;
+          return da - db || (a._plIdx ?? 0) - (b._plIdx ?? 0);
+        });
+        orderedIds = sorted.map(t => t.id).filter(Boolean);
+      }
+      if (window.closeNpPage) window.closeNpPage();
+      setPlaylistFilter(name, ids, tracks.length, orderedIds);
+      if (_activeT.length < 3){
+        showErr(`<strong>${name}</strong>: apenas ${_activeT.length} faixa${_activeT.length !== 1 ? 's' : ''} dessa playlist estão no seu catálogo — insuficiente para analisar.`);
+        clearPlaylistFilter();
+      }
+    });
   }
 
   let npmPlClickTimer = null;
@@ -9352,6 +9499,30 @@ function openExampleNotice(){
     npmBuildBrowseList();
   });
 
+  /* ---- sync playing highlight in browse list ---- */
+  function npmSyncPlayingRows(){
+    if (!npmBrowseList) return;
+    npmBrowseList.querySelectorAll('.npm-trow--playing').forEach(r => r.classList.remove('npm-trow--playing'));
+    if (!lastTrackId) return;
+    const tRow = npmBrowseList.querySelector(`tr.npm-trow[data-tid="${CSS.escape(lastTrackId)}"]`);
+    if (!tRow) return;
+    tRow.classList.add('npm-trow--playing');
+    const sgId = tRow.dataset.sgid;
+    if (sgId) {
+      const sg = npmBrowseList.querySelector(`.npm-subgroup-row[data-sgid="${CSS.escape(sgId)}"]`);
+      if (sg) sg.classList.add('npm-trow--playing');
+      const groupKey = sgId.includes('|') ? sgId.slice(0, sgId.indexOf('|')) : sgId;
+      const gr = npmBrowseList.querySelector(`.npm-group-row[data-gkey="${CSS.escape(groupKey)}"]`);
+      if (gr) gr.classList.add('npm-trow--playing');
+    } else {
+      let prev = tRow.previousElementSibling;
+      while (prev) {
+        if (prev.classList.contains('npm-group-row')) { prev.classList.add('npm-trow--playing'); break; }
+        prev = prev.previousElementSibling;
+      }
+    }
+  }
+
   /* ---- poll ---- */
   async function poll(){
     try {
@@ -9367,6 +9538,8 @@ function openExampleNotice(){
       const _prevShuf = _shufBtn ? _shufBtn.classList.contains('npm-shuf-on') : null;
       if (_shufBtn) _shufBtn.classList.toggle('npm-shuf-on', !!d.shuffle_state);
       if (_prevShuf !== null && _prevShuf !== !!d.shuffle_state) fetchQueue();
+      npmRepeatState = d.repeat_state || 'off';
+      npmUpdateModeBtn(!!d.shuffle_state, npmRepeatState);
       const _inSeekCooldown = Date.now() - _seekTs < 1500;
       if (!_inSeekCooldown) { lastProgressMs = d.progress_ms; lastProgressTs = Date.now(); }
       const track = d.item;
@@ -9390,6 +9563,7 @@ function openExampleNotice(){
       _npSkipPending = false;
       if (isNewTrack){
         lastTrackId = track.id;
+        npmSyncPlayingRows();
         npProg.style.transition = 'none';
         npProg.style.width = pct;
         requestAnimationFrame(() => { npProg.style.transition = ''; });
