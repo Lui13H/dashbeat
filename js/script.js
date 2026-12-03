@@ -444,6 +444,7 @@ const state = {bands: new Set(), albums: new Set(), genres: new Set(), years: ne
 let expandedGenreBucket = null;
 let tmBusy = false;
 let _plFilterName = null;
+let _plOrderByAdded = true;
 let _savedCatalog = null;
 function _recomputeStats(){
   // reconstrói mapas banda↔álbum a partir do T atual
@@ -460,14 +461,12 @@ function _recomputeStats(){
 }
 function _refreshViews(){
   render();
-  const insEl = document.getElementById('insights');
-  if (insEl && insEl.classList.contains('on')){
-    try { renderCards(); } catch(e){ console.error("renderCards:", e); }
-    try { renderHero(); } catch(e){ console.error("renderHero:", e); }
-    try { renderJourney(); } catch(e){ console.error("renderJourney:", e); }
-    try { renderDisc(); } catch(e){ console.error("renderDisc:", e); }
-    try { drawScatter(); } catch(e){ console.error("drawScatter:", e); }
-  }
+  try { renderCards(); } catch(e){ console.error("renderCards:", e); }
+  try { renderHero(); } catch(e){ console.error("renderHero:", e); }
+  try { renderJourney(); } catch(e){ console.error("renderJourney:", e); }
+  try { renderDisc(); } catch(e){ console.error("renderDisc:", e); }
+  try { drawScatter(); } catch(e){ console.error("drawScatter:", e); }
+  if (typeof renderTechBar === "function") try { renderTechBar(); } catch(e){}
 }
 function _updateSrcLine(){
   $("#srcline").textContent = `${fmtInt(T.length)} faixas · ${ALL_BANDS.length} artistas · ${ALL_ALBUMS.length} álbuns`;
@@ -476,7 +475,9 @@ function setPlaylistFilter(name, ids, total = ids.size, orderedIds = null){
   // salva catálogo original apenas na primeira ativação (evita sobrescrever ao chamar de novo)
   if (!_savedCatalog) _savedCatalog = { T, ALL_BANDS, ALL_ALBUMS, ALL_YEARS, BY_PLAYLIST, BY_RELEASE };
   state.playlistIds = ids;
+  state.bands.clear(); state.albums.clear(); state.genres.clear(); state.years.clear(); state.tags.clear();
   _plFilterName = name;
+  _plOrderByAdded = !orderedIds;
   // substitui T pelo subconjunto filtrado — todo código que usa T passa a ver só a playlist
   T = _savedCatalog.T.filter(t => t.m && ids.has(t.m.id));
   ALL_BANDS   = [...new Set(T.flatMap(t => t.bands))].sort(niLast);
@@ -489,6 +490,7 @@ function setPlaylistFilter(name, ids, total = ids.size, orderedIds = null){
     BY_PLAYLIST = [...T].sort((a, b) => a.n - b.n);
   }
   BY_RELEASE  = [...T].sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999") || a.n - b.n);
+  T = BY_PLAYLIST; // rows() passa a devolver faixas na ordem escolhida pelo usuário
   _activeT    = T;
   _activeByPl = BY_PLAYLIST;
   _activeByPl.forEach((t, i) => { t._rn = i + 1; });
@@ -503,9 +505,17 @@ function setPlaylistFilter(name, ids, total = ids.size, orderedIds = null){
     banner.innerHTML = `<strong>${name}</strong> · ${T.length}/${total} no catálogo &nbsp;<button onclick="clearPlaylistFilter()" title="Voltar ao catálogo completo">✕</button>`;
     banner.hidden = false;
   }
+  // reset treemap: remove tiles do catálogo inteiro para rebuild só com a playlist
+  for (const el of TILES.values()){ clearTimeout(el._rm); el.remove(); }
+  TILES.clear(); TREE_STRUCT = null; TREE_PREV = null;
+  // reposiciona bars do wave para a nova ordem da playlist e ajusta viewBox
+  WAVE = BY_PLAYLIST;
+  wave.setAttribute("viewBox", `0 0 ${NN} 100`);
+  WAVE.forEach((t, i) => { if (t._w) t._w.setAttribute("x", (i + .18) + ""); });
   _refreshViews();
 }
 function clearPlaylistFilter(){
+  _plOrderByAdded = true;
   const banner = document.getElementById('pl-filter-banner');
   if (banner) banner.hidden = true;
   if (_savedCatalog){
@@ -518,6 +528,7 @@ function clearPlaylistFilter(){
     _savedCatalog = null;
   }
   state.playlistIds = null;
+  state.bands.clear(); state.albums.clear(); state.genres.clear(); state.years.clear(); state.tags.clear();
   _plFilterName = null;
   _activeT    = T;
   _activeByPl = BY_PLAYLIST;
@@ -528,6 +539,13 @@ function clearPlaylistFilter(){
   if (r){ r.max = TM_N; r.value = TM_N; }
   _recomputeStats();
   _updateSrcLine();
+  // reset treemap: remove tiles da playlist para rebuild com catálogo completo
+  for (const el of TILES.values()){ clearTimeout(el._rm); el.remove(); }
+  TILES.clear(); TREE_STRUCT = null; TREE_PREV = null;
+  // restaura bars do wave para posições originais do catálogo e ajusta viewBox
+  WAVE = BY_PLAYLIST;
+  wave.setAttribute("viewBox", `0 0 ${WAVE_W} 100`);
+  WAVE.forEach((t, i) => { if (t._w) t._w.setAttribute("x", (i + .18) + ""); });
   _refreshViews();
 }
 let spotifyUserDisplay = null;  // nome do usuário logado no Spotify (preenchido ao obter token)
@@ -695,6 +713,7 @@ function renderFilters(){
       const c = (counts.get(v) || []).length;
       b.querySelector(".n").textContent = en || on ? c : "";
       b.style.order = en || on ? 1e6 - c : 2e6;
+      b.style.display = (!state.playlistIds || en || on) ? "" : "none";
       if (en) avail++;
     }
     ms.desel.hidden = !set.size;
@@ -797,6 +816,8 @@ function renderKPIs(R){
 }
 
 /* ---------------- wave (surprise: every track as a stroke) ---------------- */
+const WAVE_TRACKS = T;   // referência fixa ao catálogo completo para iterar todos os bars do SVG
+const WAVE_W = T.length; // largura do viewBox original (catálogo completo)
 let BY_RELEASE = [...T].sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999") || a.n - b.n);
 let BY_PLAYLIST = [...T].sort((a, b) => a.n - b.n);
 let WAVE = BY_PLAYLIST, waveMode = "playlist";
@@ -852,9 +873,16 @@ let _activeByPl = BY_PLAYLIST;
 const tPos = t => t._rn ?? t.n;
 let AVG_ALL = sum(T, t => t.sec) / T.length;
 function renderWave(R){
+  const inScope = new Set(T);
   const on = new Set(R);
-  const all = state.bands.size + state.albums.size + state.years.size === 0 && state.upTo == null;
-  for (const t of T) t._w.classList.toggle("off", !all && !on.has(t));
+  // em modo playlist, "all" é sempre false para que o check individual de on.has(t) funcione
+  const all = !state.playlistIds && state.bands.size + state.albums.size + state.years.size === 0 && state.upTo == null;
+  for (const t of WAVE_TRACKS) {
+    if (!t._w) continue;
+    t._w.classList.toggle("off", !inScope.has(t) || (!all && !on.has(t)));
+  }
+  const waveR = document.getElementById("wave-r");
+  if (waveR && waveMode === "playlist") waveR.textContent = `#${_activeByPl.length} · mais recente`;
 }
 
 /* ---------------- chart 1: years ---------------- */
@@ -891,6 +919,8 @@ function renderYears(R){
   const max = Math.max(1, ...counts);
   const peak = Math.max(...counts);
   const H = Math.max(40, yearsEl.clientHeight - 22 - 46);   // room left for value + year labels
+  const activeSet = new Set(ALL_YEARS);
+  YC.forEach((c, y) => { c.style.display = activeSet.has(y) ? '' : 'none'; });
   ALL_YEARS.forEach((y, i) => {
     const c = YC.get(y), n = counts[i];
     c.classList.toggle("zero", !n);
@@ -2656,7 +2686,7 @@ document.addEventListener("click", e => { if (e.target.closest("[data-upd]")) op
 /* ---------------- song tables: same columns, by importance, everywhere ---------------- */
 const ND = `<span class="nd">—</span>`;
 const SONG_COLS = [
-  {k: "n", l: "#", num: true, cell: t => t.n ?? ""},
+  {k: "n", l: "#", num: true, sortVal: t => tPos(t), cell: t => tPos(t) ?? ""},
   {k: "title", l: "Música", cls: "tt", cell: t => esc(t.title)},
   {k: "artist", l: "Artista", cls: "ar", cell: t => esc(t.artist)},
   {k: "album", l: "Álbum", cls: "al", cell: t => t.ty === "single" ? `<em class="ty-lbl">${TYPE_PT.single}</em>` : esc(t.album)},
@@ -2786,7 +2816,7 @@ function tmSync(){
    Pra desenhar um card com o tempo dele, trocamos state.upTo só durante o desenho dele (rows() já respeita isso). */
 const CARD_DEF = {
   wave: () => { const R = rows(); renderHeroTotal(R); renderWave(R); },
-  years: () => renderYears(rows(true, true, true, true, false)), tree: () => renderTree(), albums: () => renderAlbums(), rank: () => renderRank(),
+  years: () => { renderYears(rows(true, true, true, true, false)); if (typeof yearsTab !== 'undefined' && yearsTab === 'decadas') renderYearsDecades(); }, tree: () => renderTree(), albums: () => renderAlbums(), rank: () => renderRank(),
   genres: () => renderGenres(), dna: () => renderDNA(), decades: () => renderDecades(), profile: () => renderProfile(rows()), evo: () => renderEvolution(rows()), disc: () => renderDisc()
 };
 const CARDS = {};
@@ -3111,7 +3141,7 @@ const EVO_ABBREVS = {"avenged sevenfold": "A7X"};
 const evoAbbr = k => EVO_ABBREVS[k.toLowerCase()] || null;
 function evoBuild(R){
   evo.phaseCache = null;
-  const sorted = [...R].sort((a, b) => a.n - b.n), idx = new Map();
+  const sorted = [...R].sort((a, b) => tPos(a) - tPos(b)), idx = new Map();
   sorted.forEach((t, i) => {
     const rawKeys = evo.mode === "band" ? (t.artist === NI ? [] : (splitArtistsRaw(t.artist).length ? splitArtistsRaw(t.artist) : [t.artist])) : (t.ge || []);
     const keys = evo.mode === "genre" ? [...new Set(rawKeys.map(g => genreToRoot(g) || g))] : rawKeys;
@@ -3119,7 +3149,7 @@ function evoBuild(R){
   });
   evo.R = sorted; evo.N = sorted.length;
   // com a máquina do tempo o eixo continua com o tamanho total (as linhas crescem da esquerda pra direita)
-  evo.full = state.upTo == null ? sorted : rows(true, true, true, false).sort((a, b) => a.n - b.n);
+  evo.full = state.upTo == null ? sorted : rows(true, true, true, false).sort((a, b) => tPos(a) - tPos(b));
   evo.axisN = evo.full.length;
   evo.list = [...idx].map(([k, ix]) => ({k, ix, c: ix.length})).sort((a, b) => b.c - a.c || coll.compare(a.k, b.k));
   evo.map = new Map(evo.list.map(s => [s.k, s]));
@@ -3191,7 +3221,7 @@ function evoPanels(){
     sb.textContent = `Ver os ${total} ${word} ocultos${on1 ? ` · ${on1} no gráfico` : ""}`;
   });
   $("#evo-what").textContent = evo.mode === "band" ? "banda" : "gênero";
-  $("#evo-hint").textContent = `${evo.list.length} ${evo.mode === "band" ? "bandas/artistas" : "gêneros"} · acumulado de faixas pela ordem de adição`;
+  $("#evo-hint").textContent = `${evo.list.length} ${evo.mode === "band" ? "bandas/artistas" : "gêneros"} · acumulado de faixas pela ${_plFilterName && !_plOrderByAdded ? "ordem da playlist" : "ordem de adição"}`;
   document.querySelectorAll("#evo-mode button").forEach(b => b.setAttribute("aria-pressed", b.dataset.m === evo.mode));
   // atalhos "Top N": só os que cabem nesta playlist (N menor que o total de bandas/gêneros); "Todas" mostra o total.
   // O atalho fica marcado quando as linhas escolhidas são exatamente as N maiores
@@ -3254,7 +3284,7 @@ function drawEvo(){
   const raw = mx / 4, pow = Math.pow(10, Math.floor(Math.log10(raw))), step = Math.max(1, [1, 2, 5, 10].map(m => m * pow).find(s => s >= raw));
   const top = Math.ceil(mx / step) * step;
   const Y = v => Tp + (1 - v / top) * (H - Tp - Bt);
-  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Evolução acumulada de faixas por ${evo.mode === "band" ? "banda" : "gênero"}, pela ordem de adição">`;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Evolução acumulada de faixas por ${evo.mode === "band" ? "banda" : "gênero"}, pela ${_plFilterName && !_plOrderByAdded ? "ordem da playlist" : "ordem de adição"}">`;
   // Phase stripes — only when the toggle is on
   if (evo.showPhases) {
     const PHASE_MIN_PCT = evo.phaseCfg.minPct;
@@ -3655,7 +3685,7 @@ function _computeIS(){
         e.names.set(disp, (e.names.get(disp) || 0) + 1);
       });
     }
-    return [...m.values()].map(e => ({k: [...e.names].sort((a, b) => b[1] - a[1])[0][0], rs: [...e.rs].sort((a, b) => a.n - b.n), c: e.rs.length}))
+    return [...m.values()].map(e => ({k: [...e.names].sort((a, b) => b[1] - a[1])[0][0], rs: [...e.rs].sort((a, b) => tPos(a) - tPos(b)), c: e.rs.length}))
       .sort((a, b) => b.c - a.c || coll.compare(a.k, b.k));
   })();
   S.artMap = new Map(S.art.map(a => [a.k, a]));
@@ -3676,7 +3706,7 @@ function _computeIS(){
     }
     S.runs.push(cur); S.albRuns.push(ca);
   }
-  S.runsSorted = [...S.runs].sort((a, b) => b.length - a.length || a[0].n - b[0].n);
+  S.runsSorted = [...S.runs].sort((a, b) => b.length - a.length || tPos(a[0]) - tPos(b[0]));
   S.collabsOf = name => {
     const nameLC = name.toLowerCase(), others = new Set();
     for (const t of _activeT){ const parts = splitArtists(t.artist); if (parts.length > 1 && parts.includes(nameLC)) parts.forEach(p => { if (p !== nameLC) others.add(p); }); }
@@ -4187,7 +4217,7 @@ rule(() => {
   if (!IS.journey) return null;
   const g = groupBy(_activeT.map(t => ({...t, key: cleanTitle(t.title).toLowerCase()})).filter(t => t.key.length > 2), "key");
   const pairs = [...g.values()].filter(rs => new Set(rs.map(r => r.artist)).size > 1 && !coverIgnored(cleanTitle(rs[0].title))).map(rs => {
-    const s = [...rs].sort((a, b) => a.n - b.n), a = s[0], b = s.find(x => x.artist !== a.artist);
+    const s = [...rs].sort((a, b) => tPos(a) - tPos(b)), a = s[0], b = s.find(x => x.artist !== a.artist);
     return {title: cleanTitle(a.title), a, b, older: a.year !== NI && b.year !== NI && a.year <= b.year};
   });
   if (!pairs.length) return null;
@@ -4522,15 +4552,16 @@ function buildCards(){
   }
   const rows = [];
   for (const c of cards){ if (c.rowBreak) rows.push({items: [], free: 3}); const w = c.wide ? 2 : 1; let r = rows.find(r => r.free >= w); if (!r){ r = {items: [], free: 3}; rows.push(r); } r.items.push(c); r.free -= w; }
-  const last = rows[rows.length - 1];
-  if (last && last.free){
+  const filledRows = rows.filter(r => r.items.length > 0);
+  const last = filledRows[filledRows.length - 1];
+  if (last && last.free && last.items.length){
     const normal = last.items.find(c => !c.wide);
     if (last.free === 1 && normal) normal.wide = true; else last.items[0].full = true;
   }
-  return rows.flatMap(r => r.items);
+  return filledRows.flatMap(r => r.items);
 }
 function renderCards(){
-  const cards = buildCards();
+  const cards = buildCards().filter(c => Array.isArray(c.kick) && c.kick.length >= 2);
   const tag = k => k === "cat" ? `<span class="tag">Catálogo</span>` : k === "pl" ? `<span class="tag pl">Playlist</span>` : `<span class="tag">Catálogo</span> <span class="tag pl">Playlist</span>`;
   $("#mix").innerHTML = cards.map((c, i) => {
     const wide = c.wide || c.full;
@@ -5047,7 +5078,9 @@ function renderTechBar(){
 $("#tech-toggle").addEventListener("click", () => {
   techOn = !techOn;
   try { localStorage.setItem(TECH_KEY, techOn ? "1" : "0"); } catch (e) {}
-  renderCards(); renderDisc(); renderTechBar(); animateInsights();
+  try { renderCards(); } catch(e){ console.error("renderCards:", e); }
+  try { renderDisc(); } catch(e){ console.error("renderDisc:", e); }
+  renderTechBar(); animateInsights();
   dispatchEvent(new Event("fx:refresh"));
 });
 (function buildInsights(){
@@ -7638,7 +7671,7 @@ function boot(){
     }, 80);
   });
   $("#ins-cta-btn").addEventListener("click", () => { showTab("insights"); scrollTo({top: 0, behavior: "smooth"}); });
-  $("#ins-tech-cta-btn").addEventListener("click", () => { techOn = !techOn; try { localStorage.setItem(TECH_KEY, techOn ? "1" : "0"); } catch(e){} renderCards(); renderDisc(); renderTechBar(); animateInsights(); dispatchEvent(new Event("fx:refresh")); scrollTo({top: 0, behavior: "smooth"}); });
+  $("#ins-tech-cta-btn").addEventListener("click", () => { techOn = !techOn; try { localStorage.setItem(TECH_KEY, techOn ? "1" : "0"); } catch(e){} try { renderCards(); } catch(e){ console.error("renderCards:", e); } try { renderDisc(); } catch(e){ console.error("renderDisc:", e); } renderTechBar(); animateInsights(); dispatchEvent(new Event("fx:refresh")); scrollTo({top: 0, behavior: "smooth"}); });
   $("#ins-painel-cta-btn").addEventListener("click", () => { _panelScrollY = 0; showTab("painel"); });
   const untouched = !STORE && !touchedExample();   // exemplo do site sem nenhuma alteração
   const params = new URLSearchParams(location.search);
@@ -8066,7 +8099,7 @@ function openExampleNotice(){
     const artist = t.bands[0]||''; const year = t.date ? t.date.slice(0,4) : '—';
     const dur = typeof fmtDur==='function' ? fmtDur(t.sec) : '';
     return `<tr class="npm-trow${playing?' npm-trow--playing':''}" data-ri="${ri}"${sgId?` data-sgid="${esc(sgId)}"`:''} ${hidden?' hidden':''}${t.m&&t.m.id?` data-tid="${esc(t.m.id)}"`:''}>
-      <td class="npm-trow-n">${t.n}</td>
+      <td class="npm-trow-n">${tPos(t)}</td>
       <td class="npm-trow-art"><div class="npm-trow-art-bg" data-artist="${esc(artist)}" data-album="${esc(t.album||'')}"></div></td>
       <td class="npm-col-nm"><div class="npm-trow-info"><span class="npm-trow-nm">${esc(t.title)}</span><span class="npm-trow-alb">${esc(t.album&&t.album!=='—'?t.album:'')}</span></div></td>
       <td class="npm-trow-ar">${esc(artist)}</td>
@@ -8158,9 +8191,19 @@ function openExampleNotice(){
   function npmBuildBrowseList(){
     if (!npmBrowseList) return;
     const _T = npmPlOverrideT || T;
+    // popula/atualiza dropdown de gêneros
+    if (npmFiltGenre) {
+      const genres = [...new Set(_T.flatMap(t => t.ge || []))].sort((a, b) => a.localeCompare(b));
+      const cur = npmFiltGenre.value;
+      npmFiltGenre.innerHTML = '<option value="">Todos os gêneros</option>';
+      genres.forEach(g => { const o = document.createElement('option'); o.value = g; o.textContent = g; npmFiltGenre.appendChild(o); });
+      if (cur && genres.includes(cur)) npmFiltGenre.value = cur;
+    }
     const q = npmSearchQ.toLowerCase();
+    const selGenre = npmFiltGenre ? npmFiltGenre.value : '';
     let rows = _T.filter(t => {
       if (npmFilterArtist && !t.bands.some(b => b.toLowerCase() === npmFilterArtist.toLowerCase())) return false;
+      if (selGenre && !(t.ge && t.ge.some(g => g === selGenre))) return false;
       if (q){
         const haystack = [t.title, t.bands.join(' '), t.album||''].join(' ').toLowerCase();
         if (!npmFuzzyMatch(q, haystack)) return false;
@@ -8188,7 +8231,7 @@ function openExampleNotice(){
     });
     rows = rows.slice().sort((a, b) => {
       let va, vb;
-      if (npmSortKey === 'n'){ va = a.n; vb = b.n; }
+      if (npmSortKey === 'n'){ va = tPos(a); vb = tPos(b); }
       else if (npmSortKey === 'title'){ va = a.title.toLowerCase(); vb = b.title.toLowerCase(); }
       else if (npmSortKey === 'artist'){
         if (npmArtistMode === 'count'){
@@ -8253,7 +8296,7 @@ function openExampleNotice(){
       return 0;
     });
     if (npmBrowseCount) npmBrowseCount.textContent = rows.length < _T.length ? `${rows.length} de ${_T.length}` : _T.length;
-    const hasFilter = !!(npmSearchQ || npmFilterArtist || (npmFiltGenre && npmFiltGenre.value));
+    const hasFilter = !!(npmSearchQ || npmFilterArtist || selGenre);
     if (npmBrowseClear) npmBrowseClear.hidden = !hasFilter;
     if (!rows.length){ npmBrowseList.innerHTML = '<tr><td colspan="6" class="npm-browse-empty">Nenhuma faixa encontrada</td></tr>'; return; }
 
@@ -9297,7 +9340,58 @@ function openExampleNotice(){
 
   const NPM_MIN_ANALYZE = 10;
 
-  function npmShowOrderModal(name, tracks, onConfirm){
+  function npmAddMissingToCatalog(spotifyTracks){
+    // usa sempre o catálogo completo — se estiver em modo playlist, _savedCatalog.T é a fonte correta
+    const baseT = (_savedCatalog && _savedCatalog.T) || T;
+    const catalogById = new Map(baseT.filter(t => t.m && t.m.id).map(t => [t.m.id, t]));
+    const missing = spotifyTracks.filter(t => t.id && !catalogById.has(t.id));
+    if (!missing.length) return 0;
+    let nextN = baseT.reduce((mx, t) => t.n > mx ? t.n : mx, 0) + 1;
+    for (const track of missing){
+      const artistStr = track.artists ? track.artists.map(a => a.name).join(', ') : '';
+      const a = aliasArtist(artistStr) || NI;
+      const album = track.album ? (track.album.name || '') : '';
+      const dateRaw = track.album ? (track.album.release_date || '') : '';
+      const sec = Math.round((track.duration_ms || 0) / 1000);
+      const m = {id: track.id, uri: track.uri || '', tn: track.track_number || 0, tt: track.album ? (track.album.total_tracks || 0) : 0};
+      if (!_mGS.has(a)) _mGS.set(a, genresOf(a));
+      if (!_mGE.has(a)) _mGE.set(a, shownGenres(a));
+      const gs = _mGS.get(a), ge = _mGE.get(a);
+      const dfx = DFIX[adateKey(a, album)];
+      const dateUse = dfx && (yearOnly(dateRaw) || dfx.force) ? dfx.d : adateFor(a, album, dateRaw);
+      baseT.push({
+        n: nextN++,
+        title: track.name || '',
+        artist: a,
+        artistRaw: artistStr,
+        dfix: !!(dfx && dfx.review && yearOnly(dateRaw)),
+        bands: bandsOf(a),
+        album: albumCanon(a, album),
+        albumRaw: album || NI,
+        sec,
+        date: dateUse,
+        dateRaw,
+        year: dateUse ? +dateUse.slice(0, 4) : NI,
+        m, gs, ge,
+        ...extraProps(m, ge)
+      });
+    }
+    if (!_savedCatalog){
+      // modo catálogo normal: atualiza globals e persiste
+      ALL_BANDS  = [...new Set(T.flatMap(t => t.bands))].sort(niLast);
+      ALL_ALBUMS = [...new Set(T.map(t => t.album))].sort(niLast);
+      ALL_YEARS  = [...new Set(T.map(t => t.year))].sort((a, b) => a === NI ? 1 : b === NI ? -1 : a - b);
+      BY_PLAYLIST = [...T].sort((a, b) => a.n - b.n);
+      BY_RELEASE  = [...T].sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999") || a.n - b.n);
+      _activeByPl = BY_PLAYLIST; NN = BY_PLAYLIST.length;
+    }
+    // persiste o catálogo completo com as novas faixas
+    const rowFrom = t => { const alb = t.albumRaw === NI ? '' : t.albumRaw; const r = [t.n, t.title, t.artistRaw, alb, t.sec, t.dateRaw]; if (t.m){ const {p, ...rest} = t.m; r.push(rest); } return r; };
+    writeStore({rows: [...baseT].sort((a, b) => a.n - b.n).map(rowFrom), updated: Date.now()});
+    return missing.length;
+  }
+
+  function npmShowOrderModal(name, onConfirm, onCancel){
     const overlay = document.createElement('div');
     overlay.className = 'npm-order-overlay';
     overlay.innerHTML = `
@@ -9308,16 +9402,15 @@ function openExampleNotice(){
           <label class="npm-order-opt npm-order-opt--active">
             <input type="radio" name="npm-order" value="added" checked>
             <span class="npm-order-opt-label">
-              <span class="npm-order-opt-title">Ordem de adicionadas</span>
-              <span class="npm-order-opt-desc">Músicas na sequência em que foram adicionadas à playlist.</span>
-              <span class="npm-order-opt-rec">Recomendado</span>
+              <span class="npm-order-opt-title">Ordem de adição</span>
+              <span class="npm-order-opt-desc">Sequência em que as músicas foram adicionadas à playlist.</span>
             </span>
           </label>
           <label class="npm-order-opt">
-            <input type="radio" name="npm-order" value="catalog">
+            <input type="radio" name="npm-order" value="playlist">
             <span class="npm-order-opt-label">
-              <span class="npm-order-opt-title">Ordem do catálogo</span>
-              <span class="npm-order-opt-desc">Mantém a ordem original do seu catálogo.</span>
+              <span class="npm-order-opt-title">Ordem da playlist</span>
+              <span class="npm-order-opt-desc">Exatamente como estão arranjadas no Spotify agora.</span>
             </span>
           </label>
         </div>
@@ -9339,13 +9432,16 @@ function openExampleNotice(){
         if (radio && !radio.checked){ radio.checked = true; radio.dispatchEvent(new Event('change')); }
       });
     });
-    overlay.querySelector('.npm-order-cancel').addEventListener('click', () => overlay.remove());
+    const closeOverlay = () => { overlay.remove(); if (onCancel) onCancel(); };
+    overlay.querySelector('.npm-order-cancel').addEventListener('click', closeOverlay);
     overlay.querySelector('.npm-order-confirm').addEventListener('click', () => {
       const val = overlay.querySelector('input[name="npm-order"]:checked')?.value || 'added';
-      overlay.remove();
-      onConfirm(val);
+      const btn = overlay.querySelector('.npm-order-confirm');
+      btn.disabled = true;
+      btn.textContent = 'Aguardando…';
+      onConfirm(val, overlay);
     });
-    overlay.addEventListener('click', e => { if (e.target === overlay) overlay.remove(); });
+    overlay.addEventListener('click', e => { if (e.target === overlay) closeOverlay(); });
     document.body.appendChild(overlay);
   }
 
@@ -9356,22 +9452,31 @@ function openExampleNotice(){
       banner.innerHTML = `${msg} &nbsp;<button onclick="clearPlaylistFilter()" title="Fechar">✕</button>`;
       banner.hidden = false;
     };
-    if (banner){ banner.innerHTML = `Carregando faixas de <strong>${name}</strong>…`; banner.hidden = false; }
-    const tracks = await npmFetchPlTracks(id);
-    if (!tracks || tracks.forbidden || tracks.length === 0){
-      showErr(`Não foi possível carregar as faixas de <strong>${name}</strong>.`);
-      return;
-    }
-    if (tracks.length < NPM_MIN_ANALYZE){
-      showErr(`<strong>${name}</strong> tem apenas ${tracks.length} faixa${tracks.length !== 1 ? 's' : ''} — mínimo para análise é ${NPM_MIN_ANALYZE}.`);
-      return;
-    }
-    if (banner) banner.hidden = true;
 
-    npmShowOrderModal(name, tracks, (order) => {
+    const fetchPromise = npmFetchPlTracks(id);
+
+    npmShowOrderModal(name, async (order, overlay) => {
+      if (banner){ banner.innerHTML = `Carregando faixas de <strong>${name}</strong>…`; banner.hidden = false; }
+      const tracks = await fetchPromise;
+      overlay.remove();
+      if (!tracks || tracks.forbidden || tracks.length === 0){
+        showErr(`Não foi possível carregar as faixas de <strong>${name}</strong>.`);
+        return;
+      }
+      if (tracks.length < NPM_MIN_ANALYZE){
+        showErr(`<strong>${name}</strong> tem apenas ${tracks.length} faixa${tracks.length !== 1 ? 's' : ''} — mínimo para análise é ${NPM_MIN_ANALYZE}.`);
+        return;
+      }
+      if (banner) banner.hidden = true;
+      const added = npmAddMissingToCatalog(tracks);
+      if (added > 0) toast(`${added} música${added !== 1 ? 's' : ''} adicionada${added !== 1 ? 's' : ''} ao catálogo`);
       const ids = new Set(tracks.map(t => t.id).filter(Boolean));
       let orderedIds = null;
-      if (order === 'added'){
+      if (order === 'playlist'){
+        // ordem visual exata do Spotify (_plIdx = posição atual na playlist)
+        const sorted = [...tracks].sort((a, b) => (a._plIdx ?? Infinity) - (b._plIdx ?? Infinity));
+        orderedIds = sorted.map(t => t.id).filter(Boolean);
+      } else if (order === 'added'){
         const sorted = [...tracks].sort((a, b) => {
           const da = a._addedAt ? new Date(a._addedAt).getTime() : Infinity;
           const db = b._addedAt ? new Date(b._addedAt).getTime() : Infinity;
@@ -9381,8 +9486,8 @@ function openExampleNotice(){
       }
       if (window.closeNpPage) window.closeNpPage();
       setPlaylistFilter(name, ids, tracks.length, orderedIds);
-      if (_activeT.length < 3){
-        showErr(`<strong>${name}</strong>: apenas ${_activeT.length} faixa${_activeT.length !== 1 ? 's' : ''} dessa playlist estão no seu catálogo — insuficiente para analisar.`);
+      if (!_activeT.length){
+        showErr(`<strong>${name}</strong>: nenhuma faixa pôde ser adicionada ao catálogo.`);
         clearPlaylistFilter();
       }
     });

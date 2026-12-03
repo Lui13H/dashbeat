@@ -628,7 +628,6 @@ body.leaving .wrap{opacity:0;transform:scale(.99);filter:blur(4px);transition:al
 #np-track{font:600 11.5px var(--display);color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3}
 #np-artist{font:400 10px var(--body);color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #np-controls{display:flex;align-items:center;justify-content:center;gap:4px;max-height:0;overflow:hidden;opacity:0;padding:0 10px;transition:max-height .3s cubic-bezier(.4,0,.2,1),opacity .2s,padding .3s}
-.np-ctrl-spacer{width:30px;height:30px;flex-shrink:0;visibility:hidden;pointer-events:none}
 #now-playing:hover #np-controls,#now-playing:focus-within #np-controls{max-height:46px;opacity:1;padding-bottom:8px}
 #now-playing.np-dragging:hover #np-controls,#now-playing.np-dragging:focus-within #np-controls,#now-playing.np-follow:hover #np-controls,#now-playing.np-follow:focus-within #np-controls{max-height:0!important;opacity:0!important;padding-bottom:0!important}
 #np-controls button{display:inline-flex;align-items:center;justify-content:center;background:none;border:none;color:var(--ink-2);cursor:pointer;border-radius:50%;width:30px;height:30px;padding:0;transition:color .2s,background .2s}
@@ -678,6 +677,9 @@ header.top:has(#np-dock-slot-hd.np-dock-ready){overflow:hidden;padding-bottom:10
 .npm-label{display:flex;align-items:center;gap:5px;font:600 9px var(--body);color:hsl(var(--h),65%,65%);letter-spacing:.08em;text-transform:uppercase}
 #npm-back{display:inline-flex;align-items:center;gap:7px;background:none;border:none;color:var(--ink-2);cursor:pointer;border-radius:10px;padding:7px 12px 7px 9px;font:600 12px var(--body);transition:color .2s,background .2s;flex-shrink:0}
 #npm-back:hover{color:var(--ink);background:hsla(var(--h),40%,55%,.12)}
+#npm-hdr #npm-mode{display:inline-flex;align-items:center;justify-content:center;background:none;border:none;color:var(--ink-2);cursor:pointer;border-radius:50%;padding:0;width:34px;height:34px;transition:color .2s,background .2s,transform .15s;flex-shrink:0}
+#npm-hdr #npm-mode:hover{color:var(--ink);background:hsla(var(--h),40%,55%,.12)}
+#npm-hdr #npm-mode:active{transform:scale(.88)}
 /* two-column layout */
 #npm-cols{display:flex;flex:1;min-height:0;overflow:hidden}
 #npm-left{width:290px;flex-shrink:0;overflow-y:auto;overflow-x:hidden;padding:16px 18px 24px;display:flex;flex-direction:column;gap:16px;border-right:1px solid hsla(var(--h),40%,55%,.1);scrollbar-width:thin;scrollbar-color:hsla(var(--h),50%,55%,.15) transparent}

@@ -814,4 +814,3 @@ Funciona no modo Lista e no modo Grade (TASK 58). Touch: segurar 400ms
 ativa o drag (igual ao comportamento nativo de listas touch).
 Playlists fixadas (pin) continuam no topo, mas dentro delas também se
 pode reordenar.
-
