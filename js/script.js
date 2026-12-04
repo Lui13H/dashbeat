@@ -158,6 +158,8 @@ const DEEZERGENRES = (() => { try { return JSON.parse(localStorage.getItem(DEEZE
 const saveDeezerGenres = () => { try { localStorage.setItem(DEEZER_KEY, JSON.stringify(DEEZERGENRES)); } catch (e) {} };
 const deezerHasGenre = p => Object.prototype.hasOwnProperty.call(DEEZERGENRES, p);
 const spotifyHas = p => hasGenre(p) && GENRES[p].length > 0;
+/* ---- última playlist selecionada (persiste entre recargas) -------------- */
+const LAST_PL_KEY = "catalogo-musical:last-playlist";
 /* ---- favoritas e etiquetas -------------------------------------------- */
 const TAGS_KEY = "catalogo-musical:tags";
 const TAGS = (() => { try { const o = JSON.parse(localStorage.getItem(TAGS_KEY) || "null"); const base = (o && o.musicas) ? o : {musicas: {}, bandas: {}}; if (!base.albuns) base.albuns = {}; if (!base.generos) base.generos = {}; return base; } catch (e) { return {musicas: {}, bandas: {}, albuns: {}, generos: {}}; } })();
@@ -502,7 +504,7 @@ function setPlaylistFilter(name, ids, total = ids.size, orderedIds = null){
   _updateSrcLine();
   const banner = document.getElementById('pl-filter-banner');
   if (banner){
-    banner.innerHTML = `<strong>${name}</strong> · ${T.length}/${total} no catálogo &nbsp;<button onclick="clearPlaylistFilter()" title="Voltar ao catálogo completo">✕</button>`;
+    banner.innerHTML = `<strong>${name}</strong> · ${T.length}/${total} no catálogo`;
     banner.hidden = false;
   }
   // reset treemap: remove tiles do catálogo inteiro para rebuild só com a playlist
@@ -513,6 +515,7 @@ function setPlaylistFilter(name, ids, total = ids.size, orderedIds = null){
   wave.setAttribute("viewBox", `0 0 ${NN} 100`);
   WAVE.forEach((t, i) => { if (t._w) t._w.setAttribute("x", (i + .18) + ""); });
   _refreshViews();
+  try { localStorage.setItem(LAST_PL_KEY, JSON.stringify({name, ids: [...ids], total, orderedIds: orderedIds || null})); } catch(e) {}
 }
 function clearPlaylistFilter(){
   _plOrderByAdded = true;
@@ -547,6 +550,7 @@ function clearPlaylistFilter(){
   wave.setAttribute("viewBox", `0 0 ${WAVE_W} 100`);
   WAVE.forEach((t, i) => { if (t._w) t._w.setAttribute("x", (i + .18) + ""); });
   _refreshViews();
+  try { localStorage.removeItem(LAST_PL_KEY); } catch(e) {}
 }
 let spotifyUserDisplay = null;  // nome do usuário logado no Spotify (preenchido ao obter token)
 const $ = s => document.querySelector(s);
@@ -7616,6 +7620,16 @@ function boot(){
     if (fresh && fresh.ids && fresh.ids.length) setTimeout(() => askFetchFresh(fresh), 1400);
     else if (verify) setTimeout(askVerifyOrder, 1400);
   }
+  /* restaura a última playlist selecionada (se o usuário tinha filtrado antes de recarregar) */
+  (function _restoreLastPlaylist(){
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(LAST_PL_KEY) || "null"); } catch(e) {}
+    if (!saved || !saved.name || !Array.isArray(saved.ids) || !saved.ids.length) return;
+    const ids = new Set(saved.ids);
+    const matched = T.filter(t => t.m && ids.has(t.m.id));
+    if (!matched.length) { try { localStorage.removeItem(LAST_PL_KEY); } catch(e) {} return; }
+    setPlaylistFilter(saved.name, ids, saved.total ?? ids.size, saved.orderedIds || null);
+  })();
   /* renderização progressiva: mostra KPIs + onda imediatamente e adia os cards pesados
      um por vez, cedendo ao browser entre cada um para não travar a UI com 2300+ músicas */
   renderFilters();
