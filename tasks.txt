@@ -771,27 +771,16 @@ Ler o hue salvo no localStorage durante o <head> (script inline) e escrever
 --h diretamente no :root antes do primeiro paint — sem depender do JS principal.
 
 ---------------------------------------------------------------------
-TASK 57 — SISTEMA DE TIERS (TierMaker da playlist)
+✅ TASK 57 — SISTEMA DE TIERS (TierMaker da playlist)
 ---------------------------------------------------------------------
-Objetivo: o usuário arrasta músicas, álbuns e bandas para tiers nomeáveis,
-igual ao tiermaker.com — criando um ranking visual altamente compartilhável.
-
-Comportamento:
-- Botão "Tiers" na barra de ferramentas. Abre modal de tela cheia.
-- Alternador no topo: "Músicas | Álbuns | Bandas".
-- Tiers padrão: S / A / B / C / D (nomes editáveis com duplo-clique; cores
-  editáveis; botões + e × para adicionar/remover tiers).
-- Itens não classificados: fila de miniaturas (capa 56px + nome embaixo) na
-  base do modal — arrastar para o tier desejado (HTML5 drag-and-drop + touch).
-- Dentro do tier: itens podem ser reordenados por arrastar.
-- Exportar: botão "Baixar imagem" captura o modal em canvas (html2canvas não
-  permitido — desenhar em canvas manualmente ou usar screenshot via getDisplayMedia).
-- Salvar em localStorage: catalogo-musical:tiers-musicas / tiers-albuns / tiers-bandas
-  (array de { tierId, label, color, itens: [chave] }).
-Casos de borda: itens sem capa (placeholder com inicial); celular (scroll
-horizontal dentro de cada tier); playlist vazia (modal desabilitado).
-Pronto quando: arrastar, reordenar, renomear tiers e exportar funcionam;
-estado persiste ao fechar e reabrir o modal.
+js/tiers.js + botão #dt-tiers na toolbar + CSS em style.css.
+Modos Músicas/Álbuns/Bandas; tiers S/A/B/C/D com rótulo editável (input),
+cor editável (color picker), botão × por tier e botão "+ Novo tier".
+Drag & drop HTML5 (desktop) + pointer events com ghost (touch/mobile).
+Pool de não classificados na base do modal com scroll quando necessário.
+Capas 54px com fallback de inicial; scroll horizontal nos tiers em mobile.
+Exporta PNG via canvas manual (sem lib externa): label colorido + capas + nomes.
+Estado salvo em catalogo-musical:tiers-{musicas,albuns,bandas}.
 
 ---------------------------------------------------------------------
 ✅ TASK 58 — VISUALIZAÇÃO EM GRADE DAS PLAYLISTS
@@ -814,3 +803,16 @@ Funciona no modo Lista e no modo Grade (TASK 58). Touch: segurar 400ms
 ativa o drag (igual ao comportamento nativo de listas touch).
 Playlists fixadas (pin) continuam no topo, mas dentro delas também se
 pode reordenar.
+
+---------------------------------------------------------------------
+✅ TASK 62 — BOTÃO "OUVINDO AGORA" NA TOOLBAR
+---------------------------------------------------------------------
+Adicionado botão #dt-ouvindo na toolbar (ícone de play em círculo, antes de Favoritas).
+Abre a página "Ouvindo Agora" mesmo sem música tocando — sem o lastTrackData não
+preenche os dados da faixa, mas abre diretamente no catálogo/playlists. No mobile
+abre na coluna direita (catálogo) quando não há música tocando. window.openNpPage
+exposto globalmente junto com closeNpPage.
+
+criar insigths sobe as tierlists, seja muito criativo nessa hora
+
+anotar ou pegar da api do spotify as musicas e as playlists e albuns escutados e criar insgiths sobre isso tambem igual a retrospectiva lá e aqueles negocios mensais que tinham tambem que o spotify infelizmente tirou, e esses insigths sobre coisas escutadas quero que seja uma aba esclusita, tipo ja tem a de painel, tem as duas de insights que são dentro uma da outra e quero que tenha uma terceira, que inclusive de pra trocar por aquele botão ali que alterna de painel pra insights

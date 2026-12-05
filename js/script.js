@@ -476,7 +476,7 @@ function _updateSrcLine(){
 function setPlaylistFilter(name, ids, total = ids.size, orderedIds = null){
   // salva catálogo original apenas na primeira ativação (evita sobrescrever ao chamar de novo)
   if (!_savedCatalog) _savedCatalog = { T, ALL_BANDS, ALL_ALBUMS, ALL_YEARS, BY_PLAYLIST, BY_RELEASE };
-  state.playlistIds = ids;
+  state.playlistIds = ids; state.playlistSpId = null; /* será setado em npmAnalyzePlaylistInPanel */
   state.bands.clear(); state.albums.clear(); state.genres.clear(); state.years.clear(); state.tags.clear();
   _plFilterName = name;
   _plOrderByAdded = !orderedIds;
@@ -530,7 +530,7 @@ function clearPlaylistFilter(){
     BY_RELEASE = _savedCatalog.BY_RELEASE;
     _savedCatalog = null;
   }
-  state.playlistIds = null;
+  state.playlistIds = null; state.playlistSpId = null;
   state.bands.clear(); state.albums.clear(); state.genres.clear(); state.years.clear(); state.tags.clear();
   _plFilterName = null;
   _activeT    = T;
@@ -5138,7 +5138,7 @@ function openModal({title, sub = "", body, foot, size = "", headerExtra = "", on
   const mb = m.querySelector(".mb");
   if (mb) bg.addEventListener("wheel", e => {
     // Se o evento vem de um elemento interno com scroll próprio e ainda tem conteúdo para rolar, não interceptar
-    const inner = e.target.closest('.ptab, .list, .tbscroll, .cd-side, .cov-singles-modal');
+    const inner = e.target.closest('.ptab, .list, .tbscroll, .cd-side, .cov-singles-modal, .ti-wrap');
     if (inner && inner.scrollHeight > inner.clientHeight) {
       const atTop = inner.scrollTop <= 0 && e.deltaY < 0;
       const atBottom = inner.scrollTop + inner.clientHeight >= inner.scrollHeight - 1 && e.deltaY > 0;
@@ -5372,7 +5372,7 @@ async function spotifyPkceChallenge(verifier){ return b64url(await crypto.subtle
 function loadSpotifyOAuth(){ try { return JSON.parse(localStorage.getItem(SPOTIFY_OAUTH_KEY) || "null"); } catch (e) { return null; } }
 function saveSpotifyOAuth(j, clientId){
   const prev = loadSpotifyOAuth();
-  const obj = {access_token: j.access_token, refresh_token: j.refresh_token, expires_at: Date.now() + ((j.expires_in || 3600) * 1000) - 30000, client_id: clientId, profile: (prev && prev.profile) || null};
+  const obj = {access_token: j.access_token, refresh_token: j.refresh_token, expires_at: Date.now() + ((j.expires_in || 3600) * 1000) - 30000, client_id: clientId, scope: j.scope || (prev && prev.scope) || '', profile: (prev && prev.profile) || null};
   try { localStorage.setItem(SPOTIFY_OAUTH_KEY, JSON.stringify(obj)); } catch (e) {}
   return obj;
 }
@@ -5418,12 +5418,20 @@ function renderSpAccountBar(){
     foot.querySelector("[data-ok]").onclick = () => { md.close(); clearSpotifyOAuth(); spotifyUserDisplay = null; renderSpAccountBar(); toast("Você saiu da conta Spotify."); };
   });
 }
+async function spotifyLoginForce(clientId){
+  /* igual ao spotifyLogin mas com show_dialog=true para forçar tela de permissões do Spotify */
+  const verifier = spotifyRandToken(), state = spotifyRandToken(16);
+  const challenge = await spotifyPkceChallenge(verifier);
+  try { sessionStorage.setItem(SPOTIFY_PKCE_KEY, JSON.stringify({verifier, state, clientId})); } catch (e) {}
+  const p = new URLSearchParams({client_id: clientId, response_type: "code", redirect_uri: spotifyRedirectUri(), code_challenge_method: "S256", code_challenge: challenge, scope: "playlist-read-private playlist-read-collaborative playlist-modify-public playlist-modify-private user-read-private user-read-currently-playing user-read-playback-state user-modify-playback-state", state, show_dialog: "true"});
+  location.href = "https://accounts.spotify.com/authorize?" + p.toString();
+}
 async function spotifyLogin(clientId, pendingText, pendingMode){
   const verifier = spotifyRandToken(), state = spotifyRandToken(16);
   const challenge = await spotifyPkceChallenge(verifier);
   try { sessionStorage.setItem(SPOTIFY_PKCE_KEY, JSON.stringify({verifier, state, clientId})); } catch (e) {}
   try { sessionStorage.setItem(SPOTIFY_PENDING_KEY, JSON.stringify({text: pendingText || "", mode: pendingMode || "add"})); } catch (e) {}
-  const p = new URLSearchParams({client_id: clientId, response_type: "code", redirect_uri: spotifyRedirectUri(), code_challenge_method: "S256", code_challenge: challenge, scope: "playlist-read-private playlist-read-collaborative user-read-private user-read-currently-playing user-read-playback-state user-modify-playback-state", state});
+  const p = new URLSearchParams({client_id: clientId, response_type: "code", redirect_uri: spotifyRedirectUri(), code_challenge_method: "S256", code_challenge: challenge, scope: "playlist-read-private playlist-read-collaborative playlist-modify-public playlist-modify-private user-read-private user-read-currently-playing user-read-playback-state user-modify-playback-state", state});
   location.href = "https://accounts.spotify.com/authorize?" + p.toString();
 }
 async function spotifyExchangeCode(code, verifier, clientId){
@@ -5652,9 +5660,6 @@ async function spotifyFetchPlaylistTracks(playlistIds, token, onProgress, onWait
         if (ctl) ctl.gate();
         try {
           r = await fetch(`https://api.spotify.com/v1/playlists/${pid}/items?limit=100&offset=${offset}&fields=total,items(added_at,item(id,name,artists(id,name),album(name,release_date,images,album_type,total_tracks),duration_ms,is_local,explicit,track_number),track(id,name,artists(id,name),album(name,release_date,images,album_type,total_tracks),duration_ms,is_local,explicit,track_number))`, {headers: {Authorization: `Bearer ${token}`}});
-          if (r.status === 404){
-            r = await fetch(`https://api.spotify.com/v1/playlists/${pid}/tracks?limit=100&offset=${offset}&fields=total,items(added_at,track(id,name,artists(id,name),album(name,release_date,images,album_type,total_tracks),duration_ms,is_local,explicit,track_number))`, {headers: {Authorization: `Bearer ${token}`}});
-          }
         } catch (e) { throw new Error("Não foi possível buscar a playlist no Spotify."); }
         if (r.status === 429){
           attempt++;
@@ -6524,10 +6529,10 @@ function openImport(prefillText = null){
       const tk = await spotifyUserToken(); if (!tk){ stEl.textContent = 'Sessão expirou. Recarregue a página.'; return; }
       let tracks = [];
       try {
-        let url = `https://api.spotify.com/v1/playlists/${plId}/tracks?limit=100`;
+        let url = `https://api.spotify.com/v1/playlists/${plId}/items?limit=100`;
         while (url){
           const r = await spotifyGetJSON(url, tk);
-          for (const it of (r.items||[])) if (it.track && it.track.id) tracks.push(it.track);
+          for (const it of (r.items||[])){const tr=it.item||it.track;if(tr&&tr.id)tracks.push(tr);}
           url = r.next;
           const pct = Math.min(100, Math.round(tracks.length/plTot*100));
           const pb = document.getElementById('im-pl-pbar'), pt = document.getElementById('im-pl-ptxt');
@@ -7558,6 +7563,9 @@ bootTheme();
 $("#clear").innerHTML = `${ICON.x}<span>Limpar filtros</span>`;
 $("#dt-theme").innerHTML = `${ICON.palette}<span>Cor</span>`;
 $("#dt-theme").addEventListener("click", openTheme);
+const _npIcon = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.4"/><polygon points="6.5,5.5 11.5,8 6.5,10.5" fill="currentColor"/></svg>';
+$("#dt-ouvindo").innerHTML = `${_npIcon}<span>Ouvindo Agora</span>`;
+$("#dt-ouvindo").addEventListener("click", () => window.openOrStartNpPage && window.openOrStartNpPage());
 $("#dt-tags").innerHTML = `${ICON.tag}<span>Favoritas</span>`;
 $("#dt-clear").innerHTML = `${ICON.x}<span>Limpar filtros</span>`;
 $("#dt-clear").addEventListener("click", clearFilters);
@@ -7629,6 +7637,7 @@ function boot(){
     const matched = T.filter(t => t.m && ids.has(t.m.id));
     if (!matched.length) { try { localStorage.removeItem(LAST_PL_KEY); } catch(e) {} return; }
     setPlaylistFilter(saved.name, ids, saved.total ?? ids.size, saved.orderedIds || null);
+    state.playlistSpId = saved.spotifyId || null;
   })();
   /* renderização progressiva: mostra KPIs + onda imediatamente e adia os cards pesados
      um por vez, cedendo ao browser entre cada um para não travar a UI com 2300+ músicas */
@@ -7827,8 +7836,14 @@ function openExampleNotice(){
     if (skipTimes.length >= SKIP_LIMIT){ lockControls(); return false; }
     return true;
   }
-  async function spCtrl(method, endpoint){
-    try { const token = await spotifyUserToken(); if (!token) return; await fetch(`https://api.spotify.com/v1/me/player/${endpoint}`, {method, headers:{Authorization:`Bearer ${token}`}}); } catch(e){}
+  async function spCtrl(method, endpoint, body){
+    try {
+      const token = await spotifyUserToken(); if (!token) return null;
+      const opts = {method, headers:{Authorization:`Bearer ${token}`}};
+      if (body !== undefined){ opts.headers['Content-Type']='application/json'; opts.body=JSON.stringify(body); }
+      const r = await fetch(`https://api.spotify.com/v1/me/player/${endpoint}`, opts);
+      return r;
+    } catch(e){ return null; }
   }
   function currentProgressMs(){ return isPlaying ? Math.min(lastProgressMs + (Date.now() - lastProgressTs), lastDurationMs) : lastProgressMs; }
 
@@ -7926,7 +7941,12 @@ function openExampleNotice(){
   if (npPP) npPP.addEventListener('click', async e => {
     e.stopPropagation();
     if (ctrlLocked) return;
-    await spCtrl('PUT', isPlaying ? 'pause' : 'play');
+    if (isPlaying){
+      const r = await spCtrl('PUT', 'pause');
+      if (r && (r.status === 404 || r.status === 403)){ toast('Abra o Spotify em algum dispositivo primeiro.'); return; }
+    } else {
+      const ok = await spResumeOrTransfer(); if (!ok) return;
+    }
     setPlaying(!isPlaying);
     setTimeout(poll, 1000);
   });
@@ -8028,51 +8048,252 @@ function openExampleNotice(){
   if (npmFw15) npmFw15.addEventListener('click', () => spSeek(15000));
   if (npmPP2) npmPP2.addEventListener('click', async () => {
     if (ctrlLocked) return;
-    await spCtrl('PUT', isPlaying ? 'pause' : 'play');
+    if (isPlaying){
+      const r = await spCtrl('PUT', 'pause');
+      if (r && (r.status === 404 || r.status === 403)){ toast('Abra o Spotify em algum dispositivo primeiro.'); return; }
+    } else {
+      const ok = await spResumeOrTransfer(); if (!ok) return;
+    }
     setPlaying(!isPlaying);
     setTimeout(poll, 1000);
   });
 
-  /* ---- save / favorite button ---- */
-  function npmUpdateSaveFav(inCatalog, exactTrack){
+  /* ---- save button ---- */
+  function npmUpdateSaveFav(){
     if (!npmSaveFav) return;
     if (!STORE){ npmSaveFav.hidden = true; return; }
     npmSaveFav.hidden = false;
     if (npmSaveFav._prevHandler){ npmSaveFav.removeEventListener('click', npmSaveFav._prevHandler); npmSaveFav._prevHandler = null; }
-    if (inCatalog && exactTrack){
-      const faved = typeof isFavT === 'function' ? isFavT(exactTrack) : false;
-      if (npmSfIcon) npmSfIcon.querySelector('path').setAttribute('d','M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z');
-      if (npmSfLabel) npmSfLabel.textContent = faved ? 'Favoritada' : 'Favoritar';
-      npmSaveFav.classList.toggle('npm-is-fav', faved);
-      npmSaveFav.setAttribute('title', faved ? 'Remover dos favoritos' : 'Adicionar aos favoritos');
-      const handler = () => {
-        if (typeof toggleTrackFav === 'function') toggleTrackFav(exactTrack);
-        const nowFaved = typeof isFavT === 'function' ? isFavT(exactTrack) : false;
-        npmSaveFav.classList.toggle('npm-is-fav', nowFaved);
-        npmSaveFav.setAttribute('title', nowFaved ? 'Remover dos favoritos' : 'Adicionar aos favoritos');
-        if (npmSfLabel) npmSfLabel.textContent = nowFaved ? 'Favoritada' : 'Favoritar';
-        toast(nowFaved ? 'Adicionado aos favoritos ❤' : 'Removido dos favoritos');
-      };
-      npmSaveFav._prevHandler = handler;
-      npmSaveFav.addEventListener('click', handler);
-    } else {
-      if (npmSfIcon) npmSfIcon.querySelector('path').setAttribute('d','M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z');
-      if (npmSfLabel) npmSfLabel.textContent = 'Salvar';
-      npmSaveFav.classList.remove('npm-is-fav');
-      npmSaveFav.setAttribute('title', 'Salvar no catálogo');
-      const handler = () => {
-        if (!lastTrackData) return;
-        const track = lastTrackData;
-        const artist = track.artists.map(a => a.name).join(', ');
-        const sec = Math.round((track.duration_ms || 0) / 1000);
-        const year = track.album && track.album.release_date ? track.album.release_date.slice(0, 4) : '';
-        const newRow = [null, track.name, artist, track.album ? track.album.name : '', sec, year];
-        try { commitRows([...RAW0, newRow], true); toast('Faixa salva no catálogo!'); closeNpPage(); }
-        catch(e){ toast('Não foi possível salvar'); }
-      };
-      npmSaveFav._prevHandler = handler;
-      npmSaveFav.addEventListener('click', handler);
+    if (npmSfIcon) npmSfIcon.querySelector('path').setAttribute('d','M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z');
+    if (npmSfLabel) npmSfLabel.textContent = 'Salvar';
+    npmSaveFav.classList.remove('npm-is-fav');
+    npmSaveFav.setAttribute('title', 'Salvar em playlist');
+    const handler = () => { if (lastTrackData) npmShowPlaylistPicker(lastTrackData); };
+    npmSaveFav._prevHandler = handler;
+    npmSaveFav.addEventListener('click', handler);
+  }
+
+  /* ---- playlist picker ---- */
+  let _npmPlSheet = null;
+  let _npmPlRenderGrid = null;
+
+  function npmShowPlaylistPicker(trackData){
+    if (!_npmPlSheet){
+      _npmPlSheet = document.createElement('div');
+      _npmPlSheet.className = 'npm-pl-sheet';
+      if (npmBg) npmBg.appendChild(_npmPlSheet);
     }
+    _npmPlSheet.innerHTML = `
+      <div class="npm-pl-inner">
+        <div class="npm-pl-hdr">
+          <span class="npm-pl-ttl">Salvar em playlist</span>
+          <button class="npm-pl-x" type="button" aria-label="Fechar">${ICON.x}</button>
+        </div>
+        <div class="npm-pl-track-pill">${(()=>{const img=trackData.album&&trackData.album.images&&trackData.album.images[0]?trackData.album.images[0].url:''; return img?`<img class="npm-pl-track-img" src="${esc(img)}" alt="">`:'';})()}
+          <div class="npm-pl-track-info">
+            <span class="npm-pl-track-name">${esc(trackData.name||'')}</span>
+            <span class="npm-pl-track-art">${esc((trackData.artists&&trackData.artists[0])?trackData.artists[0].name:'')}</span>
+          </div>
+        </div>
+        <div class="npm-pl-search-wrap">
+          <input class="npm-pl-search" type="search" placeholder="Buscar playlist…" autocomplete="off">
+        </div>
+        <div class="npm-pl-body"><div class="npm-pl-status">Carregando playlists…</div></div>
+      </div>`;
+    _npmPlSheet.hidden = false;
+    requestAnimationFrame(() => _npmPlSheet.classList.add('npm-pl-on'));
+    _npmPlSheet.querySelector('.npm-pl-x').addEventListener('click', npmHidePlSheet);
+    _npmPlSheet.addEventListener('click', e => { if (e.target === _npmPlSheet) npmHidePlSheet(); });
+    npmLoadPlaylists(trackData);
+  }
+
+  function npmHidePlSheet(){
+    if (!_npmPlSheet) return;
+    _npmPlSheet.classList.remove('npm-pl-on');
+    setTimeout(() => { if (_npmPlSheet) _npmPlSheet.hidden = true; }, 280);
+  }
+
+  async function npmLoadPlaylists(trackData){
+    const body = _npmPlSheet.querySelector('.npm-pl-body');
+    const token = await spotifyUserToken();
+    if (!token){
+      body.innerHTML = `<div class="npm-pl-status">Faça login com o Spotify para salvar em playlist.<br><br><small>Use o botão de login do Spotify no painel.</small></div>`;
+      return;
+    }
+    try {
+      const lists = await npmFetchPlaylistsData();
+      if (!lists || lists === NPM_PL_SCOPE_ERR || lists.err){
+        body.innerHTML = `<div class="npm-pl-status">Erro ao carregar playlists.<br><small>${lists && lists.err ? esc(lists.err) : 'Tente novamente.'}</small></div>`;
+        return;
+      }
+      const valid = lists.filter(pl => pl && pl.id);
+      if (!valid.length){ body.innerHTML = `<div class="npm-pl-status">Nenhuma playlist encontrada.</div>`; return; }
+
+      /* garante que temos o ID do usuário antes de filtrar */
+      if (!npmMySpotifyId){
+        try {
+          const meR = await fetch('https://api.spotify.com/v1/me', {headers:{Authorization:`Bearer ${token}`}});
+          if (meR.ok){ const meJ = await meR.json(); npmMySpotifyId = meJ.id || null; }
+        } catch(e){}
+      }
+      if (!npmMySpotifyId) npmMySpotifyId = loadSpotifyOAuth()?.profile?.id || null;
+
+      const isMine = pl => npmMySpotifyId && pl.owner && pl.owner.id === npmMySpotifyId;
+      const plTot = pl => pl.tracks?.total ?? pl.items?.total ?? pl.total ?? null;
+      /* mesma ordenação do painel direito: minhas primeiro, mais faixas primeiro, depois npmApplyOrder */
+      let allMine = valid.filter(isMine);
+      allMine.sort((a, b) => (plTot(b)||0) - (plTot(a)||0));
+      allMine = npmApplyOrder(allMine);
+
+      const renderGrid = (q) => {
+        const mine = q ? allMine.filter(pl => (pl.name||'').toLowerCase().includes(q.toLowerCase())) : allMine;
+        if (!mine.length){ body.innerHTML = `<div class="npm-pl-status">Nenhuma playlist sua encontrada${q ? ` para "${esc(q)}"` : ''}.</div>`; return; }
+        body.innerHTML = `<div class="npm-pl-grid">${mine.map(pl => {
+          const img = pl.images && pl.images[0] ? pl.images[0].url : '';
+          const cnt = plTot(pl);
+          const cntTxt = cnt != null ? `${cnt} faixa${cnt !== 1 ? 's' : ''}` : '';
+          return `<div class="npm-pl-card" data-id="${esc(pl.id)}" data-name="${esc(pl.name||'')}">
+            <div class="npm-pl-card-cover" ${img ? `style="background-image:url('${esc(img)}')"` : ''}></div>
+            <div class="npm-pl-card-body">
+              <div class="npm-pl-card-name">${esc(pl.name||'')}</div>
+              ${cntTxt ? `<div class="npm-pl-card-cnt">${cntTxt}</div>` : ''}
+            </div>
+          </div>`;
+        }).join('')}</div>`;
+        body.querySelectorAll('.npm-pl-card').forEach(el => {
+          el.addEventListener('click', () => npmSelectPlaylist(el.dataset.id, el.dataset.name, trackData, token));
+        });
+      };
+
+      _npmPlRenderGrid = renderGrid;
+      renderGrid('');
+      const searchInp = _npmPlSheet.querySelector('.npm-pl-search');
+      if (searchInp){
+        searchInp.addEventListener('input', () => renderGrid(searchInp.value.trim()));
+        searchInp.focus();
+      }
+    } catch(e){
+      body.innerHTML = `<div class="npm-pl-status">Erro ao carregar playlists.<br><small>${esc(e.message)}</small></div>`;
+    }
+  }
+
+  async function npmSelectPlaylist(playlistId, playlistName, trackData, token){
+    const body = _npmPlSheet.querySelector('.npm-pl-body');
+    body.innerHTML = `<div class="npm-pl-status">Verificando duplicatas…</div>`;
+    try {
+      const dup = await npmCheckPlaylistDup(token, playlistId, trackData);
+      if (dup.exact){
+        npmShowDupConfirm(body, `"${esc(trackData.name)}" já está nessa playlist.`, playlistId, playlistName, trackData, token);
+      } else if (dup.similar){
+        npmShowDupConfirm(body, `"${esc(dup.similar.name)}" por ${esc(dup.similar.artist)} parece ser a mesma música.`, playlistId, playlistName, trackData, token);
+      } else {
+        await npmDoSavePlaylist(playlistId, playlistName, trackData, token);
+      }
+    } catch(e){
+      body.innerHTML = `<div class="npm-pl-status">Erro: ${esc(e.message)}<br><br><button class="npm-pl-btn-sec" type="button">Voltar</button></div>`;
+      body.querySelector('.npm-pl-btn-sec')?.addEventListener('click', () => _npmPlRenderGrid?.(''));
+    }
+  }
+
+  function npmShowDupConfirm(body, msg, playlistId, playlistName, trackData, token){
+    body.innerHTML = `
+      <div class="npm-pl-confirm">
+        <p class="npm-pl-dup-msg">${msg}</p>
+        <p class="npm-pl-dup-sub">Adicionar mesmo assim?</p>
+        <div class="npm-pl-confirm-row">
+          <button class="npm-pl-btn-sec" type="button">Voltar</button>
+          <button class="npm-pl-btn-pri" type="button">Adicionar mesmo assim</button>
+        </div>
+      </div>`;
+    body.querySelector('.npm-pl-btn-sec').addEventListener('click', () => _npmPlRenderGrid?.(''));
+    body.querySelector('.npm-pl-btn-pri').addEventListener('click', () => npmDoSavePlaylist(playlistId, playlistName, trackData, token));
+  }
+
+  async function npmCheckPlaylistDup(token, playlistId, trackData){
+    const id = trackData.id;
+    const tName = (trackData.name || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9 ]/g,'').trim();
+    const tArtist = (trackData.artists && trackData.artists[0] ? trackData.artists[0].name : '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9 ]/g,'').trim();
+    let url = `https://api.spotify.com/v1/playlists/${playlistId}/items?fields=items(track(id,name,artists(name)),item(id,name,artists(name))),next&limit=100`;
+    while (url){
+      const r = await fetch(url, {headers: {Authorization: `Bearer ${token}`}});
+      if (!r.ok) return {exact:false, similar:null};
+      const j = await r.json();
+      for (const item of (j.items || [])){
+        const t = item && (item.item || item.track); if (!t) continue;
+        if (t.id === id) return {exact:true, similar:null};
+        const n = (t.name||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9 ]/g,'').trim();
+        const a = (t.artists&&t.artists[0]?t.artists[0].name:'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9 ]/g,'').trim();
+        const maxD = Math.max(2, Math.floor(tName.length * 0.15));
+        if (npmEditDist(tName, n, maxD) <= maxD && (a.startsWith(tArtist.slice(0,4)) || tArtist.startsWith(a.slice(0,4))))
+          return {exact:false, similar:{name:t.name, artist:t.artists&&t.artists[0]?t.artists[0].name:''}};
+      }
+      url = j.next || null;
+    }
+    return {exact:false, similar:null};
+  }
+
+  async function npmDoSavePlaylist(playlistId, playlistName, trackData, token){
+    const body = _npmPlSheet.querySelector('.npm-pl-body');
+    body.innerHTML = `<div class="npm-pl-status">Salvando…</div>`;
+    try {
+      const r = await fetch(`https://api.spotify.com/v1/playlists/${playlistId}/items`, {
+        method:'POST', headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},
+        body: JSON.stringify({uris:[`spotify:track:${trackData.id}`]})
+      });
+      if (!r.ok){
+        const err = await r.json().catch(() => ({}));
+        const msg = (err.error&&err.error.message)||'';
+        const reason = (err.error&&err.error.reason)||'';
+        if (r.status === 403){
+          const oauthNow = loadSpotifyOAuth();
+          const clientId = oauthNow?.client_id || loadSpotifyCreds?.()?.id;
+          const scopeLine = oauthNow?.scope || '(não salvo — autorize novamente)';
+          body.innerHTML = `<div class="npm-pl-status" style="text-align:left;padding:16px">
+            <b>Erro 403 do Spotify</b><br>
+            <small style="opacity:.8">Mensagem: ${esc(msg||'Forbidden')}</small><br>
+            ${reason ? `<small style="opacity:.8">Razão: ${esc(reason)}</small><br>` : ''}
+            <small style="opacity:.6;word-break:break-all;display:block;margin-top:4px">Playlist: ${esc(playlistId)}</small>
+            <small style="opacity:.6;word-break:break-all;display:block">Track URI: spotify:track:${esc(trackData.id||'(null)')}</small>
+            <small style="opacity:.6;word-break:break-all;display:block;margin-top:4px">Escopos:<br>${esc(scopeLine)}</small>
+            <div style="display:flex;gap:8px;margin-top:14px">
+              <button class="npm-pl-btn-sec" type="button" style="flex:1">Voltar</button>
+              <button class="npm-pl-btn-pri" type="button" style="flex:1">Autorizar novamente</button>
+            </div></div>`;
+          body.querySelector('.npm-pl-btn-sec')?.addEventListener('click', () => _npmPlRenderGrid?.(''));
+          body.querySelector('.npm-pl-btn-pri')?.addEventListener('click', () => { if (clientId) spotifyLoginForce(clientId); });
+          return;
+        }
+        throw new Error(msg||`HTTP ${r.status}`);
+      }
+      /* also add to site catalog if not already there */
+      const normK = s => (s||'').toLowerCase().trim();
+      const artist = trackData.artists.map(a=>a.name).join(', ');
+      const inCatalog = RAW0.some(row => normK(row[1])===normK(trackData.name) && normK(row[2])===normK(artist));
+      if (!inCatalog){
+        const sec = Math.round((trackData.duration_ms||0)/1000);
+        const year = trackData.album&&trackData.album.release_date ? trackData.album.release_date.slice(0,4) : '';
+        try { commitRows([...RAW0,[null,trackData.name,artist,trackData.album?trackData.album.name:'',sec,year]],true); } catch(_){}
+      }
+      npmHidePlSheet();
+      toast(`Adicionado a "${playlistName}"!`);
+    } catch(e){
+      body.innerHTML = `<div class="npm-pl-status">${esc(e.message)}<br><br><button class="npm-pl-btn-sec" type="button">Fechar</button></div>`;
+      body.querySelector('.npm-pl-btn-sec').addEventListener('click', npmHidePlSheet);
+    }
+  }
+
+  async function npmDoRemoveFromPlaylist(playlistId, trackUri, onSuccess){
+    const token = await spotifyUserToken();
+    if (!token){ toast('Sem sessão do Spotify'); return; }
+    try {
+      const r = await fetch(`https://api.spotify.com/v1/playlists/${playlistId}/items`, {
+        method: 'DELETE',
+        headers: {Authorization:`Bearer ${token}`, 'Content-Type':'application/json'},
+        body: JSON.stringify({tracks:[{uri: trackUri}]})
+      });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      if (onSuccess) onSuccess();
+    } catch(e){ toast('Não foi possível remover da playlist'); }
   }
 
   /* ---- fuzzy search helpers ---- */
@@ -8456,12 +8677,9 @@ function openExampleNotice(){
   }
 
   async function npmPlayTrack(id){
-    try {
-      const token = await spotifyUserToken(); if (!token) return;
-      await fetch('https://api.spotify.com/v1/me/player/play', {method:'PUT', headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'}, body:JSON.stringify({uris:[`spotify:track:${id}`]})});
-      toast('Tocando…');
-      setTimeout(poll, 1500);
-    } catch(e){ toast('Não foi possível tocar'); }
+    const token = await spotifyUserToken(); if (!token) return;
+    await spPlayWithFallback(token, {uris:[`spotify:track:${id}`]}, false,
+      `https://open.spotify.com/track/${id}`, 'Tocando…');
   }
 
   async function npmQueueTrack(id){
@@ -8485,10 +8703,15 @@ function openExampleNotice(){
       copy: '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>'
     };
     const artist = t.bands[0] || '';
+    const saveIco = '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>';
+    const trashIco = '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>';
     const items = [];
     if (hasId) items.push(`<button class="npm-rmenu-btn" data-action="play">${icon.play} Tocar agora</button>`);
     if (hasId) items.push(`<button class="npm-rmenu-btn" data-action="queue">${icon.queue} Adicionar à fila</button>`);
     if (hasId) items.push(`<div class="npm-rmenu-sep"></div>`);
+    if (hasId) items.push(`<button class="npm-rmenu-btn" data-action="save-to-pl">${saveIco} Salvar em playlist</button>`);
+    if (hasId && state.playlistIds) items.push(`<button class="npm-rmenu-btn npm-rmenu-btn--warn" data-action="remove-from-pl">${trashIco} Remover desta playlist</button>`);
+    if (hasId && (artist || state.playlistIds)) items.push(`<div class="npm-rmenu-sep"></div>`);
     items.push(`<button class="npm-rmenu-btn" data-action="copy-name">${icon.copy} Copiar nome</button>`);
     if (artist) items.push(`<button class="npm-rmenu-btn" data-action="filter-artist">${icon.filter} Ver só ${esc(artist)}</button>`);
     npmRowMenu.innerHTML = items.join('');
@@ -8508,7 +8731,20 @@ function openExampleNotice(){
         const act = btn.dataset.action;
         if (act === 'play') npmPlayTrack(t.m.id);
         else if (act === 'queue') npmQueueTrack(t.m.id);
-        else if (act === 'copy-name'){
+        else if (act === 'save-to-pl'){
+          const td = {id: t.m.id, name: t.title, artists: t.bands.map(b => ({name: b})), duration_ms: (t.sec||0)*1000};
+          npmShowPlaylistPicker(td);
+        } else if (act === 'remove-from-pl'){
+          if (t.m && t.m.id){
+            const plId = state.playlistSpId || (npmPlData && _plFilterName && (npmPlData.find(p => p.name === _plFilterName) || {}).id) || null;
+            if (!plId){ toast('ID da playlist não encontrado; reanalise a playlist'); return; }
+            npmDoRemoveFromPlaylist(plId, `spotify:track:${t.m.id}`, () => {
+              state.playlistIds.delete(t.m.id);
+              npmBuildBrowseList();
+              toast(`"${t.title}" removida da playlist`);
+            });
+          }
+        } else if (act === 'copy-name'){
           const txt = `${t.title} — ${t.bands.join(', ')}`;
           navigator.clipboard && navigator.clipboard.writeText(txt).then(() => toast('Nome copiado!')).catch(() => toast('Não foi possível copiar'));
         } else if (act === 'filter-artist'){
@@ -8694,7 +8930,7 @@ function openExampleNotice(){
       const catAlbum = exactTrack.album && exactTrack.album !== '—' ? exactTrack.album : (track.album ? npmCleanTitle(track.album.name) : '');
       npmAlbum2.textContent = catAlbum + (catYear ? ' · ' + catYear : '');
     }
-    npmUpdateSaveFav(inCatalog, exactTrack || null);
+    npmUpdateSaveFav();
   }
 
   /* ---- spotify playlists view ---- */
@@ -8794,12 +9030,7 @@ function openExampleNotice(){
       return 200;
     };
     try {
-      /* tenta endpoint novo /items; se 403, tenta o antigo /tracks */
-      let status = await tryEndpoint(`https://api.spotify.com/v1/playlists/${plId}/items`);
-      if (status === 403){
-        tracks.length = 0;
-        status = await tryEndpoint(`https://api.spotify.com/v1/playlists/${plId}/tracks`);
-      }
+      const status = await tryEndpoint(`https://api.spotify.com/v1/playlists/${plId}/items`);
       if (status === 403) return {forbidden: true};
       if (status === null) return null;
     } catch(e){ return null; }
@@ -9177,26 +9408,75 @@ function openExampleNotice(){
     npmPlTracksEl.innerHTML = hdr + rows + '</tbody></table>';
   }
 
-  async function npmPlayContext(contextUri, shuffle){
+  /* retorna id do device ativo, ou 1º disponível, ou null se nenhum */
+  async function spGetDeviceId(token){
     try {
-      const token = await spotifyUserToken(); if (!token) return;
-      const shufBtn = document.getElementById('npm-shuf2');
-      const alreadyShuffling = shufBtn ? shufBtn.classList.contains('npm-shuf-on') : false;
-      if (shuffle !== alreadyShuffling) {
-        await fetch(`https://api.spotify.com/v1/me/player/shuffle?state=${shuffle}`, {method:'PUT', headers:{Authorization:`Bearer ${token}`}});
+      const r = await fetch('https://api.spotify.com/v1/me/player/devices', {headers:{Authorization:`Bearer ${token}`}});
+      if (!r.ok) return null;
+      const {devices=[]} = await r.json();
+      const active = devices.find(d => d.is_active);
+      return (active || devices[0] || null)?.id ?? null;
+    } catch(e){ return null; }
+  }
+
+  /* aplica shuffle e faz PUT play; se 404 sem device tenta com device_id;
+     se ainda falhar: abre o app via URI scheme, aguarda virar device ativo
+     e manda o play via API; se app não instalado, abre o web player */
+  async function spPlayWithFallback(token, body, shuffle, fallbackUrl, successMsg){
+    const headers = {Authorization:`Bearer ${token}`, 'Content-Type':'application/json'};
+    const shufBtn = document.getElementById('npm-shuf2');
+    const alreadyShuffling = shufBtn ? shufBtn.classList.contains('npm-shuf-on') : false;
+    if (shuffle !== alreadyShuffling)
+      await fetch(`https://api.spotify.com/v1/me/player/shuffle?state=${shuffle}`, {method:'PUT', headers:{Authorization:`Bearer ${token}`}}).catch(()=>{});
+
+    let r = await fetch('https://api.spotify.com/v1/me/player/play', {method:'PUT', headers, body:JSON.stringify(body)}).catch(()=>null);
+    if (r && r.ok){ toast(successMsg); setTimeout(poll, 1500); return; }
+
+    if (r && r.status === 404){
+      /* sem device ativo — tenta pegar um já disponível */
+      const devId = await spGetDeviceId(token);
+      if (devId){
+        r = await fetch(`https://api.spotify.com/v1/me/player/play?device_id=${devId}`, {method:'PUT', headers, body:JSON.stringify(body)}).catch(()=>null);
+        if (r && r.ok){ toast(successMsg); setTimeout(poll, 1500); return; }
       }
-      await fetch('https://api.spotify.com/v1/me/player/play', {method:'PUT', headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'}, body:JSON.stringify({context_uri: contextUri})});
-      toast(shuffle ? 'Aleatório iniciado ✓' : 'Playlist iniciada ✓');
-      if (shuffle) setTimeout(async () => {
-        const btn = document.getElementById('npm-shuf2');
-        if (btn && !btn.classList.contains('npm-shuf-on')) {
-          try {
-            const t = await spotifyUserToken();
-            if (t) { await fetch(`https://api.spotify.com/v1/me/player/shuffle?state=true`, {method:'PUT', headers:{Authorization:`Bearer ${t}`}}); btn.classList.add('npm-shuf-on'); }
-          } catch(e){}
+
+      /* nenhum device disponível → abre o app do Spotify via URI scheme */
+      toast('Abrindo no Spotify…');
+      const m = fallbackUrl.match(/open\.spotify\.com\/(playlist|track|album|artist)\/([^?#/]+)/);
+      const appUri = m ? `spotify:${m[1]}:${m[2]}` : 'spotify:';
+      window.location.href = appUri;
+
+      /* aguarda o app abrir e se registrar como device (~2,5s) */
+      await new Promise(res => setTimeout(res, 2500));
+
+      if (document.hidden){
+        /* app abriu e tomou o foco → tenta o play agora */
+        const newDevId = await spGetDeviceId(token);
+        if (newDevId){
+          r = await fetch(`https://api.spotify.com/v1/me/player/play?device_id=${newDevId}`, {method:'PUT', headers, body:JSON.stringify(body)}).catch(()=>null);
+          if (r && r.ok){ window.focus(); setTimeout(poll, 1500); return; }
         }
-      }, 600);
-    } catch(e){ toast('Erro ao iniciar reprodução.'); }
+      } else {
+        /* app não instalado → abre o web player */
+        window.open(fallbackUrl, '_blank');
+      }
+      return;
+    }
+    toast('Erro ao iniciar reprodução.');
+  }
+
+  async function npmPlayContext(contextUri, shuffle){
+    const token = await spotifyUserToken(); if (!token) return;
+    const plId = contextUri.startsWith('spotify:playlist:') ? contextUri.split(':')[2] : null;
+    const fallback = plId ? `https://open.spotify.com/playlist/${plId}` : 'https://open.spotify.com/';
+    await spPlayWithFallback(token, {context_uri: contextUri}, shuffle, fallback,
+      shuffle ? 'Aleatório iniciado ✓' : 'Playlist iniciada ✓');
+    if (shuffle) setTimeout(async () => {
+      const btn = document.getElementById('npm-shuf2');
+      if (btn && !btn.classList.contains('npm-shuf-on')) {
+        try { const t = await spotifyUserToken(); if (t) { await fetch(`https://api.spotify.com/v1/me/player/shuffle?state=true`, {method:'PUT', headers:{Authorization:`Bearer ${t}`}}); btn.classList.add('npm-shuf-on'); } } catch(e){}
+      }
+    }, 600);
   }
 
   async function npmPlayCatalogTracks(shuffle){
@@ -9204,33 +9484,23 @@ function openExampleNotice(){
     let uris = allTracks.map(t => t.m && (t.m.spotifyUri || (t.m.id && `spotify:track:${t.m.id}`))).filter(Boolean);
     if (!uris.length){ toast('Nenhuma faixa com URI do Spotify no catálogo.'); return; }
     if (shuffle) uris = uris.slice().sort(() => Math.random() - 0.5);
-    try {
-      const token = await spotifyUserToken(); if (!token) return;
-      const shufBtn = document.getElementById('npm-shuf2');
-      const alreadyShuffling = shufBtn ? shufBtn.classList.contains('npm-shuf-on') : false;
-      if (shuffle !== alreadyShuffling) {
-        await fetch(`https://api.spotify.com/v1/me/player/shuffle?state=${shuffle}`, {method:'PUT', headers:{Authorization:`Bearer ${token}`}});
+    const token = await spotifyUserToken(); if (!token) return;
+    await spPlayWithFallback(token, {uris: uris.slice(0, 100)}, shuffle, 'https://open.spotify.com/',
+      shuffle ? 'Aleatório iniciado ✓' : 'Catálogo iniciado ✓');
+    if (shuffle) setTimeout(async () => {
+      const btn = document.getElementById('npm-shuf2');
+      if (btn && !btn.classList.contains('npm-shuf-on')) {
+        try { const t = await spotifyUserToken(); if (t) { await fetch(`https://api.spotify.com/v1/me/player/shuffle?state=true`, {method:'PUT', headers:{Authorization:`Bearer ${t}`}}); btn.classList.add('npm-shuf-on'); } } catch(e){}
       }
-      await fetch('https://api.spotify.com/v1/me/player/play', {method:'PUT', headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'}, body:JSON.stringify({uris: uris.slice(0, 100)})});
-      toast(shuffle ? 'Aleatório iniciado ✓' : 'Catálogo iniciado ✓');
-      if (shuffle) setTimeout(async () => {
-        const btn = document.getElementById('npm-shuf2');
-        if (btn && !btn.classList.contains('npm-shuf-on')) {
-          try {
-            const t = await spotifyUserToken();
-            if (t) { await fetch(`https://api.spotify.com/v1/me/player/shuffle?state=true`, {method:'PUT', headers:{Authorization:`Bearer ${t}`}}); btn.classList.add('npm-shuf-on'); }
-          } catch(e){}
-        }
-      }, 600);
-    } catch(e){ toast('Erro ao iniciar reprodução.'); }
+    }, 600);
   }
 
   async function npmPlayFromPl(uri, idx){
-    try {
-      const token = await spotifyUserToken(); if (!token) return;
-      await fetch('https://api.spotify.com/v1/me/player/play', {method:'PUT', headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'}, body:JSON.stringify({context_uri:`spotify:playlist:${npmPlDetailId}`, offset:{uri}})});
-      npmPlPlayIdx = idx; npmRenderPlTracks(); toast('Tocando…');
-    } catch(e){ toast('Erro ao tocar faixa.'); }
+    const token = await spotifyUserToken(); if (!token) return;
+    await spPlayWithFallback(token,
+      {context_uri:`spotify:playlist:${npmPlDetailId}`, offset:{uri}}, false,
+      `https://open.spotify.com/playlist/${npmPlDetailId}`, 'Tocando…');
+    npmPlPlayIdx = idx; npmRenderPlTracks();
   }
 
   /* ---- open / close page ---- */
@@ -9240,31 +9510,34 @@ function openExampleNotice(){
   const npmRightCol = document.getElementById('npm-right');
 
   function openNpPage(pushState = true){
-    if (!npmBg || !lastTrackData) return;
+    if (!npmBg) return;
     const wasOpen = npmIsOpen;
     npmIsOpen = true;
     if (pushState && !wasOpen) history.pushState({npmOpen: true}, '', '#ouvindo-agora');
     if (!wasOpen) document.body.classList.add('npm-page-open');
     /* populate from stored data */
     const track = lastTrackData;
-    if (npmArt2) npmArt2.style.backgroundImage = npArt.style.backgroundImage;
-    if (npmTrackEl) npmTrackEl.textContent = npmCleanTitle(track.name);
-    if (npmArtist2) npmArtist2.textContent = track.artists.map(a => a.name).join(', ');
-    const year = track.album && track.album.release_date ? track.album.release_date.slice(0, 4) : '';
-    if (npmAlbum2) npmAlbum2.textContent = (track.album ? npmCleanTitle(track.album.name) : '') + (year ? ' · ' + year : '');
-    if (npmOpenSp) npmOpenSp.href = track.external_urls && track.external_urls.spotify ? track.external_urls.spotify : '#';
-    npmUpdateCatalog(track);
-    if (npmTTot) npmTTot.textContent = fmtMs(lastDurationMs);
+    if (track) {
+      if (npmArt2) npmArt2.style.backgroundImage = npArt.style.backgroundImage;
+      if (npmTrackEl) npmTrackEl.textContent = npmCleanTitle(track.name);
+      if (npmArtist2) npmArtist2.textContent = track.artists.map(a => a.name).join(', ');
+      const year = track.album && track.album.release_date ? track.album.release_date.slice(0, 4) : '';
+      if (npmAlbum2) npmAlbum2.textContent = (track.album ? npmCleanTitle(track.album.name) : '') + (year ? ' · ' + year : '');
+      if (npmOpenSp) npmOpenSp.href = track.external_urls && track.external_urls.spotify ? track.external_urls.spotify : '#';
+      npmUpdateCatalog(track);
+      if (npmTTot) npmTTot.textContent = fmtMs(lastDurationMs);
+    }
     /* populate artist filter (once) */
     if (npmFiltArtist && npmFiltArtist.options.length <= 1){
       const names = typeof ALL_BANDS !== 'undefined' ? ALL_BANDS : [...new Set(T.flatMap(t => t.bands))].sort((a,b) => a.localeCompare(b));
       names.forEach(n => { const o = document.createElement('option'); o.value = n; o.textContent = n; npmFiltArtist.appendChild(o); });
     }
     if (!wasOpen){
-      /* reset mobile tabs to "Tocando" on first open */
-      npmMobTabs.forEach((t, i) => t.classList.toggle('npm-mtab-on', i === 0));
-      if (npmLeftCol) npmLeftCol.classList.remove('npm-col-hidden');
-      if (npmRightCol) npmRightCol.classList.add('npm-col-hidden');
+      /* when no track playing, open on catalog/playlists column on mobile */
+      const startRight = !lastTrackData;
+      npmMobTabs.forEach((t, i) => t.classList.toggle('npm-mtab-on', startRight ? i === 1 : i === 0));
+      if (npmLeftCol) npmLeftCol.classList.toggle('npm-col-hidden', startRight);
+      if (npmRightCol) npmRightCol.classList.toggle('npm-col-hidden', !startRight);
       /* show with slide-up */
       npmBg.hidden = false;
       requestAnimationFrame(() => npmBg.classList.add('npm-on'));
@@ -9286,9 +9559,44 @@ function openExampleNotice(){
     setTimeout(() => { if (!npmIsOpen) npmBg.hidden = true; }, 280);
     if (goBack && location.hash === '#ouvindo-agora') history.back();
   }
+  window.openNpPage = openNpPage;
   window.closeNpPage = closeNpPage;
+  async function spResumeOrTransfer(){
+    /* tenta retomar; se não houver device ativo, pega o 1º disponível e transfere */
+    const token = await spotifyUserToken(); if (!token) return false;
+    const headers = {Authorization:`Bearer ${token}`, 'Content-Type':'application/json'};
+    /* 1ª tentativa: retomar sem body */
+    let r = await fetch('https://api.spotify.com/v1/me/player/play', {method:'PUT', headers, body:JSON.stringify({})}).catch(()=>null);
+    if (r && r.ok) return true;
+    /* se 404 → sem device ativo: buscar devices */
+    if (r && r.status === 404){
+      const dr = await fetch('https://api.spotify.com/v1/me/player/devices', {headers:{Authorization:`Bearer ${token}`}}).catch(()=>null);
+      if (!dr || !dr.ok) return false;
+      const {devices=[]} = await dr.json();
+      const dev = devices[0]; /* pega o primeiro disponível */
+      if (!dev){ toast('Nenhum dispositivo Spotify encontrado. Abra o Spotify primeiro.'); return false; }
+      /* transfere e dá play */
+      r = await fetch(`https://api.spotify.com/v1/me/player/play?device_id=${dev.id}`, {method:'PUT', headers, body:JSON.stringify({})}).catch(()=>null);
+      if (r && r.ok) return true;
+    }
+    if (r && r.status === 403) toast('Conta Spotify Premium necessária para controle remoto.');
+    return false;
+  }
+  window.openOrStartNpPage = async function(){
+    if (!lastTrackData){
+      const ok = await spResumeOrTransfer();
+      if (ok) await new Promise(res => setTimeout(res, 900));
+    }
+    openNpPage();
+  };
   if (npmBack) npmBack.addEventListener('click', () => closeNpPage());
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && npmIsOpen){ e.stopPropagation(); closeNpPage(); } }, true);
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && npmIsOpen){
+      e.stopPropagation();
+      if (_npmPlSheet && !_npmPlSheet.hidden){ npmHidePlSheet(); return; }
+      if (npmRightView === 'detail' || npmRightView === 'catalog'){ npmNavBackToList(); return; }
+    }
+  }, true);
   window.addEventListener('popstate', () => {
     if (!npmIsOpen) return;
     if (location.hash !== '#ouvindo-agora') { closeNpPage(false); return; }
@@ -9500,6 +9808,8 @@ function openExampleNotice(){
       }
       if (window.closeNpPage) window.closeNpPage();
       setPlaylistFilter(name, ids, tracks.length, orderedIds);
+      state.playlistSpId = id;
+      try { const s = JSON.parse(localStorage.getItem(LAST_PL_KEY)||'{}'); s.spotifyId = id; localStorage.setItem(LAST_PL_KEY, JSON.stringify(s)); } catch(e){}
       if (!_activeT.length){
         showErr(`<strong>${name}</strong>: nenhuma faixa pôde ser adicionada ao catálogo.`);
         clearPlaylistFilter();
@@ -9580,10 +9890,15 @@ function openExampleNotice(){
       sp:   '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 14.5v-9l6 4.5-6 4.5z"/></svg>',
       copy: '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>'
     };
+    const saveIco = '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>';
+    const trashIco = '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>';
     const items = [
       `<button class="npm-rmenu-btn" data-action="pl-play">${icon.play} Tocar</button>`,
     ];
     if (spUrl) items.push(`<a class="npm-rmenu-btn" href="${esc(spUrl)}" target="_blank" rel="noopener">${icon.sp} Abrir no Spotify</a>`);
+    items.push(`<div class="npm-rmenu-sep"></div>`);
+    if (t.id) items.push(`<button class="npm-rmenu-btn" data-action="pl-save">${saveIco} Salvar em playlist</button>`);
+    if (t.id && npmPlDetailId) items.push(`<button class="npm-rmenu-btn npm-rmenu-btn--warn" data-action="pl-remove">${trashIco} Remover desta playlist</button>`);
     items.push(`<div class="npm-rmenu-sep"></div>`);
     items.push(`<button class="npm-rmenu-btn" data-action="pl-copy">${icon.copy} Copiar nome</button>`);
     npmRowMenu.innerHTML = items.join('');
@@ -9597,7 +9912,15 @@ function openExampleNotice(){
       btn.addEventListener('click', () => {
         npmHideRowMenu();
         if (btn.dataset.action === 'pl-play') npmPlayFromPl(t.uri, idx);
-        else if (btn.dataset.action === 'pl-copy') navigator.clipboard?.writeText(t.name || '');
+        else if (btn.dataset.action === 'pl-save'){
+          npmShowPlaylistPicker({id: t.id, name: t.name, artists: t.artists || [], duration_ms: t.duration_ms || 0});
+        } else if (btn.dataset.action === 'pl-remove'){
+          npmDoRemoveFromPlaylist(npmPlDetailId, t.uri || `spotify:track:${t.id}`, () => {
+            npmPlDetailTracks.splice(idx, 1);
+            npmRenderPlTracks();
+            toast(`"${t.name}" removida da playlist`);
+          });
+        } else if (btn.dataset.action === 'pl-copy') navigator.clipboard?.writeText(t.name || '');
       });
     });
   }
