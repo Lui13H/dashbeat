@@ -500,6 +500,7 @@ function setPlaylistFilter(name, ids, total = ids.size, orderedIds = null){
   if (state.upTo != null && state.upTo > NN) state.upTo = null;
   const r = document.getElementById("tm-range");
   if (r){ r.max = NN; r.value = state.upTo ?? NN; }
+  if (typeof tmSync === "function") tmSync();
   _recomputeStats();
   _updateSrcLine();
   const banner = document.getElementById('pl-filter-banner');
@@ -507,6 +508,7 @@ function setPlaylistFilter(name, ids, total = ids.size, orderedIds = null){
     banner.innerHTML = `<strong>${name}</strong> · ${T.length}/${total} no catálogo`;
     banner.hidden = false;
   }
+  const _grpPl = document.getElementById('dt-grp-playlist'); if (_grpPl) _grpPl.hidden = true;
   // reset treemap: remove tiles do catálogo inteiro para rebuild só com a playlist
   for (const el of TILES.values()){ clearTimeout(el._rm); el.remove(); }
   TILES.clear(); TREE_STRUCT = null; TREE_PREV = null;
@@ -531,6 +533,7 @@ function clearPlaylistFilter(){
     _savedCatalog = null;
   }
   state.playlistIds = null; state.playlistSpId = null;
+  const _grpPlC = document.getElementById('dt-grp-playlist'); if (_grpPlC) _grpPlC.hidden = false;
   state.bands.clear(); state.albums.clear(); state.genres.clear(); state.years.clear(); state.tags.clear();
   _plFilterName = null;
   _activeT    = T;
@@ -576,7 +579,7 @@ function rows(useBand = true, useAlbum = true, useGenre = true, useTime = true, 
                        (!useBand || !state.bands.size || t.bands.some(b => state.bands.has(b))) &&
                        (!useAlbum || !state.albums.size || state.albums.has(t.album)) &&
                        (!useYear || !state.years.size || state.years.has(t.year)) &&
-                       (!useGenre || !state.genres.size || (t.ge && t.ge.some(g => state.genres.has(g)))) &&
+                       (!useGenre || !state.genres.size || ((t.gai || t.ge) && (t.gai || t.ge).some(g => state.genres.has(g)))) &&
                        (!useTags || !state.tags.size || (state.tags.has("♥") && isFavT(t)) || [...state.tags].filter(x => x !== "♥").some(tag => trackHasTagVal(t, tag))));
 }
 const bandEnabled = () => true;
@@ -2350,12 +2353,12 @@ function renderDecades(){
 function renderGenres(){
   const base = rows(true, true, false), el = $("#genres");
   const missing = STORE ? base.filter(t => !t.gs).length : 0;
-  const withG = base.filter(t => t.ge && t.ge.length).length;
+  const withG = base.filter(t => (t.gai || t.ge) && (t.gai || t.ge).length).length;
   // Build buckets: each track counted once per bucket, sub-genres counted per occurrence
   const buckets = new Map(); // bucket → { trackNs: Set, subs: Map<genre, Set<trackN>> }
   const orphans = new Map(); // genres without a bucket → Set<trackN>
   for (const t of base){
-    for (const g of t.ge || []){
+    for (const g of (t.gai || t.ge) || []){
       const root = genreToRoot(g);
       const store = root ? buckets : orphans;
       const key = root || g;
@@ -2737,7 +2740,17 @@ function renderFilteredList(R){
     const yb = b.year !== NI && b.year ? +b.year : (flSort === 'asc' ? 9999 : -1);
     return flSort === 'asc' ? ya - yb : yb - ya;
   }) : R;
-  body.innerHTML = sortedR.map(t => { const fav = isFavTrack(t); return `<div class="dec-tl-row fl-row" style="flex:0 0 ${tW};width:${tW}"><div class="dec-tl-cov"></div><div class="dec-tl-info"><span class="dec-tl-nm">${esc(t.title)}</span><span class="dec-tl-sub">${esc(t.album)} · ${esc(t.artist)}</span></div><span class="dec-tl-dur">${fmtDur(t.sec)}</span><button class="hrt-btn dec-tl-hrt fv-hrt${fav ? ' on' : ''}" data-n="${t.n}" aria-pressed="${fav}" aria-label="Favoritar ${esc(t.title)}">${fav ? '♥' : '♡'}</button></div>`; }).join('');
+  body.innerHTML = sortedR.map(t => {
+    const fav = isFavTrack(t);
+    const ge = t.gai || t.ge;
+    const genreRow = ge && ge.length
+      ? `<div class="fl-genre-row">${t.gai_pct
+          ? t.gai_pct.map(([g,p])=>`<span class="fl-genre-chip fl-genre-ai">${esc(g)}${p?`<b> ${p}%</b>`:''}</span>`).join('')
+          : ge.map(g=>`<span class="fl-genre-chip">${esc(g)}</span>`).join('')
+        }</div>`
+      : `<div class="fl-genre-row"><button class="fl-classify-btn" data-n="${t.n}" type="button">✦ Classificar</button></div>`;
+    return `<div class="dec-tl-row fl-row" style="flex:0 0 ${tW};width:${tW}"><div class="dec-tl-cov"></div><div class="dec-tl-info"><span class="dec-tl-nm">${esc(t.title)}</span><span class="dec-tl-sub">${esc(t.album)} · ${esc(t.artist)}</span>${genreRow}</div><span class="dec-tl-dur">${fmtDur(t.sec)}</span><button class="hrt-btn dec-tl-hrt fv-hrt${fav ? ' on' : ''}" data-n="${t.n}" aria-pressed="${fav}" aria-label="Favoritar ${esc(t.title)}">${fav ? '♥' : '♡'}</button></div>`;
+  }).join('');
   $("#filtered-list-hint").textContent = `${faixas(R.length)} no filtro atual`;
   if (IS.artMap) {
     const covEls = new Map();
@@ -2801,7 +2814,7 @@ function tmSync(){
   const last = _activeByPl[n - 1];
   timeChip();
   $("#tm-label").innerHTML = `Até a <b>#${n}</b> de ${fmtInt(max)} · ${pct(n, max, 0)} da playlist`;
-  $("#tm-last").innerHTML = last ? `Última adicionada neste ponto: <b>#${last.n} ${esc(last.title)}</b> — ${esc(last.artist)}` : "";
+  $("#tm-last").innerHTML = last ? `Última adicionada neste ponto: <b>#${tPos(last)} ${esc(last.title)}</b> — ${esc(last.artist)}` : "";
   $("#tm-now").style.display = state.upTo == null ? "none" : "";
   // o conteúdo do botão só é trocado quando o estado muda (tmSync roda a cada quadro): reescrever o botão no meio de um clique fazia o clique se perder
   const want = tm.playing ? "pause" : "play";
@@ -5423,7 +5436,7 @@ async function spotifyLoginForce(clientId){
   const verifier = spotifyRandToken(), state = spotifyRandToken(16);
   const challenge = await spotifyPkceChallenge(verifier);
   try { sessionStorage.setItem(SPOTIFY_PKCE_KEY, JSON.stringify({verifier, state, clientId})); } catch (e) {}
-  const p = new URLSearchParams({client_id: clientId, response_type: "code", redirect_uri: spotifyRedirectUri(), code_challenge_method: "S256", code_challenge: challenge, scope: "playlist-read-private playlist-read-collaborative playlist-modify-public playlist-modify-private user-read-private user-read-currently-playing user-read-playback-state user-modify-playback-state", state, show_dialog: "true"});
+  const p = new URLSearchParams({client_id: clientId, response_type: "code", redirect_uri: spotifyRedirectUri(), code_challenge_method: "S256", code_challenge: challenge, scope: "playlist-read-private playlist-read-collaborative playlist-modify-public playlist-modify-private user-read-private user-read-currently-playing user-read-playback-state user-modify-playback-state user-top-read user-read-recently-played", state, show_dialog: "true"});
   location.href = "https://accounts.spotify.com/authorize?" + p.toString();
 }
 async function spotifyLogin(clientId, pendingText, pendingMode){
@@ -5431,7 +5444,7 @@ async function spotifyLogin(clientId, pendingText, pendingMode){
   const challenge = await spotifyPkceChallenge(verifier);
   try { sessionStorage.setItem(SPOTIFY_PKCE_KEY, JSON.stringify({verifier, state, clientId})); } catch (e) {}
   try { sessionStorage.setItem(SPOTIFY_PENDING_KEY, JSON.stringify({text: pendingText || "", mode: pendingMode || "add"})); } catch (e) {}
-  const p = new URLSearchParams({client_id: clientId, response_type: "code", redirect_uri: spotifyRedirectUri(), code_challenge_method: "S256", code_challenge: challenge, scope: "playlist-read-private playlist-read-collaborative playlist-modify-public playlist-modify-private user-read-private user-read-currently-playing user-read-playback-state user-modify-playback-state", state});
+  const p = new URLSearchParams({client_id: clientId, response_type: "code", redirect_uri: spotifyRedirectUri(), code_challenge_method: "S256", code_challenge: challenge, scope: "playlist-read-private playlist-read-collaborative playlist-modify-public playlist-modify-private user-read-private user-read-currently-playing user-read-playback-state user-modify-playback-state user-top-read user-read-recently-played", state});
   location.href = "https://accounts.spotify.com/authorize?" + p.toString();
 }
 async function spotifyExchangeCode(code, verifier, clientId){
@@ -7561,10 +7574,10 @@ bootTheme();
 
 /* ---------- wire the header buttons ---------- */
 $("#clear").innerHTML = `${ICON.x}<span>Limpar filtros</span>`;
-$("#dt-theme").innerHTML = `${ICON.palette}<span>Cor</span>`;
+$("#dt-theme").innerHTML = `<span class="thm-dot"></span><span>Cor do site</span>`;
 $("#dt-theme").addEventListener("click", openTheme);
-const _npIcon = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6.5" stroke="currentColor" stroke-width="1.4"/><polygon points="6.5,5.5 11.5,8 6.5,10.5" fill="currentColor"/></svg>';
-$("#dt-ouvindo").innerHTML = `${_npIcon}<span>Ouvindo Agora</span>`;
+const _npIcon = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h9M2 8h9M2 12h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M13.5 7.5v4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="13.5" cy="12.5" r="1.5" fill="currentColor"/></svg>';
+$("#dt-ouvindo").innerHTML = `${_npIcon}<span>Minhas Playlists</span>`;
 $("#dt-ouvindo").addEventListener("click", () => window.openOrStartNpPage && window.openOrStartNpPage());
 $("#dt-tags").innerHTML = `${ICON.tag}<span>Favoritas</span>`;
 $("#dt-clear").innerHTML = `${ICON.x}<span>Limpar filtros</span>`;
@@ -7578,6 +7591,8 @@ $("#dt-import").addEventListener("click", () => openImport());
 // Group dropdown triggers
 const _chev = '<svg class="chev" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" fill="none"><path d="M2 3.5l3 3 3-3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 $("#dt-grp-playlist").innerHTML = `${ICON.list}<span>Playlist</span>${_chev}`;
+const _analysisIcon = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="1" y="8" width="3" height="7" rx="1" stroke="currentColor" stroke-width="1.4"/><rect x="6" y="4" width="3" height="11" rx="1" stroke="currentColor" stroke-width="1.4"/><rect x="11" y="1" width="3" height="14" rx="1" stroke="currentColor" stroke-width="1.4"/></svg>';
+$("#dt-grp-analysis").innerHTML = `${_analysisIcon}<span>Análises</span>${_chev}`;
 $("#dt-grp-export").innerHTML = `${ICON.down}<span>Exportar</span>${_chev}`;
 $("#dt-grp-tools").innerHTML = `${ICON.tools}<span>Ferramentas</span>${_chev}`;
 (function(){
@@ -9268,14 +9283,23 @@ function openExampleNotice(){
     const plTot = pl => pl.__cat ? pl._tot : (pl.tracks?.total ?? pl.items?.total ?? pl.total ?? 0);
     const catObj = {__cat: true, id: NPM_CAT_ID, _tot: catalogTot};
     const allItems = [catObj, ...(npmPlData || [])];
-    allItems.sort((a, b) => {
-      const isMineA = a.__cat || !myId || a.owner?.id === myId;
-      const isMineB = b.__cat || !myId || b.owner?.id === myId;
-      if (isMineA !== isMineB) return isMineA ? -1 : 1;
-      return plTot(b) - plTot(a);
-    });
-    const ordered = npmApplyOrder(allItems);
-    ordered.forEach((pl, i) => { allItems[i] = pl; });
+    const _isItemMine = pl => pl.__cat || !myId || pl.owner?.id === myId;
+    const restItems = (npmPlData || []);
+    if (!npmPlOrder || !npmPlOrder.length) {
+      const _mine = restItems.filter(_isItemMine).sort((a, b) => plTot(b) - plTot(a));
+      const _foreign = restItems.filter(pl => !_isItemMine(pl)).sort((a, b) => plTot(b) - plTot(a));
+      allItems.length = 0; allItems.push(catObj, ..._mine, ..._foreign);
+    } else {
+      const _kSet = new Set(npmPlOrder);
+      const _pi = {}; npmPlOrder.forEach((id, i) => _pi[id] = i);
+      // mine conhecidas: respeitam a ordem salva por drag
+      const _kMine = restItems.filter(pl => _kSet.has(pl.id) && _isItemMine(pl)).sort((a, b) => (_pi[a.id]??Infinity)-(_pi[b.id]??Infinity));
+      // mine novas (não estavam na ordem salva): vão logo após o catálogo
+      const _nMine = restItems.filter(pl => !_kSet.has(pl.id) && _isItemMine(pl)).sort((a, b) => plTot(b) - plTot(a));
+      // bloqueadas: sempre por nº de faixas, ordem salva ignorada
+      const _foreign = restItems.filter(pl => !_isItemMine(pl)).sort((a, b) => plTot(b) - plTot(a));
+      allItems.length = 0; allItems.push(catObj, ..._kMine, ..._nMine, ..._foreign);
+    }
     if (npmViewMode === 'grid'){
       const html = allItems.map(pl => {
         const isCat = pl.__cat;

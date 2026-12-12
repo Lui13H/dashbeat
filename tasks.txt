@@ -1,4 +1,4 @@
-DASHBEAT — IDEIAS DE FUTURAS ADIÇÕES
+﻿DASHBEAT — IDEIAS DE FUTURAS ADIÇÕES
 (lista aberta, sem prioridade definida — vai sendo atualizada conforme surgem ideias)
 
 CONCLUÍDO
@@ -33,38 +33,46 @@ CONCLUÍDO
 ✅ Efeitos de scroll só onde encaixam (css/scrollfx.css + js/scrollfx.js): cards abaixo da dobra entram ao rolar (painel e tutorial); a toolbar do painel (e a barra de abas do tutorial) fica fixa no topo com vidro; parallax suave nos orbes do fundo. Tudo desligado com "reduzir movimento". (Testado e removido: filtros fixos e galeria horizontal dos capítulos — ficaram ruins.)
 ✅ Máquina do tempo: barra no painel com play/pausa, controle deslizante (1 até N, teclado: setas e espaço), velocidades 1x/2x/4x/8x e "Voltar ao presente". O painel inteiro (KPIs, onda, anos, quadrados, álbuns, ranking, gêneros, perfil, evolução) mostra a playlist só até a #n escolhida (filtro state.upTo em rows()), com chip "Tempo · Até a #n", "Limpar filtros" zera, o gráfico de evolução mantém o eixo total e as linhas crescem da esquerda pra direita, sem animações caras durante o play, pausa ao trocar de aba, sem autoplay com "reduzir movimento" e aviso na aba Insights (que continua usando a playlist inteira).
 ✅ Gráfico de quadrados (banda) com layout estável: a cada mudança o site junta os candidatos (as 216 montagens do squarify + o esqueleto anterior com os tamanhos novos), mantém só os que respeitam a tolerância de formato DE CADA BLOCO e escolhe o que MENOS MEXE nos blocos em relação ao desenho anterior. A tolerância de cada bloco vem de 3 taxas combinadas pela soma de taxas composta com pesos ((1+a)^p·(1+b)^q·(1+c)^r−1): tamanho ATUAL do bloco (peso 0,45: pequeno tolera mais, o maior quase nada), tamanho ESPERADO pelo que a banda terá no fim da máquina do tempo (peso 0,30) e AVANÇO na linha do tempo (peso 0,25: larga no começo, baixa no momento atual). No momento atual (sem tocar) o esperado é o próprio tamanho e o avanço é 100%. Bandas novas entram na linha onde o valor cabe e nascem pequenininhas no canto de baixo à direita do gráfico, crescendo até o lugar delas (blocos que somem são removidos depois do fade, então ao voltarem nascem de novo no canto); transições de 2 s (1,4 s tocando a máquina do tempo; variável --tile-dur). Medido adicionando faixa por faixa (#30 a #358): movimento total 224 → ~104 com todos os blocos em proporção média ~1,4; no momento atual (#200 a #358) movimento 131 → 76 com a mesma forma do layout ideal.
-✅ Animação POR CARD: cada gráfico tem o seu botão "Animar" e só ele roda a playlist crescendo (o resto do painel fica como está); o botão da máquina do tempo (barra de cima) anima todos os cards. O botão principal fica SEMPRE no mesmo lugar (Animar → Pausar → Retomar) ao lado ficam as velocidades 0,12x (= 0,125) / 0,25x / 0,5x / 1x / 2x / 4x (nos cards que couberem, não no celular; a velocidade é UNIVERSAL: escolher em qualquer card, na tela cheia ou na barra de cima muda todas), e o "Cancelar" nos cards (a barra de cima não tem Cancelar: ela tem "Voltar ao presente" e o chip "Tempo" cancela) (para a animação e manda direto pro final, a playlist inteira, sem recomeçar; o ajuste final sai na velocidade lenta da animação) aparece ao lado dele; o chip "Tempo · Até a #n ×" da máquina do tempo fica na linha de filtros (em cima do player) enquanto ela está na tela e sobe para o cabeçalho colado quando a tela desce (e não pisca mais: os chips de filtro só são reconstruídos quando os filtros mudam); o indicador "Até a #n ×" aparece uma vez só no cabeçalho do site (barra fixa; no celular, uma etiqueta flutuante no topo) em vez de em cada card (só a tela cheia do quadrado mantém o dela); nos cards eles ficam numa fileira de controles embaixo do título, como qualquer outro botão do card (quebra de linha normal, funciona no celular); só um card anima por vez; pausar termina o desenho sem animações e os quadrados param em ~0,35 s. No gráfico de quadrados o card fica só com "Esconder nomes", "Esconder sombra", "Tela cheia" e os botões de animação (números e bordas ficam só na tela cheia), e a tela cheia tem Animar/Pausar, Retomar e Reiniciar ligados à mesma animação (na "tela super cheia" a barra de espaço pausa/continua). A velocidade da troca dos quadrados acompanha a velocidade da animação (0,125x ≈ 3,1 s; 0,25x ≈ 2,2 s; 0,5x ≈ 1,5 s; 1x ≈ 1,1 s; 2x ≈ 0,77 s; 4x ≈ 0,54 s; referência 1,25 s em 0,75x); blocos que estavam saindo e voltam (inclusive na tela cheia) nascem de novo no canto de baixo à direita e, quando a animação acaba e o gráfico se ajusta pro melhor layout, o ajuste usa essa mesma duração lenta (volta ao normal depois). Corrigido o botão de pausar que perdia o clique (o conteúdo do botão era reescrito a cada quadro). Corrigido também um erro de carregamento (coverIgnored usado antes de ser definido) que fazia a regra de insights de títulos repetidos ser ignorada.
+✅ Animação POR CARD: cada gráfico tem o seu botão "Animar" e só ele roda a playlist crescendo (o resto do painel fica como está); o botão da máquina do tempo (barra de cima) anima todos os cards. O botão principal fica SEMPRE no mesmo lugar (Animar → Pausar → Retomar) ao lado ficam as velocidades 0,12x (= 0,125) / 0,25x / 0,5x / 1x / 2x / 4x (nos cards que couberem, não no celular; a velocidade é UNIVERSAL: escolher em qualquer card, na tela cheia ou na barra de cima muda todas), e o "Cancelar" nos cards (a barra de cima não tem Cancelar: ela tem "Voltar ao presente" e o chip "Tempo" cancela) (para a animação e manda direto pro final, a playlist inteira, sem recomeçar; o ajuste final sai na velocidade lenta da animação) aparece ao lado dele; o chip "Tempo · Até a #n ×" da máquina do tempo fica na linha de filtros (em cima do player) enquanto ela está na tela e sobe para o cabeçalho colado quando a tela desce (e não pisca mais: os chips de filtro só são reconstruídos quando os filtros mudam); o indicador "Até a #n ×" aparece uma vez só no cabeçalho do site (barra fixa; no celular, uma etiqueta flutuante no topo) em vez de em cada card (só a tela cheia do quadrado mantém a dela); nos cards eles ficam numa fileira de controles embaixo do título, como qualquer outro botão do card (quebra de linha normal, funciona no celular); só um card anima por vez; pausar termina o desenho sem animações e os quadrados param em ~0,35 s. No gráfico de quadrados o card fica só com "Esconder nomes", "Esconder sombra", "Tela cheia" e os botões de animação (números e bordas ficam só na tela cheia), e a tela cheia tem Animar/Pausar, Retomar e Reiniciar ligados à mesma animação (na "tela super cheia" a barra de espaço pausa/continua). A velocidade da troca dos quadrados acompanha a velocidade da animação; blocos que estavam saindo e voltam nascem de novo no canto de baixo à direita e, quando a animação acaba e o gráfico se ajusta pro melhor layout, o ajuste usa essa mesma duração lenta (volta ao normal depois). Corrigido o botão de pausar que perdia o clique. Corrigido também um erro de carregamento (coverIgnored usado antes de ser definido) que fazia a regra de insights de títulos repetidos ser ignorada.
 ✅ Arquivos baixados (TXT e Excel) vêm com a data e a quantidade de músicas no nome: 358-msc_DD-MM-AA (ex.: 358-msc_20-10-26.xlsx).
-✅ Gráfico de quadrados: corrigido o bug das fotos paradas no meio do gráfico na máquina do tempo (banda que saía e voltava em menos de 1,2 s criava um quadrado novo sem remover o antigo, e o timer do antigo apagava o novo do controle interno, deixando-o órfão na tela). Novo botão "Estilo" no card agrupa as opções, todas no sentido positivo (caixa marcada = ligado): Mostrar nomes, Mostrar números, Mostrar sombra, Bordas redondas e Animar a troca de lugar (desmarcada = os quadrados pulam direto, sem deslizar); a sombra desliga sozinha com nomes e números desmarcados e volta quando um deles é marcado. "Tela cheia" agora abre direto a tela cheia do navegador (sem o modal; espaço pausa/continua, Esc ou clique sai) e fica na linha do título. Controles de todos os cards na ordem: botões extras, velocidade, Animar/Pausar/Retomar, Cancelar; no gráfico de quadrados os botões (Estilo, velocidade, play, Cancelar) ficam em tamanho natural, alinhados à esquerda, e o seletor de velocidade foi alinhado com os botões (altura de 40 px).
-✅ O site agora se chama Dashbeat ("Sinta a batida. Revele o impacto."): título das duas páginas, cabeçalho do painel com a logo (emblema da onda sonora recortado do banner, img/logo.png) no lugar do equalizador, favicon (img/favicon.png), banner no topo do tutorial (img/banner-transparente.png), rodapés e nome do app sugerido no tutorial do Spotify. O tutorial (index.html) ganhou as cores e fontes do painel (verde esmeralda/menta, fundo floresta, Manrope e Sora) em vez do verde Spotify e cinza.
-✅ Cartões para compartilhar (botão "Cartões" na barra de ferramentas, js/cartoes.js): imagens PNG desenhadas em <canvas> (sem biblioteca e sem rede), em dois formatos — vertical 1080x1350 e horizontal 1920x1080 — e em dois temas (escuro verde e claro), com nome opcional e opção de usar a playlist inteira ou o recorte dos filtros. Cartões: capa em números, bandas (top 3), mapa de bandas (squarify com capas), décadas, gêneros, jornada em 6 fases e curiosidades. Ações: Baixar PNG, Baixar todos (.zip) e Copiar imagem. Setas do teclado trocam de cartão; tema, formato e nome ficam salvos.
-✅ Card de álbuns agora é "Músicas por álbum" com alternador "Faixas | Duração" no cabeçalho; a fileira de controles do card fica com os botões em tamanho natural, alinhados à esquerda.
-✅ A velocidade da animação nos cards virou um botão único (mostra a velocidade atual, ex.: "1x ▾") que abre um mini menu com 0,12x / 0,25x / 0,5x / 1x / 2x / 4x; continua universal e agora também aparece no celular.
-✅ Botão de tocar/pausar da máquina do tempo também no cabeçalho fixo: quando a barra sai de vista aparece um botão redondo de play/pause ao lado das abas (no celular, flutuando no topo junto com a etiqueta "Até a #n"), igual e sincronizado com o da barra grande; some no topo da página e na aba Insights.
-✅ O card "Ano com mais lançamentos" virou "Ano médio de lançamento": o número grande é a média dos anos de lançamento e a informação menor embaixo diz "Ano com mais músicas: 2004 · 30 faixas".
-✅ Filtro por ano: clicar numa coluna do gráfico "01 · Linha do tempo" filtra o painel pelas músicas daquele ano. Com um ano escolhido, o gráfico de quadrados passa a mostrar ÁLBUNS em vez de bandas. Com uma banda escolhida, os álbuns dela "nascem de dentro" do bloco em leque. Cada card ganhou um botão "Limpar filtros" na fileira de controles.
-✅ Álbuns que são o mesmo: o site junta sozinho os álbuns do mesmo artista que só mudam na marca de edição ("Symbolic" e "Symbolic (Remastered Version)", "(Deluxe Edition)", "- 2011 Remaster", etc.) em um só em todo o painel, filtros, gráficos e cartões; o nome que prevalece é sempre o de MENOS caracteres. A data do álbum unificado é sempre a MAIS ANTIGA entre as edições.
-✅ Card de quadrados (02): alternador "Bandas | Álbuns" na fileira de controles. Um ano ou uma banda escolhidos continuam abrindo a visão de álbuns em leque.
-✅ Capas: corrigido o escolhedor de capas da Apple (antes o texto entre parênteses era ignorado). Ordem: nome igual > mesmo álbum sem marca de edição > mesmo álbum em edição > nome parecido; EP/single e ao vivo só valem se o álbum for um. Cache de capas subiu para v3.
-✅ Saúde da playlist (botão "Saúde" na barra, js/saude.js; só com playlist própria): modal com nota de 0 a 100 (anel em SVG) e verificações com contagem, gravidade e ação. Duplicadas e covers saiu da barra e vive na Saúde. Nenhum botão busca nada sem confirmação.
-✅ A popularidade foi REMOVIDA do site inteiro (a pedido): não é mais guardada ao importar do Spotify, saiu da coluna das tabelas, do card de perfil, dos cartões de compartilhar, do Excel e dos textos.
-✅ Card "06 · Estilo" (gêneros) refatorado: GENRE_ROOT_RULES agrupa sub-gêneros por raiz (Metal, Rock, Hip-hop, Electronic…); modo foco (clicar num gênero esconde os demais e mostra todos os sub-gêneros). Card "05 · Perfil" virou full-width horizontal e ganhou distribuição por duração e ranking das mais longas. Botão "Limpar filtros" na barra fixa do header.
-✅ Faixas fora de álbum que são de álbum (sugestão NÃO obrigatória): buscadas na Apple em segundo plano, sugeridas na Saúde com 'Ver sugestões' e botão 'Aplicar'.
-✅ Reavaliação de datas de álbuns lançados no mesmo dia: a Saúde detecta e oferece reavaliação via Spotify/Apple; datas conflitantes viram 'Datas para conferir à mão'.
-✅ Álbuns em versão alternativa (deluxe, remaster): Apple + MusicBrainz buscam a versão normal em background. Na Saúde, 'Álbuns em versão alternativa' lista e oferece 'Trocar'.
-✅ Saúde com nota 100%: botão "Conferir ajustes feitos" lista todas as alterações manuais e automáticas com botão "Desfazer" por item.
-✅ Personalização da cor do site: botão "Cor" na barra — slider de matiz (0–359), 9 swatches predefinidas, "Cor automática das capas" (extrai matiz dominante via canvas) e "Restaurar padrão". Toda a UI usa --h: 153 no :root. Paletas do gráfico de Evolução sincronizadas com o preset de tema.
-✅ Exportar mapa de bandas em 6 formatos: Quadrado, Retrato, Story, Desktop, Banner e Wallpaper — no modal de Cartões, ao selecionar "Mapa de bandas".
-✅ TASK 5 — FAVORITAS E ETIQUETAS: coração por música e banda; etiquetas próprias ("treino", "nostalgia"); filtros "Só favoritas" e por etiqueta na tabela e no painel; card "Suas favoritas" nos Insights; exportação JSON + colunas no Excel. Favoritar álbuns e gêneros/subgêneros também. GENRE_ADD com 3 gêneros principais. Redirecionamento direto ao painel quando já há dados. Toolbar reagrupada em 4 dropdowns. Ajustes automáticos de saúde (títulos/álbuns) com modal de confirmar/desfazer. Itens de saúde agrupados por categoria. Fases de dominância no gráfico Evolução. Card Favoritas redesenhado (donut + barras). Card Ritmo de Descoberta com play da máquina do tempo e pico dinâmico. Cobertura de álbuns (card 03b): barras verticais com % por álbum.
-✅ Pill now-playing: scroll-dock automático (IntersectionObserver), barra de progresso full-width no header, controles centralizados, barra de progresso preditiva (requestAnimationFrame), updates otimistas ao clicar próxima/anterior.
-✅ TASK 51 — Carregamento progressivo do catálogo no "Ouvindo Agora": primeiras 40 linhas no load, IntersectionObserver + sentinela appenda 40 a 40 conforme scroll, covers carregam por batch, event delegation único para click no flat mode.
-✅ TASK 52 — Design C no modal Duplicadas e Covers: auto-sugestão com confiança (alta/média/baixa) por grupo; cards com role badges por faixa (★ Original, ✓ Manter, ✕ Remover, ♪ Versão, ◎ Cover, ≠ Diferente); badge composto no cabeçalho (repetida + outra versão quando misto); ordenação por confiança crescente; "Ajustar faixa por faixa" expande tabela com botões de papel; "Confirmar sugestão" aplica ação diretamente. Inclui botão "Independente" por faixa nos grupos de covers (cover-ind, localStorage).
-✅ TASK 60 — "Analisar no Painel": filtrar painel por playlist + fixes de posição nos Insights. setPlaylistFilter/clearPlaylistFilter, _activeT/_activeByPl, tPos(t), ~40 t.n→tPos(t), menu de contexto "Analisar no Painel", npmAnalyzePlaylistInPanel, banner pl-filter-banner.
+✅ Gráfico de quadrados: corrigido o bug das fotos paradas no meio do gráfico na máquina do tempo. Novo botão "Estilo" no card agrupa as opções: Mostrar nomes, Mostrar números, Mostrar sombra, Bordas redondas e Animar a troca de lugar. "Tela cheia" abre direto a tela cheia do navegador. Controles de todos os cards na ordem: botões extras, velocidade, Animar/Pausar/Retomar, Cancelar.
+✅ O site agora se chama Dashbeat: título das duas páginas, logo, favicon, banner no tutorial, rodapés e nome do app sugerido. O tutorial ganhou as cores e fontes do painel em vez do verde Spotify e cinza.
+✅ Cartões para compartilhar (js/cartoes.js): PNG desenhado em <canvas> (sem biblioteca), formatos vertical 1080x1350 e horizontal 1920x1080, temas escuro e claro. Cartões: capa em números, bandas, mapa de bandas, décadas, gêneros, jornada em 6 fases e curiosidades. Ações: Baixar PNG, Baixar todos (.zip) e Copiar imagem.
+✅ Card de álbuns: alternador "Faixas | Duração" no cabeçalho.
+✅ Velocidade da animação virou botão único com mini menu (0,12x / 0,25x / 0,5x / 1x / 2x / 4x); universal e aparece no celular.
+✅ Botão de play/pause da máquina do tempo no cabeçalho fixo: aparece quando a barra sai de vista, sincronizado com o da barra grande.
+✅ Card "Ano médio de lançamento": número grande = média dos anos; informação menor = "Ano com mais músicas: 2004 · 30 faixas".
+✅ Filtro por ano: clicar numa coluna do gráfico "01 · Linha do tempo" filtra o painel. Com ano escolhido, o gráfico de quadrados mostra ÁLBUNS em vez de bandas.
+✅ Álbuns que são o mesmo: o site junta édições (Remastered, Deluxe, etc.) em um só — nome mais curto prevalece, data mais antiga prevalece.
+✅ Card de quadrados (02): alternador "Bandas | Álbuns". Um ano ou uma banda escolhidos continuam abrindo álbuns em leque.
+✅ Capas: corrigido o escolhedor da Apple (texto entre parênteses agora é considerado). Cache de capas subiu para v3.
+✅ Saúde da playlist (js/saude.js): modal com nota de 0 a 100 (anel SVG) e verificações com contagem, gravidade e ação. Duplicadas e covers saiu da barra e vive na Saúde.
+✅ Popularidade REMOVIDA do site inteiro (a pedido).
+✅ Card "06 · Estilo" refatorado com GENRE_ROOT_RULES; modo foco por gênero. Card "05 · Perfil" virou full-width horizontal com distribuição por duração e ranking das mais longas.
+✅ Faixas fora de álbum que são de álbum: sugeridas na Saúde com 'Ver sugestões' e botão 'Aplicar'.
+✅ Reavaliação de datas de álbuns lançados no mesmo dia via Spotify/Apple; datas conflitantes viram 'Datas para conferir à mão'.
+✅ Álbuns em versão alternativa: Apple + MusicBrainz buscam a versão normal em background. Na Saúde, 'Álbuns em versão alternativa' lista e oferece 'Trocar'.
+✅ Saúde com nota 100%: botão "Conferir ajustes feitos" lista todas as alterações com botão "Desfazer" por item.
+✅ Personalização da cor do site: slider de matiz, 9 swatches, "Cor automática das capas" e "Restaurar padrão". Toda a UI usa --h: 153 no :root.
+✅ Exportar mapa de bandas em 6 formatos: Quadrado, Retrato, Story, Desktop, Banner e Wallpaper — no modal de Cartões.
+✅ TASK 5 — FAVORITAS E ETIQUETAS: coração por música e banda; etiquetas próprias; filtros "Só favoritas" e por etiqueta; card "Suas favoritas" nos Insights; exportação JSON + colunas no Excel. Favoritar álbuns e gêneros/subgêneros também. Toolbar reagrupada em 4 dropdowns. Ajustes automáticos de saúde com modal de confirmar/desfazer. Itens de saúde agrupados por categoria. Fases de dominância no gráfico Evolução. Card Favoritas redesenhado (donut + barras). Card Ritmo de Descoberta com play da máquina do tempo. Cobertura de álbuns (card 03b): barras verticais com % por álbum.
+✅ TASK 49 — BUG: Concertar o pill "Now Playing": scroll-dock, drag e barra de progresso do header corrigidos e funcionando.
+✅ TASK 50 — TRANSFORMAR O MODAL "OUVINDO AGORA" EM PÁGINA PRÓPRIA: view SPA com slide-up, hash #ouvindo-agora, tabs mobile Tocando/Catálogo, Escape e botão Voltar fecham corretamente.
+✅ TASK 51 — CARREGAMENTO PROGRESSIVO DO CATÁLOGO: primeiras 40 linhas no load, IntersectionObserver + sentinela appenda 40 a 40 conforme scroll, covers carregam por batch.
+✅ TASK 52 — DESIGN C: SUGESTÃO AUTOMÁTICA DE TRATAMENTO: auto-sugestão com confiança (alta/média/baixa) por grupo; cards com role badges por faixa; ordenação por confiança crescente; "Confirmar sugestão" aplica ação diretamente. Inclui botão "Independente" por faixa nos grupos de covers.
+✅ TASK 55 — IMPORTAR PLAYLIST DO SPOTIFY: lista de playlists salvas/seguidas na conta, clicar importa todas as faixas de uma vez. Cache em catalogo-musical:sp-playlists-cache (TTL 5 min).
+✅ TASK 56 — COR DO TEMA ANTES DO FLASH: script inline no <head> lê o hue salvo e aplica --h no :root antes do primeiro paint, eliminando o flash verde padrão.
+✅ TASK 57 — TIERMAKER: js/tiers.js, modos Músicas/Álbuns/Bandas, tiers S/A/B/C/D com rótulo e cor editáveis, drag & drop desktop e touch, export PNG via canvas manual, estado salvo em catalogo-musical:tiers-{musicas,albuns,bandas}.
+✅ TASK 58 — GRADE DE PLAYLISTS: alternador Lista|Grade no "Ouvindo Agora", cards com capa 120px, nome e nº de faixas, preferência salva em catalogo-musical:npm-view-mode.
+✅ TASK 59 — REORDENAR PLAYLISTS POR DRAG: handle ⠿ na lista do "Ouvindo Agora", ordem salva em catalogo-musical:npm-playlist-order, funciona em Lista e Grade, touch com 400ms de hold.
+✅ TASK 60 — "ANALISAR NO PAINEL": filtrar painel por playlist + fixes de posição nos Insights. setPlaylistFilter/clearPlaylistFilter, menu de contexto "Analisar no Painel", npmAnalyzePlaylistInPanel, banner pl-filter-banner.
 ✅ TASK 61 — BUG TM fix: tmGo/tmSync/cardFrame/tmFrame/Treemap usam max = state.playlistIds ? NN : TM_N; rows() usa (state.playlistIds ? t._rn : t.n) <= state.upTo.
+✅ TASK 62 — BOTÃO "OUVINDO AGORA" NA TOOLBAR: botão #dt-ouvindo na toolbar, abre a view sem música tocando direto no catálogo/playlists. window.openNpPage exposto globalmente.
+✅ TASK 54.5 — MEU TOP: página SPA (slide-up, hash #meu-top, Esc fecha) com botão na toolbar; 3 abas Mês/6 Meses/Todo o Tempo via API do Spotify; Top 10 músicas + artistas + gêneros por aba; seções globais: escutado recentemente, sua fase atual, faixa viciante, horário de escuta, top vs playlist, artistas não salvos, em números; cache por TTL (24h/7d/30d/1h); js/meustop.js.
 
 =====
 PRÓXIMAS TASKS — ordenadas da MENOS para a MAIS prioritária
-(TASK 1 = menos urgente; TASK 49 = mais urgente — trabalhe de baixo pra cima; marcar ✅ e mover pra CONCLUÍDO ao terminar)
+(TASK 1 = menos urgente; TASK 54.5 = mais urgente — trabalhe de baixo pra cima; marcar ✅ e mover pra CONCLUÍDO ao terminar)
 =====================================================================
 Regras valem para TODAS as tasks abaixo:
 - Ler o código existente antes de mexer (js/script.js, css/style.css, painel_musical.html, js/scrollfx.js) e reaproveitar o que já existe: openModal, confirmModal, infoModal, toast, ICON, rows(), state, render(), BY_PLAYLIST, T, IS, groupBy, pct, fmtDur, faixas, esc, songTable, songCells, bindTip/showTip, buildMS, commitRows, ownKey/matchLinkIds.
@@ -74,7 +82,7 @@ Regras valem para TODAS as tasks abaixo:
 - Funcionar com a playlist de exemplo (sem STORE) quando fizer sentido; o que exige playlist própria some ou fica desabilitado com explicação.
 - Texto sempre em português do Brasil, plural correto (1 faixa / 2 faixas), sem inventar dado: se a informação não existe, esconder o bloco ou mostrar "—".
 - Testar de verdade: node --check, e abrir no Chrome headless por CDP (scratchpad/cdp.js) rolando, clicando e tirando screenshot; conferir também 420px de largura e o caso de playlist pequena (poucas músicas) e vazia de dados extras (sem gênero/popularidade).
-- Ao terminar: atualizar este tasks.txt (mover para CONCLUÍDO com descrição curta), NÃO commitar sozinho (só quando o usuário pedir; quando pedir commit, subir versão com bump_version.py, commitar, dar push e mandar o link do Pages https://lui13h.github.io/painel-musical/).
+- Ao terminar: atualizar este tasks.txt (mover para CONCLUÍDO com descrição curta), NÃO commitar sozinho (só quando o usuário pedir; quando pedir commit, subir versão com bump_version.py, commitar, dar push e mandar o link do Pages https://lui13h.github.io/dashbeat/).
 
 ---------------------------------------------------------------------
 TASK 1 — Footer mais transparente
@@ -154,6 +162,29 @@ Spotify por ID de faixa (evita buscas repetidas entre usuários); (2) opt-in an�
 compartilhar dados agregados que alimentam sugestões automáticas de saúde de playlist para todos.
 Modal de opt-in com explicação clara do que é compartilhado.
 Task de longo prazo — implementar só quando o site tiver base de usuários.
+
+---------------------------------------------------------------------
+TASK 11.5 — INSIGHTS DE TIERLISTS
+---------------------------------------------------------------------
+Objetivo: usar as classificações salvas nas tierlists (catalogo-musical:tiers-*) para gerar
+insights na aba Insights, mostrando padrões do gosto do usuário baseados em como organizou
+suas músicas, bandas e álbuns.
+
+Comportamento:
+- Só aparece quando houver ao menos um tier com ≥ 3 itens classificados.
+- Card "Sua hierarquia musical" (visão simples):
+    • Qual gênero domina o tier S? E o A? Existe correlação entre tier e gênero?
+    • Qual artista tem mais músicas no tier S? E qual tem mais no D?
+    • % de músicas de cada década por tier (ex.: "80% das faixas tier S são dos anos 90")
+    • Artistas com músicas em tiers opostos (uma no S, outra no D) — "artistas de duas faces"
+    • Álbum mais "coerente" (todas as faixas no mesmo tier) vs mais "dividido"
+- Card "Padrões do seu gosto" (visão técnica):
+    • Duração média por tier (faixas longas tendem ao S?)
+    • Dispersão: tiers bem preenchidos vs concentrado só no S/A
+    • "Você é criterioso": se só 10% das faixas estão no S, mostrar isso como um dado
+- Recalcular ao abrir Insights — sem persistir em localStorage.
+Pronto quando: cards aparecem com dados coerentes verificados manualmente, somem quando não há
+dados suficientes, testado por CDP.
 
 ---------------------------------------------------------------------
 TASK 12 — Na busca automática: terminar fotos de álbuns antes de buscar gêneros
@@ -300,23 +331,34 @@ localStorage (catalogo-musical:card-layout). Implementado em CSS/JS puro (sem so
 com eventos pointerdown/pointermove/pointerup. Botão "Restaurar padrão" no modal.
 
 ---------------------------------------------------------------------
+TASK 29.5 — PLAYLISTS E GÊNEROS NO TIERMAKER
+---------------------------------------------------------------------
+Objetivo: adicionar dois novos modos ao TierMaker (js/tiers.js) além dos três existentes:
+"Playlists" e "Gêneros".
+
+Comportamento:
+- Alternador no topo do TierMaker vira: Músicas | Álbuns | Bandas | Playlists | Gêneros.
+- Modo Playlists:
+    • Itens: playlists carregadas do Spotify (catalogo-musical:sp-playlists-cache).
+      Se não houver cache, mostrar aviso "Abra o Ouvindo Agora e carregue suas playlists primeiro".
+    • Miniatura: capa da playlist 54px (ou inicial como fallback).
+    • Estado salvo em catalogo-musical:tiers-playlists.
+- Modo Gêneros:
+    • Itens: todos os gêneros-raiz presentes na playlist ativa (via GENRE_ROOT_RULES).
+    • Miniatura: círculo colorido com a inicial do gênero (gêneros não têm imagem).
+    • Estado salvo em catalogo-musical:tiers-generos.
+- Regra de ouro: cada modo mostra APENAS itens do seu próprio tipo. Nunca misturar.
+- Lógica de drag & drop, exportar PNG e edição de tiers: idêntica aos modos existentes.
+Pronto quando: os 5 modos funcionam, itens corretos aparecem, estado persiste, export PNG funciona
+para todos os modos, testado por CDP.
+
+---------------------------------------------------------------------
 TASK 30 — Importar de outras plataformas
 ---------------------------------------------------------------------
 Na tela de importação, nova aba "Outras plataformas": YouTube Music (colar URL de playlist →
 instrução manual de exportar CSV), Apple Music (exportar biblioteca como CSV/XML → upload do
 arquivo), Deezer (link de playlist → API pública sem login). Cada método tem tutorial em 3 passos
 igual ao do Spotify. Sem nenhum login novo — só parsear o formato que cada plataforma já exporta.
-
----------------------------------------------------------------------
-✅ TASK 55 — Importar playlist diretamente do Spotify via API
----------------------------------------------------------------------
-Na tela de importação, nova aba "Minhas playlists": lista as playlists salvas/seguidas na conta
-do Spotify do usuário (GET /me/playlists, paginado) com capa, nome e nº de faixas. Clicar numa
-playlist importa todas as faixas de uma vez usando o fluxo já existente de importação por link
-(sem nova lógica de busca — só pega o link de cada faixa da resposta do Spotify). Requer login
-com Spotify (token já disponível se o usuário conectou); se não conectado, mostra botão
-"Conectar ao Spotify primeiro". Guardado em catalogo-musical:sp-playlists-cache (TTL 5 min).
-Sem nova busca além do /me/playlists e dos /playlists/{id}/tracks necessários.
 
 ---------------------------------------------------------------------
 TASK 31 — Link somente-leitura para compartilhar o painel
@@ -333,15 +375,14 @@ Botão "Salvar retrato" na barra: salva um snapshot nomeado ("Antes do show do M
 catalogo-musical:snapshots (array de { name, date, rows comprimido }). Modal "Retratos" lista todos
 com data e nº de faixas. Comparar dois retratos: quais faixas entraram, saíram, subiram ou desceram
 no ranking, artistas novos. Linha do tempo dos retratos no card de Evolução (marcadores verticais).
-Mais profundo que o "O que mudou" — é histórico permanente e nomeado pelo usuário.
 
 ---------------------------------------------------------------------
 TASK 33 — Alertas e Metas
 ---------------------------------------------------------------------
 Modal "Metas" na barra de ferramentas: o usuário define metas do tipo "quero ter pelo menos 20
 faixas de Death Metal" ou "cobrir 50% do discurso de Pantera". Para cada meta, barra de progresso
-e % atual. Toast ao atingir ("🎯 Meta atingida: 20 faixas de Death Metal!"). Metas salvas em
-catalogo-musical:goals. Mini card no painel mostrando as metas ativas com progresso.
+e % atual. Toast ao atingir. Metas salvas em catalogo-musical:goals. Mini card no painel mostrando
+as metas ativas com progresso.
 Tipos de meta: artista (N faixas), gênero (N faixas ou N% da playlist), cobertura de álbum (N%).
 
 ---------------------------------------------------------------------
@@ -350,19 +391,39 @@ TASK 34 — Anotações e Memórias por faixa
 Na tabela de Músicas, coluna "✎" com botão por linha: abre um mini editor (textarea 200 chars)
 para anotação pessoal ("comprei esse CD com meu pai em 2003") e campo de data de memória.
 Guardado em catalogo-musical:annotations. Card de Insights "Linha do tempo de memórias" lista
-as faixas anotadas em ordem de data da memória. Exportável no JSON de etiquetas. Totalmente local
-— nunca vai à rede. O Spotify não tem nada parecido.
+as faixas anotadas em ordem de data da memória. Exportável no JSON de etiquetas. Totalmente local.
 
 ---------------------------------------------------------------------
 TASK 35 — Lealdade de Artista + Detector de Anomalias
 ---------------------------------------------------------------------
 Dois cards novos nos Insights (visão técnica):
-(A) Lealdade de Artista: para o top 10 artistas, mostrar sparkline de adições ao longo da playlist
-e score de fidelidade de 0–100 (burst = 0, distribuído = 100). Narrativa: "Metallica é uma paixão
-duradoura. Sepultura foi uma fase intensa no começo."
+(A) Lealdade de Artista: para o top 10 artistas, sparkline de adições ao longo da playlist e score
+de fidelidade de 0–100 (burst = 0, distribuído = 100). Narrativa: "Metallica é uma paixão duradoura.
+Sepultura foi uma fase intensa no começo."
 (B) Detector de Anomalias: calcular o "desvio" de cada faixa em relação ao perfil médio (década,
-duração, gênero). Top 5 mais discrepantes ganham destaque: "estas faixas parecem vir de outra
-playlist." Dados necessários: year, sec, genre, posição na playlist.
+duração, gênero). Top 5 mais discrepantes ganham destaque: "estas faixas parecem vir de outra playlist."
+
+---------------------------------------------------------------------
+TASK 35.5 — ESSE OU ESSE
+---------------------------------------------------------------------
+Objetivo: minijogo de escolha binária contínua — aparecem dois itens e o usuário escolhe um;
+o escolhido se mantém e um novo desafiante aparece. Ao final, ranking por nº de vitórias.
+
+Comportamento:
+- Acessível via modal de Jogos (botão "Jogos" na barra de ferramentas).
+- Configuração:
+    • Tipo: Músicas | Bandas | Álbuns | Gêneros | Playlists (nunca misturar tipos)
+    • Rodadas: 10 | 20 | 50 | infinito
+    • Fonte: playlist inteira, filtro atual, ou etiqueta
+- Visual: dois cards grandes (capa 120px + nome + artista se música) centralizados. Clique ou
+  teclas ← → escolhem. Animação: escolhido desliza para o centro, descartado sai pela direita,
+  novo desafiante entra pela esquerda. Contador "X vitórias" abaixo do campeão atual.
+- Lógica: o campeão atual enfrenta um novo desafiante aleatório (sem repetir o mesmo par mais
+  de uma vez por sessão).
+- Tela final: podium top 3 com capa e contagem de vitórias.
+- Histórico: catalogo-musical:esse-ou-esse-history (últimas 10 sessões).
+Pronto quando: 50 rodadas sem repetir par, ranking correto, histórico salva,
+testado por CDP em 1300px e 420px.
 
 ---------------------------------------------------------------------
 TASK 36 — Smart Playlists / Regras Automáticas
@@ -370,87 +431,121 @@ TASK 36 — Smart Playlists / Regras Automáticas
 Modal "Smart Playlist" na barra de ferramentas: interface de blocos de condição (Gênero É /
 Ano ENTRE / Artista NÃO É / Favorita / Etiqueta CONTÉM / Duração MAIOR QUE / Álbum É).
 Preview instantâneo da contagem e lista de faixas. Salvar como etiqueta (aplica a todas as
-faixas que atendem à regra) ou como coleção nova (TASK 42). Atualização automática ao mudar
-a playlist. O Spotify tem algo parecido só no mobile, com opções bem básicas.
+faixas que atendem à regra) ou como coleção nova (TASK 42). Atualização automática ao mudar a playlist.
 
 ---------------------------------------------------------------------
 TASK 37 — Recomendações por Lacuna
 ---------------------------------------------------------------------
-Card de Insights "O que você ainda não ouviu": baseado na cobertura de álbuns (já implementada)
-+ no DNA da playlist (TASK 40), mostrar: "você tem 60% do discurso de Gojira — considere esses
-3 álbuns que faltam" com capa e ano. Sem IA, sem rede — puro algoritmo de cobertura + dados de
-álbuns já carregados pelo site. Top 5 artistas com maior potencial inexplorado. Aparece na aba
-Insights como card da visão simples.
+Card de Insights "O que você ainda não ouviu": baseado na cobertura de álbuns + no DNA da playlist
+(TASK 40), mostrar: "você tem 60% do discurso de Gojira — considere esses 3 álbuns que faltam"
+com capa e ano. Top 5 artistas com maior potencial inexplorado. Sem IA, sem rede.
 
 ---------------------------------------------------------------------
 TASK 38 — QUIZ DA PLAYLIST
 ---------------------------------------------------------------------
-Objetivo: modo quiz interativo — o Dashbeat usa os dados da sua própria playlist para gerar
-perguntas de trivia, tornando o site viciante e único; o Spotify nunca fez algo assim.
+Objetivo: modo quiz interativo com perguntas geradas a partir dos dados da própria playlist.
 
 Comportamento:
-- Botão "Quiz" na barra de ferramentas. Abre modal de tela cheia.
-- Configuração inicial: dificuldade (Fácil/Médio/Difícil), número de perguntas (5/10/20), categoria
-  (Aleatório / Artistas / Álbuns / Anos / Gêneros / Dados curiosos). Precisa de pelo menos 15 faixas.
-- Tipos de pergunta (100% baseados na playlist — sem nenhuma API):
-    • "Qual álbum tem mais faixas na sua playlist?" [4 opções: o certo + 3 aleatórios próximos]
-    • "Em que ano foi lançado [álbum]?" [4 opções: o ano certo ± variações]
-    • "Qual artista tem mais faixas na sua playlist?" [top 4 artistas embaralhados]
-    • "Esta faixa é de qual álbum?" [faixa escolhida + 3 álbuns errados do mesmo artista]
+- Botão "Quiz" na barra de ferramentas. Configuração inicial: dificuldade (Fácil/Médio/Difícil),
+  número de perguntas (5/10/20), categoria (Artistas / Álbuns / Anos / Gêneros / Aleatório).
+  Precisa de pelo menos 15 faixas.
+- Tipos de pergunta (100% baseados na playlist — sem API):
+    • "Qual álbum tem mais faixas na sua playlist?" [4 opções]
+    • "Em que ano foi lançado [álbum]?" [4 opções com variações]
+    • "Qual artista tem mais faixas na sua playlist?" [top 4 embaralhados]
+    • "Esta faixa é de qual álbum?" [faixa + 3 álbuns errados do mesmo artista]
     • "Qual gênero domina a playlist?" [top 4 gêneros]
     • "Qual faixa é mais longa?" [4 opções com durações próximas]
-    • "Quantas faixas [artista] tem na sua playlist?" [valor certo + 3 valores próximos]
-    • "Qual artista entrou primeiro na playlist?" [artistas do top 10, embaralhados]
+    • "Quantas faixas [artista] tem na sua playlist?" [valor certo + 3 próximos]
+    • "Qual artista entrou primeiro na playlist?" [top 10, embaralhados]
     • "Qual dos artistas abaixo você NÃO tem na playlist?" [3 da playlist + 1 real de fora]
     • "Sua playlist tem mais faixas dos anos 80, 90, 2000 ou 2010s?"
-  Dificuldade muda o tempo disponível (Fácil: ilimitado; Médio: 15s; Difícil: 8s) e os distratores.
 - UI: pergunta no centro, 4 botões (A/B/C/D), barra de timer (animação CSS), capa quando disponível.
   Resposta certa → verde + confetti leve; errada → vermelho + revelar a certa. Teclas 1–4 e Enter.
-- Pontuação: acertos × bônus de velocidade. Tela final: "Você acertou 7 de 10 — Especialista em Metal!".
-  Badge (ouro/prata/bronze) salvo em catalogo-musical:quiz-best. Histórico dos últimos 5 resultados.
-Casos de borda: faixas sem dados (não entram em perguntas que dependem desse dado); playlist pequena
-(< 15 faixas → botão desabilitado); perguntas não repetem na mesma sessão.
+- Pontuação: acertos × bônus de velocidade. Badge (ouro/prata/bronze) salvo em catalogo-musical:quiz-best.
 Pronto quando: 10 tipos de pergunta gerados corretamente, timer funciona, pontuação salva, testado
 por CDP clicando rápido (< 1s entre perguntas) e com playlist pequena.
 
 ---------------------------------------------------------------------
-TASK 39 — GERADOR DE SETLIST
+TASK 38.5 — MATA-MATA MUSICAL
 ---------------------------------------------------------------------
-Objetivo: o usuário monta um "show" ideal a partir da própria playlist — especificando duração, clima
-e regras; o Dashbeat gera a setlist otimizada e exporta. O Spotify não tem nada parecido.
+Objetivo: minijogo de chaveamento tipo copa do mundo — itens se enfrentam em duelos eliminatórios
+e o usuário decide quem passa, chegando a uma campeã final.
 
 Comportamento:
-- Botão "Setlist" na barra de ferramentas. Abre modal de tela cheia.
-- Configuração do show:
+- Botão "Jogos" (ícone de troféu) na barra de ferramentas. Abre modal com lista de jogos disponíveis.
+- Configuração:
+    • Tipo: Músicas | Bandas | Álbuns | Gêneros | Playlists (nunca misturar tipos)
+    • Fonte: playlist inteira, filtro atual, ou etiqueta específica
+    • Tamanho da chave: 8 / 16 / 32 / 64 (auto: menor chave que caiba todos os itens)
+    • Posições sobrando: preencher com "byes" (passa direto para a próxima fase)
+- Visual: estilo copa do mundo — colunas de fases (Oitavas, Quartas, Semi, Final), confrontos
+  lado a lado com capa/thumbnail 48px + nome. Fase atual destacada; fases futuras mostram "?".
+- Interação: clicar no item vencedor avança o confronto. Animação de eliminação (fade out no perdedor).
+- Resultado final: tela de campeão com capa grande, nome e "histórico de vitórias" por fase.
+- Histórico: catalogo-musical:mata-mata-history (últimas 10 sessões: tipo, data, campeão).
+- Retomar: perguntar "Continuar a partida anterior?" ao reabrir o mata-mata do mesmo tipo.
+Pronto quando: chaveamento completo funciona do início ao fim, campeão aparece, histórico salva
+corretamente, testado por CDP 1300px e 420px.
+
+---------------------------------------------------------------------
+TASK 39 — GERADOR DE SETLIST
+---------------------------------------------------------------------
+Objetivo: o usuário monta um "show" ideal a partir da própria playlist — especificando duração,
+clima e regras; o Dashbeat gera a setlist otimizada e exporta.
+
+Comportamento:
+- Botão "Setlist" na barra de ferramentas. Configuração do show:
     • Duração total (slider: 30 min – 3 h, em passos de 15 min)
-    • Clima de abertura: "Explodir" (faixa mais intensa logo de início) | "Esquentar" (crescendo)
-    • Clima de encerramento: "Clímax" (a mais amada/mais curta no final) | "Gradual" (desacelerar)
+    • Clima de abertura: "Explodir" | "Esquentar"
+    • Clima de encerramento: "Clímax" | "Gradual"
     • Regras opcionais: "Não repetir artista em sequência", "Equilibrar décadas", "Incluir pelo
       menos N faixas de [artista]", "Excluir faixas explícitas", "Só faixas de álbum"
     • Priorizar: faixas favoritas (♥) | faixas mais longas | faixas mais curtas | aleatório
-- Algoritmo (puro JS, sem rede): ordena as faixas por critérios combinados (duração-fit, variedade
-  de artista, respeito às regras), monta o setlist greedy e preenche o tempo disponível ±5%.
-- Visualização: lista numerada com capa 32px, faixa, artista, duração, e indicador de "porque entrou"
-  (♥ favorita, 🎯 único artista da década, etc.). Totalizador ao vivo: faixas, duração, cobertura
-  de artistas e décadas. Botão "Embaralhar ordem"; "Regenerar"; "Remover esta" (substituída pelo próximo).
+- Algoritmo (puro JS, sem rede): ordena as faixas por critérios combinados, monta o setlist
+  greedy e preenche o tempo disponível ±5%.
+- Visualização: lista numerada com capa 32px, faixa, artista, duração e indicador de "porque entrou".
+  Totalizador ao vivo. Botão "Embaralhar ordem"; "Regenerar"; "Remover esta" (substituída pelo próximo).
 - Exportar: TXT com título "Setlist — [data]" + "Total: Xh Ymin". Botão "Copiar como texto" e "Baixar .txt".
-- Salvar setlist: "Salvar em etiqueta" (cria etiqueta "Setlist [nome]" nas faixas selecionadas).
-  Histórico das últimas 5 setlists em localStorage.
-Casos de borda: duração maior que a playlist inteira (usar todas e avisar); regras conflitantes (avisar
-antes de gerar); 0 faixas satisfazem todas as regras combinadas (relaxar regras uma a uma até achar
-pelo menos 10 faixas, informando o que foi relaxado); celular (controles em modal de configuração separado).
+- Salvar setlist: "Salvar em etiqueta". Histórico das últimas 5 setlists em localStorage.
 Pronto quando: 3 configurações diferentes geram setlists diferentes e consistentes, duração dentro
 de ±5%, exportar funciona, testado por CDP 1300px e 420px.
 
 ---------------------------------------------------------------------
+TASK 39.5 — MAIS MINIJOGOS E INSIGHTS DOS JOGOS
+---------------------------------------------------------------------
+Objetivo: (A) novos minijogos usando os dados da playlist; (B) card de insights gerado a partir
+dos resultados acumulados de todos os jogos (TASK 35.5 e 38.5 incluídos).
+
+(A) Novos minijogos:
+- Ranking Personalizado: arrastar N itens do mesmo tipo para ordenar do favorito ao menos favorito
+  (lista única de 1 a N, sem tiers). Tipos: Músicas | Bandas | Álbuns | Gêneros | Playlists.
+  Estado salvo em catalogo-musical:ranking-pessoal.
+- Qual veio antes?: aparecem duas músicas/álbuns e o usuário chuta qual foi lançado primeiro.
+  Pontuação por acerto; no final mostra o placar. Salvo em catalogo-musical:quiz-datas-history.
+- Adivinhe o artista: mostrar a capa do álbum e o usuário digita o nome do artista (fuzzy match,
+  sem case). Timer opcional. Salvo em catalogo-musical:quiz-capa-history.
+
+(B) Insights dos jogos (card novo na aba Insights, visão simples):
+- "Suas favoritas de verdade": cruzar resultados do mata-mata e do esse-ou-esse para identificar
+  músicas/bandas que sempre ganham — comparar com as marcadas como favoritas (♥).
+- "Contradições": itens com ♥ favorito mas que sempre perdem nos jogos, ou sem ♥ que sempre vencem.
+- "Sua hierarquia real": top 5 de cada tipo pelos jogos acumulados.
+- Só aparece quando houver ao menos 3 sessões de jogo registradas.
+
+Regra universal para todos os jogos: NUNCA misturar tipos diferentes num mesmo jogo.
+Pronto quando: ao menos 2 novos minijogos funcionam, insights aparecem com dados de pelo menos
+3 sessões simuladas, regra de tipos é respeitada em todos os jogos.
+
+---------------------------------------------------------------------
 TASK 40 — DNA MUSICAL (Radar + Score de Coesão)
 ---------------------------------------------------------------------
-Objetivo: gerar uma "assinatura visual" única da playlist — um gráfico de teia com 8 dimensões e
+Objetivo: gerar uma "assinatura visual" única da playlist — gráfico de teia com 8 dimensões e
 um score de coesão de 0 a 100, compartilhável como cartão.
 
 Comportamento:
-- Card novo "⬡ DNA Musical" na aba Painel (full-width). Gráfico de teia (spider/radar) desenhado
-  em SVG puro com 8 eixos, cada um de 0 a 100:
+- Card novo "⬡ DNA Musical" na aba Painel (full-width). Gráfico de teia (spider/radar) em SVG puro
+  com 8 eixos (0 a 100):
     1. Concentração de artistas — Herfindahl-Hirschman Index inverso
     2. Amplitude temporal — dispersão dos anos de lançamento (desvio padrão normalizado)
     3. Diversidade de gêneros — quantos gêneros-raiz distintos / total possível
@@ -459,228 +554,173 @@ Comportamento:
     6. Equilíbrio álbum/single — 100 = tudo álbum; 0 = tudo single
     7. Ritmo de descoberta — coeficiente de variação do espaçamento entre artistas novos
     8. Fidelidade ao topo — % das faixas do top 3 artistas
-  Área preenchida na cor do tema; os vértices têm label com ícone e valor. Hover: tooltip com dica.
-- Score de coesão (0 a 100): média ponderada das 8 dimensões; aparece no centro do radar em destaque
-  e no KPI hero. Breakdown: "Coesão de era: 94 · Diversidade: 71 · Fidelidade: 45".
-- Respeita os filtros do painel (DNA do recorte atual, não da playlist inteira).
-- Exportar como cartão: novo cartão "DNA Musical" em js/cartoes.js (radar em canvas com score no centro).
-Casos de borda: playlist com < 10 faixas (aviso "dados insuficientes"); sem dados de tipo/explícita/gênero
-(eixo fica em 50 com "?" e tooltip "dado não disponível"); celular (radar compacto 280px).
-Pronto quando: 8 eixos calculados corretamente verificados à mão com a playlist de exemplo, score de
-coesão estável, cartão exportável, testado por CDP.
+- Score de coesão: média ponderada das 8 dimensões; aparece no centro do radar e no KPI hero.
+- Respeita os filtros do painel.
+- Exportar como cartão: novo cartão "DNA Musical" em js/cartoes.js (radar em canvas).
+Pronto quando: 8 eixos calculados corretamente verificados à mão, score estável, cartão exportável.
 
 ---------------------------------------------------------------------
 TASK 41 — MAPA MUNDIAL DAS BANDAS
 ---------------------------------------------------------------------
-Objetivo: mostrar de onde vêm as bandas da playlist num mapa-múndi interativo, desenhado em SVG
-inline (mapa SVG do mundo embutido no JS como string comprimida, sem biblioteca de mapas externa).
+Objetivo: mostrar de onde vêm as bandas da playlist num mapa-múndi interativo em SVG inline
+(sem biblioteca de mapas externa).
 
 Comportamento:
-- Fonte de dados: MusicBrainz (sem login, 1 busca por segundo respeitando o rate limit).
-  Para cada artista principal único, buscar a área de origem. Guardado em catalogo-musical:mb-origins.
-  Busca em fila de baixa prioridade (depois de capas e gêneros), 1 artista por vez, silenciosa.
-- Wikidata como reserva: se o MusicBrainz não retornar país, buscar via SPARQL da Wikidata
-  (endpoint público, sem chave). Guardado na mesma chave com source: "wikidata".
-- Card novo "🌍 Origem das Bandas" (aba Painel): SVG do mapa, países com bandas pintados na cor do
-  tema com opacidade proporcional ao número de bandas. Tooltip ao passar o mouse: "Brasil — 5 bandas:
-  Sepultura, Soulfly…". Clicar no país filtra o painel por aquelas bandas (chip "País: Brasil ×").
-- Lista lateral (ou abaixo no celular): ranking de países com bandas, barras e contagem.
-- Insights novos: "X% das suas bandas vêm de [país mais frequente]"; "Y% das suas bandas ainda estão
-  ativas"; "banda mais velha: [nome] fundada em [ano]"; "média de idade das bandas quando tocaram".
-- Sem dados: card fica oculto até pelo menos 1 país ser encontrado; barras de progresso discretas
-  no rodapé mostram "buscando X de N artistas".
-Casos de borda: artista solo vs banda (type: "Person" vs "Group"); artista com múltiplos países
-(escolher o primeiro); MusicBrainz down (timeout de 5s, exponential backoff); celular (mapa compacto).
-Pronto quando: pelo menos 70% dos artistas da playlist de exemplo ganham país, mapa pinta os países
-corretos, clicar filtra, testado por CDP com network offline após os dados carregarem.
+- Fonte de dados: MusicBrainz (sem login, 1 busca/seg). Para cada artista principal único, buscar
+  a área de origem. Guardado em catalogo-musical:mb-origins. Wikidata como reserva via SPARQL.
+- Card novo "🌍 Origem das Bandas": países pintados na cor do tema com opacidade proporcional.
+  Tooltip: "Brasil — 5 bandas: Sepultura, Soulfly…". Clicar filtra o painel por aquelas bandas.
+- Lista lateral: ranking de países com bandas, barras e contagem.
+- Insights novos: origem mais frequente, % de bandas ativas, banda mais velha, média de idade.
+- Barras de progresso discretas no rodapé: "buscando X de N artistas".
+Pronto quando: ≥70% dos artistas da playlist de exemplo ganham país, mapa pinta os países corretos,
+clicar filtra, testado por CDP com network offline após os dados carregarem.
 
 ---------------------------------------------------------------------
 TASK 42 — MÚLTIPLAS COLEÇÕES
 ---------------------------------------------------------------------
 Objetivo: o usuário pode ter N playlists salvas no browser, trocar entre elas com um clique e
-comparar estatísticas cruzadas — como um Spotify pessoal, mas com análise profunda de cada uma.
+comparar estatísticas cruzadas.
 
 Comportamento:
-- Estrutura de dados: a chave atual "catalogo-musical:rows" vira "catalogo-musical:c:<id>:rows"
-  (onde id é um UUID curto gerado uma vez). Chave "catalogo-musical:collections" guarda o índice:
-  [{ id, name, createdAt, updatedAt, trackCount, color }]. Migração automática na primeira abertura:
-  se existir a chave antiga "catalogo-musical:rows", criar uma coleção "Minha Playlist" com o id
-  padrão e mover os dados. Todas as outras chaves auxiliares (tags, snapshot, album-merges, etc.)
-  também migram para "catalogo-musical:c:<id>:<sufixo>". Migração silenciosa, sem perder dados.
-- Seletor de coleção: dropdown no header (ao lado da logo), mostra nome e ícone colorido da coleção
-  ativa. Trocar de coleção recarrega tudo instantaneamente (sem reload de página). Limite: 10 por browser.
-- Gerenciar coleções (botão "⚙" no dropdown): modal com lista; ações: Renomear, Duplicar (copia dados
-  + tags), Exportar (TXT/Excel da coleção), Excluir (confirmação com "EXCLUIR [nome]" obrigatório),
-  Reordenar (arrastar).
-- Adicionar coleção: botão "+ Nova coleção" no dropdown → modal pede nome (1–40 chars, sem duplicar);
-  abre já na tela de importação.
-- Comparação cruzada: botão "Comparar coleções" (só aparece com ≥ 2 coleções) abre modal de tela
-  cheia com 2 seletores (Coleção A / B), mesmas métricas da TASK 48 mais: artistas em comum, faixas
-  em comum, gêneros exclusivos de cada um, e um mini treemap de bandas lado a lado. Frase-resumo no
-  topo ("Coleção A tem 358 faixas e foco em Metal; B tem 120 faixas mais diversas.").
-- Importar de outra coleção: em "Adicionar músicas", nova opção "De outra coleção" — abre seletor de
-  coleção + filtro (toda, só favoritas, por etiqueta, por gênero) e adiciona as faixas selecionadas.
-Casos de borda: localStorage cheio (aviso na criação, não na migração); coleção com 0 faixas
-(mostra tela de importação, não o painel vazio); nome repetido (bloquear com aviso inline); celular
-(seletor de coleção em gaveta lateral, não dropdown).
+- Estrutura de dados: "catalogo-musical:rows" vira "catalogo-musical:c:<id>:rows". Chave
+  "catalogo-musical:collections" guarda o índice. Migração automática silenciosa.
+- Seletor de coleção: dropdown no header. Trocar recarrega tudo instantaneamente. Limite: 10.
+- Gerenciar coleções: Renomear, Duplicar, Exportar, Excluir, Reordenar.
+- Adicionar coleção: "+ Nova coleção" → modal pede nome → abre na tela de importação.
+- Comparação cruzada: modal com 2 seletores (Coleção A / B), mesmas métricas da TASK 48
+  mais artistas/faixas em comum e gêneros exclusivos. Frase-resumo no topo.
+- Importar de outra coleção: em "Adicionar músicas", nova opção "De outra coleção".
 Pronto quando: criar, trocar, renomear, excluir, duplicar e comparar funcionam; migração dos dados
 antigos ocorre sem perder nada; testado por CDP com 3 coleções de tamanhos diferentes.
 
 ---------------------------------------------------------------------
 TASK 43 — PROJEÇÕES E ESTIMATIVAS
 ---------------------------------------------------------------------
-Objetivo: o site extrapola a evolução futura da playlist usando os padrões históricos de adição —
-linhas pontilhadas no gráfico de Evolução mostram até onde cada banda vai chegar, e um novo card
-de Insights usa essas projeções para criar narrativas de passado + presente + futuro.
+Objetivo: o site extrapola a evolução futura da playlist com linhas pontilhadas no gráfico de
+Evolução e um card de Insights narrativo.
 
 Comportamento:
-- Modelo de projeção (JS puro, sem rede, calculado uma vez e cacheado em memória por sessão).
-  Para cada banda/gênero com ≥ 3 faixas:
-    1. Calcular a velocidade de adição: média e desvio padrão do espaçamento entre faixas
-    2. Calcular o "momentum" atual: janela dos últimos 20% da playlist — acelerou ou desacelerou?
-    3. Calcular o "potencial": quantos álbuns/faixas do artista existem que a playlist não tem ainda
-       (fonte: ALBTOTS da cobertura de álbuns). Artistas com alta cobertura têm menos potencial.
-    4. Fórmula: faixas esperadas nos próximos +N = velocidade_atual × momentum × potencial
-       (bounded: nunca projeta mais do que faixas_em_falta do artista)
-    5. Intervalo de confiança: padrão regular → faixa estreita; surtos → faixa larga
-- Gráfico de Evolução: toggle "Projeção" (novo, ao lado de "Fases") — as linhas continuam além
-  do fim da playlist com traço pontilhado por mais 20% do comprimento atual. Faixa de confiança
-  translúcida ao redor da linha. Tooltip: "projeção: +N faixas com XX% de confiança".
-- Card Insights novo "Futuro da Playlist" (só na visão técnica):
-    • "Se você continuar no mesmo ritmo, Gojira vai chegar a 25 faixas nas próximas 50 adições."
-    • "Metallica está desacelerando — era 1 nova faixa a cada 8 adições, agora 1 a cada 20."
-    • "Carcass tem 12 álbuns que você ainda não tem — maior potencial inexplorado."
-    • "Sepultura entrou em burst (#20–#35) mas parou — provável que não volte com força."
-    • "Os gêneros que crescem mais rápido hoje: Death Metal (+3 faixas nos últimos 30) e Thrash (+2)."
-    • Narrativa gerada por regras (não por IA): combinar padrões de passado, presente e futuro.
-- Toggle "Projeção" respeitado pela máquina do tempo: com a máquina ativa no frame #200 de 400,
-  a projeção começa do #200 e vai até o #240 (ponteado).
-Casos de borda: bandas com < 3 faixas (sem linha de projeção, só ponto); projeção ≤ 0 (linha
-pontilhada plana com tooltip "discografia já bem coberta"); gráfico com > 15 linhas (projeções só
-para o top 10 ativo); celular (tooltip em tap, não hover).
-Pronto quando: projeções visualmente consistentes com o histórico, toggle liga/desliga sem poluir
-o gráfico, card de insights aparece com frases coerentes, testado por CDP com e sem a máquina do tempo.
+- Para cada banda/gênero com ≥ 3 faixas: calcular velocidade de adição, momentum atual e
+  potencial inexplorado. Fórmula: faixas esperadas nos próximos +N = velocidade × momentum × potencial.
+- Gráfico de Evolução: toggle "Projeção" — linhas continuam além do fim da playlist com traço
+  pontilhado. Faixa de confiança translúcida. Tooltip: "projeção: +N faixas com XX% de confiança".
+- Card Insights novo "Futuro da Playlist" (visão técnica): frases narrativas geradas por regras.
+- Toggle respeitado pela máquina do tempo.
+Pronto quando: projeções visualmente consistentes com o histórico, toggle funciona, card com frases
+coerentes, testado por CDP com e sem a máquina do tempo.
 
 ---------------------------------------------------------------------
 TASK 44 — Busca global por nome de faixa
 ---------------------------------------------------------------------
 Campo de busca no topo da aba Painel (ícone de lupa na barra de filtros): digitar filtra instantaneamente
 o painel pelas faixas cujo título contém o texto (case-insensitive, ignora acentos). Chip "Busca: [texto] ×"
-na linha de filtros. Combina com os outros filtros (banda, álbum, gênero, etiqueta). Resultado zero
-mostra "Nenhuma faixa encontrada com esse nome." Esc limpa a busca. Funciona também dentro da
-tabela de Músicas (já tem busca, mas unificar o comportamento).
+na linha de filtros. Combina com os outros filtros. Resultado zero mostra "Nenhuma faixa encontrada."
+Esc limpa a busca.
+
+---------------------------------------------------------------------
+TASK 44.5 — SALVAR TIER COMO PLAYLIST NO SPOTIFY
+---------------------------------------------------------------------
+Objetivo: no TierMaker (modo Músicas), exportar um ou mais tiers diretamente como playlist
+no Spotify, sem copiar links manualmente.
+
+Comportamento:
+- Botão "Salvar no Spotify" no cabeçalho do TierMaker (só no modo Músicas, só com sessão ativa).
+  Abre modal de configuração:
+    • Checkboxes: quais tiers incluir (padrão: só o S marcado)
+    • Campo de nome (padrão: "Dashbeat — Tier S · [data]")
+    • Toggle "Pública / Privada" (padrão: privada)
+    • Preview: "X faixas selecionadas"
+- Fluxo:
+    1. POST /v1/users/{userId}/playlists → cria a playlist
+    2. POST /v1/playlists/{id}/items com as URIs das músicas em lotes de 100
+    3. Toast de sucesso com link para abrir no Spotify
+- Faixa sem ID do Spotify: avisar quantas serão ignoradas antes de confirmar.
+- Funciona SOMENTE no modo Músicas — não aparece em outros modos.
+Pronto quando: playlist criada aparece no Spotify com as faixas corretas na ordem do tier,
+lotes de > 100 faixas funcionam, testado por CDP.
 
 ---------------------------------------------------------------------
 TASK 45 — BARRA DE CORRIDA (Bar Chart Race)
 ---------------------------------------------------------------------
-Objetivo: animar a evolução do ranking de bandas/gêneros/álbuns ao longo da playlist com
-o formato icônico de "corrida de barras" (igual aos vídeos de maiores canais do YouTube).
+Objetivo: animar a evolução do ranking de bandas/gêneros/álbuns no formato "corrida de barras".
 
 Comportamento:
-- Nova aba "Corrida" dentro do card "04 · Bandas" (ou botão de alternância "Ranking | Corrida").
+- Nova aba "Corrida" dentro do card "04 · Bandas".
 - Cada frame mostra o top 10 do momento (barras horizontais com capa, nome, valor e posição #N);
-  barras crescem/encolhem animadas; entradas e saídas com fade; a barra líder tem destaque (brilho leve).
-- Controles: play/pausa, velocidades 0,25x/0,5x/1x/2x/4x (mesmo seletor universal do site),
-  slider de posição (faixa #1 → #N), "Voltar ao início". Respeita a máquina do tempo: se ela
-  estiver ativa, a corrida começa de onde a máquina parou e anima só o trecho restante.
-- Alternador no topo: "Bandas | Gêneros | Álbuns". Respeita os filtros do painel.
-- Ao pausar, clicar numa barra filtra o painel por aquela banda/gênero/álbum (igual ao ranking normal).
-- Frame-rate alvo: 30 fps com requestAnimationFrame; skip de frames se o device atrasar (timestamp-based).
-Casos de borda: playlist com < 10 bandas (mostra todas, sem forçar top 10); mudanças bruscas de posição
-(banda que entra pela primeira vez nasce à direita e desliza para dentro); celular (barras compactas,
-nomes cortados com reticências, fonte menor).
-Pronto quando: animar do início ao fim sem pular frames no Chrome, pausar e retomar do mesmo ponto,
-clicar na barra fora do play filtra o painel, testado por CDP 1300px e 420px.
+  barras crescem/encolhem animadas. Controles: play/pausa, velocidades, slider, "Voltar ao início".
+  Respeita a máquina do tempo.
+- Alternador: "Bandas | Gêneros | Álbuns". Respeita os filtros do painel.
+- Ao pausar, clicar numa barra filtra o painel por aquela banda/gênero/álbum.
+- Frame-rate alvo: 30 fps com requestAnimationFrame; skip de frames se o device atrasar.
+Pronto quando: animar do início ao fim sem pular frames, pausar e retomar do mesmo ponto,
+clicar na barra filtra, testado por CDP 1300px e 420px.
 
 ---------------------------------------------------------------------
 TASK 46 — PRÉVIA DE 30S + MINI PLAYER FLUTUANTE
 ---------------------------------------------------------------------
-Objetivo: tocar a prévia de 30 segundos de cada música direto no Dashbeat, sem precisar abrir o
-Spotify — usando a previewUrl gratuita da Apple Music (sem login, sem custo de API).
+Objetivo: tocar a prévia de 30 segundos de cada música direto no Dashbeat via previewUrl da
+Apple Music (sem login, sem custo de API).
 
 Comportamento:
-- Na busca de capas (Apple Search API), guardar também o campo previewUrl quando vier.
-  Guardado em catalogo-musical:apple-previews como { <ownKey ou meta.id>: "<url>" }.
-  Limite de 5 MB: se estourar, descartar as mais antigas.
-- Tabela de Músicas: coluna "▶" antes da coluna de número — botão play por linha. Clicar toca;
-  clicar de novo pausa. Faixa tocando fica destacada (fundo levemente iluminado + ícone de equalizador
-  animado simples na coluna ▶).
-- Mini player flutuante (canto inferior direito, acima do botão de scroll) com: capa 40px,
-  título + artista (marquee se longo), barra de progresso fina (somente visual, não scrubável),
-  botões ◀ ▶ ↺ (anterior, próxima, aleatória dentro da lista filtrada) e ✕ (fechar/parar).
-  Sobrevive à troca de aba (Painel ↔ Insights).
+- Na busca de capas (Apple Search API), guardar também o previewUrl. Cache em catalogo-musical:apple-previews.
+- Tabela de Músicas: coluna "▶" antes do número — botão play por linha. Faixa tocando fica destacada.
+- Mini player flutuante (canto inferior direito): capa 40px, título + artista, barra de progresso,
+  botões ◀ ▶ ↺ e ✕. Sobrevive à troca de aba.
 - Faixas sem previewUrl: botão ▶ desabilitado com tooltip "Prévia indisponível para esta faixa".
-- Gráfico de quadrados: o tooltip da banda ganha um botão ▶ que toca a prévia do álbum mais presente.
-- Fila: ao clicar ▶ numa faixa enquanto o player estiver tocando, substituir a fila pela lista filtrada
-  atual a partir daquela faixa. Modo aleatório mistura a lista filtrada.
-Casos de borda: previewUrl expirada (audio.error → remover do cache e mostrar "prévia expirada");
-autoplay bloqueado pelo browser (toast "clique em play para ouvir"); celular (mini player em faixa
-full-width na parte de baixo, não flutuante); sem previewUrl nenhuma (botões ▶ não aparecem na tabela).
 Pronto quando: tocar/pausar/trocar funciona, mini player persiste entre abas, testado por CDP
-com network throttle para simular timeout de áudio e em 420px.
+com network throttle e em 420px.
 
 ---------------------------------------------------------------------
 TASK 47 — O QUE MUDOU DESDE A ÚLTIMA VISITA
 ---------------------------------------------------------------------
-Objetivo: ao abrir o site, mostrar um resumo do que mudou na playlist desde a última vez que a pessoa viu.
+Objetivo: ao abrir o site, mostrar um resumo do que mudou na playlist desde a última visita.
 
 Comportamento:
-- Guardar um "retrato" compacto em localStorage ("catalogo-musical:snapshot"): data/hora, total de
-  faixas, soma de segundos, lista de chaves das faixas na ordem (meta.id quando existir, senão ownKey
-  título|artista), contagem por artista principal e por gênero, e a posição no ranking de cada artista.
-  Só chaves e números (nada de capas), pra ficar pequeno.
-- No boot (somente com STORE): comparar a playlist atual com o retrato. Se não há retrato (primeira vez):
-  criar em silêncio e não mostrar nada. Se não mudou nada: não mostrar nada.
-- Se mudou: faixa discreta no topo do painel (acima dos filtros), dispensável: "Desde sua última visita
-  (há 3 dias): +12 músicas · 2 artistas novos · Gojira subiu 2 posições · +0h40 de música". Botões
-  "Ver detalhes" e "Entendi".
-- "Ver detalhes" abre modal com seções: músicas adicionadas (songTable; clicar numa banda filtra o
-  painel), músicas removidas (lista de chaves → título/artista guardados no retrato), artistas novos,
-  quem subiu/desceu no ranking (setas ▲▼ e variação), gênero que mais cresceu (se houver), e "ordem
-  alterada" quando só a ordem mudou.
-- O retrato só é atualizado quando a pessoa clica "Entendi" (ou fecha o modal de detalhes), pra
-  recarregar a página sem querer não apagar o aviso. Depois de uma troca de playlist inteira (menos de
-  30% das chaves em comum) mostrar "Playlist nova" em vez de lista gigante de diferenças.
-- Detalhe de data: "há 3 dias", "ontem", "há 2 horas" (Intl.RelativeTimeFormat pt-BR).
-Casos de borda: localStorage cheio ou bloqueado (não quebrar, só não mostrar), playlist enorme (guardar
-só chaves), músicas sem id repetidas (chave com contador), vários navegadores (cada um tem o seu retrato).
-Pronto quando: simulando adicionar, remover, reordenar e trocar a playlist (por CDP, alterando o
-localStorage entre cargas) o resumo bate com a diferença real e some depois do "Entendi".
+- Guardar "retrato" compacto em catalogo-musical:snapshot: data/hora, total de faixas, lista de
+  chaves na ordem, contagem por artista e gênero, posição no ranking de cada artista. Só chaves
+  e números (sem capas).
+- No boot (somente com STORE): comparar a playlist atual com o retrato. Se não mudou: não mostrar nada.
+- Se mudou: faixa discreta no topo do painel: "Desde sua última visita (há 3 dias): +12 músicas
+  · 2 artistas novos · Gojira subiu 2 posições · +0h40 de música". Botões "Ver detalhes" e "Entendi".
+- "Ver detalhes": músicas adicionadas, removidas, artistas novos, quem subiu/desceu no ranking.
+- O retrato só é atualizado ao clicar "Entendi" ou fechar o modal de detalhes.
+Pronto quando: simulando adicionar, remover, reordenar e trocar a playlist (via CDP alterando
+o localStorage entre cargas) o resumo bate com a diferença real e some depois do "Entendi".
 
 ---------------------------------------------------------------------
 TASK 48 — COMPARAR DOIS RECORTES
 ---------------------------------------------------------------------
-Objetivo: comparar lado a lado duas fatias da MESMA playlist (ex.: Metallica x Iron Maiden, anos 90 x anos 2000, um gênero x outro).
+Objetivo: comparar lado a lado duas fatias da MESMA playlist (ex.: Metallica x Iron Maiden,
+anos 90 x anos 2000, um gênero x outro).
 
 Comportamento:
-- Novo botão "Comparar" na barra de ferramentas; abre modal de tela cheia (openModal size "full") com
-  duas colunas, A e B, e um botão "Trocar A ↔ B".
-- Cada coluna escolhe o recorte por um seletor com busca: Banda/artista, Álbum, Gênero, Década, Ano,
-  Etiqueta ou "Toda a playlist". Escolha única por coluna. Sem mexer em state.* do painel
-  (usar um filtro local: função (t) => boolean).
-- Corpo comparativo, uma linha por métrica, com barra proporcional e destaque de quem "ganha": faixas
-  e % da playlist; duração total e média; ano mais antigo, mais novo e mediano; % explícitas (só se
-  houver dado nos dois lados); nº de bandas e álbuns distintos; primeira e última adição (#) e "ritmo":
-  mini gráfico de linhas acumuladas A x B pela ordem de adição no mesmo eixo (reaproveitar o card
-  Evolução, 2 cores fixas); top 5 de álbuns/bandas/gêneros dentro de cada recorte, lado a lado.
-- Frase-resumo gerada por regras no topo ("Iron Maiden tem 14 faixas (3,9%) contra 27 de Metallica
-  (7,5%); as de Iron Maiden são em média 1:20 mais longas.") com plural e vírgulas corretos.
-- Avisos: mesma escolha nos dois lados ("escolha recortes diferentes"), recorte com menos de 5 faixas
-  ("amostra pequena: tire conclusões com cuidado"), recorte vazio.
-- Estado do modal guardado só durante a sessão (não precisa persistir). Funciona com a playlist de exemplo.
-Casos de borda: A é subconjunto de B (avisar que se sobrepõem e mostrar quantas faixas estão nos dois);
-dados extras ausentes (linhas somem em vez de mostrar zero); celular (colunas empilhadas A sobre B).
-Pronto quando: números batem com contagens feitas à mão em dados de teste, troca A↔B inverte tudo,
-sobreposição é avisada, e testado por CDP em 1300px e 420px.
+- Botão "Comparar" na barra; modal de tela cheia com colunas A e B e botão "Trocar A ↔ B".
+- Cada coluna escolhe o recorte por seletor com busca: Banda, Álbum, Gênero, Década, Ano, Etiqueta
+  ou "Toda a playlist". Sem mexer em state.* do painel.
+- Métricas: faixas e %; duração total e média; anos (mais antigo, mais novo, mediano); % explícitas;
+  nº de bandas e álbuns; primeira e última adição (#); mini gráfico de linhas acumuladas A x B;
+  top 5 de álbuns/bandas/gêneros de cada lado.
+- Frase-resumo gerada por regras no topo com plural e vírgulas corretos.
+- Avisos: mesma escolha nos dois lados; recorte com menos de 5 faixas; recorte vazio; A ⊂ B.
+Pronto quando: números batem com contagens feitas à mão, troca A↔B inverte tudo, sobreposição
+é avisada, testado por CDP em 1300px e 420px.
 
-✅ TASK 49 — BUG: Concertar o pill "Now Playing"
-Dot, scroll-dock, drag e barra de progresso do header corrigidos e funcionando.
+---------------------------------------------------------------------
+TASK 53 — PRÉVIA DE ÁUDIO NOS TRATAMENTOS DE SAÚDE (duplicatas e covers)
+---------------------------------------------------------------------
+Objetivo: nas telas de tratamento de saúde (duplicatas, covers e grupos similares), o usuário
+pode ouvir 30 segundos de cada música antes de decidir o que fazer.
 
-✅ TASK 50 — TRANSFORMAR O MODAL "OUVINDO AGORA" EM PÁGINA PRÓPRIA
-Modal vira view SPA com slide-up (translateY), hash #ouvindo-agora, botão "← Voltar ao painel",
-Escape e botão Voltar do browser fecham corretamente. Tabs mobile (Tocando / Catálogo) em ≤640px.
-Pill fica visível acima da página (z-index 960). Sem body.overflow. openNpModal→openNpPage,
-closeNpModal→closeNpPage. Nome da faixa no pill agora passa por npmCleanTitle (fix junto).
+Comportamento:
+- Fonte de prévia: Apple Music Search API (mesma usada pelas capas). previewUrl guardado em
+  catalogo-musical:apple-previews. Buscar no momento em que o grupo é exibido, se não estiver no cache.
+- Botão ▶ por faixa em cada grupo. Só uma prévia por vez. Indicador visual (fundo iluminado +
+  ícone equalizador animado). Mini barra de progresso fina embaixo do botão.
+- Prévia para automaticamente ao fechar o modal/tela de saúde.
+- Funciona no Design C (TASK 52) e em qualquer row de faixa dentro da Saúde.
+Pronto quando: tocar/pausar funciona para pelo menos uma faixa de cada grupo, prévia para ao
+fechar a Saúde, botão desabilitado aparece corretamente, testado por CDP.
 
 ---------------------------------------------------------------------
 TASK 54 — INSIGHTS E CARDS DE VERSÕES CLASSIFICADAS
@@ -691,128 +731,44 @@ para gerar insights úteis e exibir em cards no painel principal.
 Contexto técnico:
 - VERS[gid] = {n: type} onde type ∈ {live, remaster, deluxe, bonus, other}
   (ou string legada para dados anteriores — versDesc() já lida com ambos)
-- VERS_LABEL mapeia cada tipo para rótulo legível (ex: "remasterizada / Remix")
-- Os dados existem desde a TASK 52 mas nunca foram usados fora da aba "Tratados"
+- Os dados existem desde a TASK 52 mas nunca foram usados fora da aba "Tratados".
 
 O que fazer:
-- Agregar VERS por tipo: contar quantas faixas (não grupos) são de cada tipo de versão
-  (uma por grupo quando string; múltiplas quando objeto {n: type})
-- Card de insight na Saúde ou no painel principal: "Versões na coleção"
-  · Mostra breakdown: X ao vivo · Y remasterizadas/remixes · Z deluxe · W bonus track · N outra
-  · Só aparece se ao menos 3 grupos tiverem versão classificada
-- Lista de versões por tipo: ao clicar no card, abre modal/expansão com as faixas agrupadas
-  por tipo (igual o "Tratados" mas filtrado e com contagem por tipo bem visível)
-- Insight de artista: no card de artista (ou na aba de artista) mostrar se tem muitas versões
-  ao vivo, sinalizando artista que "vive de shows" vs estúdio
-- Texto narrativo (opcional): "Você tem 12 versões ao vivo na playlist — principalmente
-  Iron Maiden e Dream Theater."
+- Card "Versões na coleção": breakdown por tipo (X ao vivo · Y remasterizadas/remixes · Z deluxe
+  · W bonus · N outra). Só aparece se ≥ 3 grupos tiverem versão classificada.
+- Ao clicar: modal com faixas agrupadas por tipo.
+- Insight de artista: sinalizar artistas com muitas versões ao vivo vs estúdio.
+- Texto narrativo: "Você tem 12 versões ao vivo na playlist — principalmente Iron Maiden e Dream Theater."
+Critérios de conclusão: card aparece quando há dados suficientes; contagem bate com "Tratados";
+testado com dados mistos (string legada + objeto novo).
 
-Critérios de conclusão: card aparece no painel quando há dados suficientes; ao clicar mostra
-lista correta; contagem bate com o que está em "Tratados"; testado com dados mistos
-(string legada + objeto novo).
 
 ---------------------------------------------------------------------
-TASK 53 — PRÉVIA DE ÁUDIO NOS TRATAMENTOS DE SAÚDE (duplicatas e covers)
+TASK 55 — SYNC DE TIERS VIA CONTA SPOTIFY
 ---------------------------------------------------------------------
-Objetivo: nas telas de tratamento de saúde (duplicatas, covers e qualquer grupo de faixas
-similares), o usuário pode ouvir 30 segundos de cada música antes de decidir o que fazer —
-sem precisar abrir o Spotify. Essencial quando ele não lembra exatamente qual das versões é qual.
-
-Comportamento:
-- Fonte de prévia: Apple Music Search API (mesma usada pelas capas, sem login, sem custo).
-  Campo previewUrl guardado junto com a capa em catalogo-musical:apple-previews ou similar.
-  Buscar o previewUrl no momento em que o grupo é exibido, se ainda não estiver no cache.
-- Botão ▶ por faixa: aparece na tabela/lista de cada grupo (duplicatas, covers, outra versão,
-  coincidência). Clicar toca a prévia; clicar de novo pausa. Só uma prévia por vez (tocar
-  outra pausa a anterior automaticamente).
-- Indicador visual enquanto toca: faixa ativa ganha fundo levemente iluminado + ícone de
-  equalizador animado na coluna ▶ (3 barras CSS, sem JS extra).
-- Mini barra de progresso fina embaixo do botão ▶ (só enquanto está tocando; vai de 0 a 30s).
-- Faixas sem previewUrl: botão ▶ desabilitado com tooltip "Prévia indisponível".
-- Faixa de prévia expira (audio.error): remover do cache, marcar como indisponível, toast
-  discreto "prévia expirou para esta faixa".
-- A prévia para automaticamente ao fechar o modal/tela de saúde.
-- Funciona no Design C do protótipo (sugestão automática) e na implementação final da TASK 52
-  redesenhada — adicionar o botão em qualquer row de faixa dentro da Saúde.
-Casos de borda: autoplay bloqueado (toast "clique em play para ouvir"); celular (botão grande
-o suficiente para toque preciso, barra de progresso 2px); sem nenhum previewUrl na playlist
-(botões ▶ não aparecem, sem mensagem de erro — apenas ausência silenciosa).
-Pronto quando: tocar/pausar funciona para pelo menos uma faixa de cada grupo, prévia para ao
-fechar a Saúde, botão desabilitado aparece corretamente quando sem URL, testado por CDP.
+Salvar no banco de dados (Firebase/Supabase free tier) o estado das tierlists
+vinculado ao ID do usuário Spotify (ex.: 314qehihtt5decy4qtymr2p6iyw4 — já
+disponível após login). Ao logar, carregar as tierlists salvas; qualquer alteração
+sincroniza automaticamente. Dados salvos por userId:
+catalogo-musical:tiers-{musicas,albuns,bandas,playlists,generos}. Sem expor dados
+de outros usuários. Implementar somente quando a infra de banco de dados estiver
+disponível (ver TASK 11).
 
 ---------------------------------------------------------------------
-✅ TASK 52 — DESIGN C: SUGESTÃO AUTOMÁTICA DE TRATAMENTO (duplicadas e covers)
+✅ TASK 56 — BUG: MÁQUINA DO TEMPO EXIBE # DO CATÁLOGO EM VEZ DA PLAYLIST
 ---------------------------------------------------------------------
-Substituiu a TASK 52 original (categorização individual de covers, que ficou mantida como
-funcionalidade secundária via botão "Independente" já implementado).
-
-O que foi feito:
-- Modal "Duplicadas e Covers" exibe grupos como cards (Design C), não mais como buckets com
-  botões à direita.
-- computeDupSuggestion(x): chuta automaticamente os papéis por faixa (★ Original / ✓ Manter /
-  ✕ Remover / ♪ Versão / ◎ Cover / ≠ Diferente) com base em título/álbum, artista e duração.
-- computeDupBadges(roles): gera um ou dois selos para o cabeçalho do card (ex.: "repetida" +
-  "outra versão" quando o grupo tem casos mistos).
-- Nível de confiança por grupo: Alta (rep pura, sem versões), Média (misto ou versão), Baixa
-  (cover, coincidência de nome) — com indicador colorido no rodapé do card.
-- Ordenação: grupos de baixa confiança aparecem primeiro.
-- "Confirmar sugestão": aplica diretamente a classificação sugerida (cobre, versão, ignore) ou
-  abre openDeleteList para remoção de duplicatas.
-- "Ajustar faixa por faixa": expande o card em tabela com botões de papel por linha; clicar no
-  papel já selecionado desfaz para "keep"; só um "original" por grupo é permitido.
-- GRP_STATE: estado em memória (papéis customizados, expanded) por grupo; resetado ao fechar.
+Na barra da Máquina do Tempo, o indicador "Até a #N de N · X% da playlist" e a
+linha "Última adicionada neste ponto: #NNNN" usam a posição global do catálogo em
+vez da posição sequencial dentro da playlist ativa (1 a N). Corrigir para que o
+número e o total reflitam apenas as faixas da playlist em uso (mesmo comportamento
+de state.upTo / rows() com playlist ativa).
 
 ---------------------------------------------------------------------
-✅ TASK 56 — Cor do tema carrega antes do flash verde
+✅ TASK 63 — CLASSIFICAÇÃO DE GÊNERO POR IA (Gemini Flash)
 ---------------------------------------------------------------------
-A cor personalizada do usuário deve ser aplicada ao :root antes de qualquer
-renderização visível, para evitar o flash verde padrão ao recarregar a página.
-Ler o hue salvo no localStorage durante o <head> (script inline) e escrever
---h diretamente no :root antes do primeiro paint — sem depender do JS principal.
-
----------------------------------------------------------------------
-✅ TASK 57 — SISTEMA DE TIERS (TierMaker da playlist)
----------------------------------------------------------------------
-js/tiers.js + botão #dt-tiers na toolbar + CSS em style.css.
-Modos Músicas/Álbuns/Bandas; tiers S/A/B/C/D com rótulo editável (input),
-cor editável (color picker), botão × por tier e botão "+ Novo tier".
-Drag & drop HTML5 (desktop) + pointer events com ghost (touch/mobile).
-Pool de não classificados na base do modal com scroll quando necessário.
-Capas 54px com fallback de inicial; scroll horizontal nos tiers em mobile.
-Exporta PNG via canvas manual (sem lib externa): label colorido + capas + nomes.
-Estado salvo em catalogo-musical:tiers-{musicas,albuns,bandas}.
-
----------------------------------------------------------------------
-✅ TASK 58 — VISUALIZAÇÃO EM GRADE DAS PLAYLISTS
----------------------------------------------------------------------
-Na aba "Ouvindo Agora" (lista de playlists), adicionar alternador de layout
-no topo: "Lista | Grade". No modo Grade, cada playlist vira um card com a
-capa grande (120px), nome em duas linhas e nº de faixas embaixo. Capas em
-grid responsivo (auto-fill, min 120px). Clique abre a playlist igual ao
-modo lista. Preferência salva em localStorage (catalogo-musical:npm-view-mode).
-Celular: grade com colunas de 90px; modo lista segue igual.
-
----------------------------------------------------------------------
-✅ TASK 59 — REORDENAR PLAYLISTS POR DRAG (Ouvindo Agora)
----------------------------------------------------------------------
-Na lista de playlists do "Ouvindo Agora", permitir que o usuário arraste
-as playlists para cima ou para baixo para definir a ordem de exibição —
-como num baralho de cartas. Handle de arraste (⠿) visível ao hover na
-linha. Ordem salva em localStorage (catalogo-musical:npm-playlist-order).
-Funciona no modo Lista e no modo Grade (TASK 58). Touch: segurar 400ms
-ativa o drag (igual ao comportamento nativo de listas touch).
-Playlists fixadas (pin) continuam no topo, mas dentro delas também se
-pode reordenar.
-
----------------------------------------------------------------------
-✅ TASK 62 — BOTÃO "OUVINDO AGORA" NA TOOLBAR
----------------------------------------------------------------------
-Adicionado botão #dt-ouvindo na toolbar (ícone de play em círculo, antes de Favoritas).
-Abre a página "Ouvindo Agora" mesmo sem música tocando — sem o lastTrackData não
-preenche os dados da faixa, mas abre diretamente no catálogo/playlists. No mobile
-abre na coluna direita (catálogo) quando não há música tocando. window.openNpPage
-exposto globalmente junto com closeNpPage.
-
-criar insigths sobe as tierlists, seja muito criativo nessa hora
-
-anotar ou pegar da api do spotify as musicas e as playlists e albuns escutados e criar insgiths sobre isso tambem igual a retrospectiva lá e aqueles negocios mensais que tinham tambem que o spotify infelizmente tirou, e esses insigths sobre coisas escutadas quero que seja uma aba esclusita, tipo ja tem a de painel, tem as duas de insights que são dentro uma da outra e quero que tenha uma terceira, que inclusive de pra trocar por aquele botão ali que alterna de painel pra insights
+js/gemini.js: fila automática de todas as faixas (playlist ativa primeiro),
+t.gai=string[] e t.gai_pct=[[genre,pct],...]. rows() e gráfico usam (t.gai||t.ge).
+Donut SVG animado canto inferior direito mostra % de progresso. Modal em tempo
+real com faixas classificadas + na fila + item atual com spinner. Botão "Gênero IA"
+no dropdown Análises. Chips exibem gênero + %. Inicia automaticamente se houver
+chave salva e faixas pendentes. Rate limit 4.3s entre requests (Gemini free 15 RPM).
