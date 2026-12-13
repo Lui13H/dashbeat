@@ -866,7 +866,7 @@ function _updateModalLive(){
     ? '<div class="gm-modal-keys">' + _visibleW.map(w => {
         let lbl, tip, cls;
         const isReserve = w.keySlot >= _activeKeyCount;
-        const kl = w.keyNum ? `_${w.keyNum}` : w.keySlot + 1;
+        const kl = w.keyNum ? `key${w.keyNum}` : `key${w.keySlot + 1}`;
         if (_donutState === 'done'){
           lbl = '✅'; tip = 'Concluído'; cls = 'gm-key-done';
         } else if (isReserve){
