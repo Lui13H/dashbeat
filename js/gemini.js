@@ -244,7 +244,8 @@ async function _processNext(w){
         w.timer = setTimeout(() => _processNext(w), wait);
       }
     } else if (err.code === 'no-key-slot'){
-      /* chave 2 não configurada no Vercel — desativa worker 1 silenciosamente */
+      /* slot sem chave — devolve a faixa à fila e desativa o worker */
+      _queue.unshift(failed);
       w.daily = true;
     } else if (err.code === 'invalid-key'){
       _stopQueue();
