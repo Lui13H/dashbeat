@@ -224,6 +224,7 @@ async function _processNext(w){
     if (err.code === 'rate-limit'){
       /* devolve a faixa ao topo da fila para o outro worker tentar */
       _queue.unshift(failed);
+      w.seen = true; /* 429 prova que a chave existe — chip aparece mesmo sem sucesso ainda */
       w.retries++;
       const isDaily = w.retries >= 4 || (err.geminiMsg && /day|daily|quota/i.test(err.geminiMsg));
       if (isDaily){
