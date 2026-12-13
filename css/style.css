@@ -1243,10 +1243,12 @@ body.npm-page-open header.top{position:relative;z-index:960}
 #gm-donut.gm-donut-done{border-color:hsla(var(--h),65%,52%,.5);box-shadow:0 0 16px hsla(var(--h),65%,40%,.35)}
 @keyframes gm-spin{to{transform:rotate(360deg)}}
 /* modal IA em tempo real */
-.gm-modal-body{overflow:hidden}
+.gm-modal-body{padding-bottom:4px}
+.gm-modal-col .fl-genre-row{flex-wrap:nowrap;overflow:hidden;margin-top:2px}
+.gm-modal-col .fl-genre-chip{max-width:none;flex-shrink:0}
 .gm-modal-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px}
 .gm-modal-col{display:flex;flex-direction:column}
-.gm-modal-col-scroll-queue,.gm-modal-col-scroll-done{height:45vh;overflow-y:auto;padding-right:4px}
+.gm-modal-col-scroll-queue,.gm-modal-col-scroll-done{height:44vh;overflow-y:scroll;padding-right:4px}
 .gm-modal-stats{display:flex;align-items:center;gap:14px;padding:0 0 14px;border-bottom:1px solid var(--line);margin-bottom:12px}
 .gm-modal-donut-wrap{position:relative;flex-shrink:0;width:64px;height:64px;display:flex;align-items:center;justify-content:center}
 .gm-modal-donut-wrap svg{position:absolute}

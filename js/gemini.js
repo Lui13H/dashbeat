@@ -128,7 +128,9 @@ let _running  = false;
 let _paused   = false;
 let _retries  = 0;
 let _qTimer   = null;
-const RATE_MS = 4300; // seguro abaixo do limite free (15 RPM)
+let _reqStart = 0;    // timestamp início da requisição atual
+let _avgMs    = 8000; // média móvel do tempo total por faixa (req + delay)
+const RATE_MS = 5000; // delay mínimo entre requisições (60s/12req = margem segura)
 
 function _buildQueue(){
   /* playlist ativa primeiro, depois restante do catálogo — sem repetir já classificados */
@@ -159,11 +161,15 @@ async function _processNext(){
   if (!_queue.length){ _finish(); return; }
 
   _current = _queue[0];
+  _reqStart = Date.now();
   _updateDonut();
   _updateModalLive();
 
   try {
     const pairs = await classifyApi(_current.artist, _current.title);
+    /* atualiza média móvel com tempo real (req + delay) */
+    const elapsed = Date.now() - _reqStart;
+    _avgMs = Math.round(_avgMs * 0.75 + (elapsed + RATE_MS) * 0.25);
     _applyResult(_current, pairs);
     _queue.shift();
     _retries = 0;
@@ -176,7 +182,7 @@ async function _processNext(){
     _current = null;
     if (err.code === 'rate-limit'){
       _retries++;
-      const wait = Math.min(15000 * _retries, 60000);
+      const wait = Math.min(20000 * _retries, 90000);
       _updateDonut('limit');
       _qTimer = setTimeout(_processNext, wait);
     } else if (err.code === 'invalid-key'){
@@ -388,7 +394,7 @@ function _updateModalLive(){
         <div class="gm-modal-status">${statusTxt}</div>
         <div class="gm-modal-counts">${doneN} de ${all} faixas classificadas</div>
         ${all - doneN > 0 && _running && !_paused
-          ? `<div class="gm-modal-eta">Estimativa: ~${Math.ceil((all - doneN) * RATE_MS / 60000)} min restantes</div>`
+          ? `<div class="gm-modal-eta">Estimativa: ~${Math.ceil((all - doneN) * _avgMs / 60000)} min restantes</div>`
           : ''}
       </div>
     </div>
