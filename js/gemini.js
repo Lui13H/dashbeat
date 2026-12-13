@@ -80,8 +80,12 @@ async function classifyApi(artist, title){
   if (res.status === 400) throw Object.assign(new Error('invalid-key'), {code:'invalid-key'});
   if (!res.ok)            throw Object.assign(new Error('api-error'),   {code:'api-error'});
 
-  const data  = await res.json();
-  const text  = (data.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+  const data = await res.json();
+  /* proxy retorna { text }, chamada direta retorna resposta bruta do Gemini */
+  const text = (_useProxy()
+    ? (data.text || '')
+    : (data.candidates?.[0]?.content?.parts?.[0]?.text || '')
+  ).trim();
   const match = text.match(/\[[\s\S]*?\]/);
   if (!match) throw Object.assign(new Error('parse'), {code:'parse'});
 
