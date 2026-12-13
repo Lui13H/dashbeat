@@ -439,7 +439,9 @@ async function _processNext(w){
   /* lite só processa itens frescos — aguarda quando encontra reclassify */
   if (w.model === 'lite' && _queue.length && _queue[0]._reclassify){
     w.current = null; w.state = 'daily'; w.inProgress = false;
-    /* flash vai processar via flashTimer — não finalizar */
+    /* se flash desta chave já está daily, o Lite nunca vai adiantar aqui — promove */
+    if (w.dailyFlash && _queue.every(i => i._reclassify) && w.keySlot === _activeKeyCount - 1)
+      _promoteReserveKey();
     _updateDonut(); _updateModalLive();
     return;
   }
@@ -536,6 +538,8 @@ async function _processNext(w){
             else startQueue();
           }, retryMs);
           _saveDailyState();
+          /* se só resta refino Flash, o Lite não adianta — promove já */
+          if (_queue.every(i => i._reclassify) && w.keySlot === _activeKeyCount - 1) _promoteReserveKey();
           w.model = 'lite'; w.state = 'idle';
           _updateDonut(); _updateModalLive();
           w.inProgress = false;
