@@ -1078,9 +1078,10 @@ function _waitCatalogThenStart(attempts){
   const reclassify = T.filter(t => t.gai && t.gaiModel === 'lite').length;
   if (pending > 0 || reclassify > 0) startQueue();
   else {
-    /* tudo classificado: atualiza GT/GCOUNT (baseados em IA) e redesenha */
+    /* tudo classificado: atualiza todos os stats (GT/GCOUNT/IS/CHI) e redesenha inclusive insights */
     if (typeof _recomputeStats === 'function') _recomputeStats();
-    if (typeof render === 'function') render();
+    if (typeof _refreshViews === 'function') _refreshViews();
+    else if (typeof render === 'function') render();
   }
 }
 

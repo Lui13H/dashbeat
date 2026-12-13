@@ -3197,12 +3197,26 @@ function evoBuild(R){
   evo.phaseCache = null;
   const sorted = [...R].sort((a, b) => tPos(a) - tPos(b)), idx = new Map();
   if (evo.mode === "genre"){
-    /* modo gênero: só categorias (metal/rock/…), ponderado por getTrackGenres */
+    /* modo gênero: mesma lógica de agrupamento do card 06 (BUCKET_FALLBACK + MIN_BUCKET) */
+    /* 1. pré-computa totais brutos para decidir merge/outros */
+    const rawTotals = new Map(); let withG = 0;
+    for (const t of sorted){ const gs = getTrackGenres(t); if (gs.length) withG++; for (const [g, w] of gs){ const r = genreToRoot(g); if (r) rawTotals.set(r, (rawTotals.get(r)||0) + w); } }
+    const EVO_FALLBACK = {punk: "rock", blues: "rock", folk: "country", classical: null};
+    const MIN_B = Math.max(3, Math.ceil(withG * 0.01));
+    /* catRemap: root → categoria final (ou null = outros) */
+    const catRemap = new Map();
+    for (const [root, w] of rawTotals){
+      if (w >= MIN_B){ catRemap.set(root, root); continue; }
+      const fb = Object.prototype.hasOwnProperty.call(EVO_FALLBACK, root) ? EVO_FALLBACK[root] : null;
+      catRemap.set(root, fb && rawTotals.get(fb) >= MIN_B ? fb : null);
+    }
+    /* 2. por faixa, acumula na categoria final */
     sorted.forEach((t, posIdx) => {
       const catW = new Map();
       for (const [g, w] of getTrackGenres(t)){
         const root = genreToRoot(g);
-        if (root) catW.set(root, (catW.get(root)||0) + w);
+        const cat = root ? catRemap.get(root) : null;
+        catW.set(cat || "outros", (catW.get(cat || "outros")||0) + w);
       }
       for (const [k, w] of catW){
         if (!idx.has(k)) idx.set(k, {ix: [], wx: []});
@@ -3248,7 +3262,7 @@ function evoReset(){ evoTop(EVO_DEFAULT); }
 function evoSel(){ if (!evo.sel[evo.mode]) evoReset(); return evo.sel[evo.mode]; }
 const evoColor = k => evoCol(evo.slot[evo.mode].get(k));
 const EVO_SPLIT = 25;
-const evoOptHtml = s => { const on = evoSel().has(s.k); return `<button type="button" class="evo-opt${on ? " on" : ""}" data-k="${esc(s.k)}" aria-pressed="${on}"${on ? ` style="--sc:${evoColor(s.k)}"` : ""}>${on ? "<i></i>" : ""}${esc(evoName(s.k))}<em>${s.c}</em></button>`; };
+const evoOptHtml = s => { const on = evoSel().has(s.k); const cnt = s.wx ? Math.round(s.c) : s.c; return `<button type="button" class="evo-opt${on ? " on" : ""}" data-k="${esc(s.k)}" aria-pressed="${on}"${on ? ` style="--sc:${evoColor(s.k)}"` : ""}>${on ? "<i></i>" : ""}${esc(evoName(s.k))}<em>${cnt}</em></button>`; };
 let _evoHidden = []; // itens cortados pelas 2 linhas + singles — atualizado em evoPanels
 let _panelInsTopics = new Set(); // panelCard topics que existem em alguma regra — atualizado em buildCards
 let _panelScrollY = 0; // scroll do painel salvo ao sair para insights
@@ -3702,7 +3716,7 @@ function drawEvo(){
     const t = evo.R[i];
     const rows = shown.map((k, j) => [k, cum[j][i], evoCol(evo.slot[evo.mode].get(k))]).sort((p, q) => q[1] - p[1]);
     showTip(`<div class="eyebrow">Adição #${tPos(t)}</div><div class="t">${esc(t.title)}</div><div class="k"><span>${esc(t.artist)}</span></div>${rows.length ? "<hr>" : ""}
-      ${rows.slice(0, 12).map(([k, v, col]) => `<div class="k"><span><i style="display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:7px;vertical-align:middle;background:${col}"></i>${esc(evoName(k))}</span><b>${v}</b></div>`).join("")}${rows.length > 12 ? `<div class="k"><span>+ ${rows.length - 12} linhas</span></div>` : ""}`, e);
+      ${rows.slice(0, 12).map(([k, v, col]) => `<div class="k"><span><i style="display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:7px;vertical-align:middle;background:${col}"></i>${esc(evoName(k))}</span><b>${Math.round(v)}</b></div>`).join("")}${rows.length > 12 ? `<div class="k"><span>+ ${rows.length - 12} linhas</span></div>` : ""}`, e);
   };
   s.addEventListener("pointermove", at);
   s.addEventListener("pointerleave", () => { hot.style.display = "none"; hideTip(); });
@@ -4526,11 +4540,11 @@ rule(() => {
 rule(() => {
   if (!IS.journey || !CHI || CHI.length < 2) return null;
   const nc = CHI.length;
-  const topArtByChap = CHI.map(c => c.top[0] && c.top[0][0] ? c.top[0][0] : "?");
+  const topArtByChap = CHI.map(c => c.top && c.top[0] ? c.top[0] : "?");
   if (new Set(topArtByChap).size < 2) return null;
   const first = topArtByChap[0], last = topArtByChap[nc - 1];
   const li = [];
-  li.push(`<li>A playlist se divide em ${B(`${nc} fases`)}: ${CHI.slice(0, 3).map(c => `${B(esc(c.name))} (${nf(c.seg.length)} faixas, liderada por ${esc(c.top[0][0])})`).join("; ")}${nc > 3 ? "…" : ""}.</li>`);
+  li.push(`<li>A playlist se divide em ${B(`${nc} fases`)}: ${CHI.slice(0, 3).map(c => `${B(esc(c.name))} (${nf(c.seg.length)} faixas, liderada por ${esc(c.top[0])})`).join("; ")}${nc > 3 ? "…" : ""}.</li>`);
   if (first !== last) li.push(`<li>O gosto evoluiu: começou em ${B(esc(first))} e hoje respira ${B(esc(last))}.</li>`);
   const labels = CHI.map(c => c.name.split(" ").slice(0, 2).join(" "));
   return {kind: "pl", theme: 1, score: 55, evoCard: true,
