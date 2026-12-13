@@ -345,16 +345,21 @@ function _updateModalLive(){
     `<span class="fl-genre-chip fl-genre-ai">${_e(g)}${p ? `<b> ${p}%</b>` : ''}</span>`
   ).join('');
 
-  /* próximas na fila (máx 8) */
-  const nextItems = _queue.slice(0, 8).map(t =>
+
+  /* preserva scroll de cada coluna antes de substituir o HTML */
+  const _qSc = _modalBody.querySelector('.gm-modal-col-scroll-queue')?.scrollTop || 0;
+  const _dSc = _modalBody.querySelector('.gm-modal-col-scroll-done')?.scrollTop  || 0;
+
+  /* próximas na fila — mostra todas */
+  const allNextItems = _queue.map((t, i) =>
     `<div class="gm-ml-row gm-ml-pending">
-      <span class="gm-ml-num">#${t.n}</span>
+      <span class="gm-ml-num">${i + 1}</span>
       <span class="gm-ml-info"><b>${_e(t.title)}</b> <span>${_e(t.artist)}</span></span>
     </div>`
-  ).join('') + (_queue.length > 8 ? `<div class="gm-ml-more">+ mais ${_queue.length - 8} na fila</div>` : '');
+  ).join('');
 
-  /* já classificadas (máx 20) */
-  const doneItems = _done.slice(0, 20).map(({t, pairs}) =>
+  /* já classificadas — mostra todas (mais recentes primeiro) */
+  const allDoneItems = _done.map(({t, pairs}) =>
     `<div class="gm-ml-row gm-ml-done">
       <span class="gm-ml-num">#${t.n}</span>
       <div class="gm-ml-info"><b>${_e(t.title)}</b> <span>${_e(t.artist)}</span>
@@ -386,8 +391,26 @@ function _updateModalLive(){
       <span class="gm-ml-spinner"></span>
       <div class="gm-ml-info"><b>${_e(_current.title)}</b> <span>${_e(_current.artist)}</span></div>
     </div>` : ''}
-    ${_queue.length ? `<div class="gm-ml-section">Na fila</div>${nextItems}` : ''}
-    ${_done.length  ? `<div class="gm-ml-section">Já classificadas</div>${doneItems}` : ''}`;
+    <div class="gm-modal-cols">
+      <div class="gm-modal-col">
+        <div class="gm-ml-section">Na fila (${_queue.length})</div>
+        <div class="gm-modal-col-scroll-queue">
+          ${allNextItems || '<div class="gm-ml-more">Fila vazia</div>'}
+        </div>
+      </div>
+      <div class="gm-modal-col">
+        <div class="gm-ml-section">Classificadas (${_done.length})</div>
+        <div class="gm-modal-col-scroll-done">
+          ${allDoneItems || '<div class="gm-ml-more">Nenhuma ainda</div>'}
+        </div>
+      </div>
+    </div>`;
+
+  /* restaura scroll */
+  const qEl = _modalBody.querySelector('.gm-modal-col-scroll-queue');
+  const dEl = _modalBody.querySelector('.gm-modal-col-scroll-done');
+  if (qEl) qEl.scrollTop = _qSc;
+  if (dEl) dEl.scrollTop = _dSc;
 
   _syncPauseBtn();
 }
