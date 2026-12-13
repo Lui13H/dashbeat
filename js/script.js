@@ -4423,9 +4423,9 @@ rule(() => {
   const [g1, n1] = GCOUNT[0], f1 = n1 / GT.length;
   const top = GCOUNT.slice(0, 5).map(([k, c]) => {
     const art = [...groupBy(GT.filter(t => getTrackGenreNames(t).includes(k)), "artist")].sort((a, b) => b[1].length - a[1].length)[0];
-    return {k, c, artist: art ? art[0] : ""};
+    return {k, c: Math.round(c), artist: art ? art[0] : ""};
   });
-  const solo = GCOUNT.filter(([, c]) => c < 2).length;
+  const solo = GCOUNT.filter(([, c]) => Math.round(c) < 2).length;
   return {extra: true, kind: "cat", theme: 4, score: 80, wide: true,
     title: f1 >= .4 ? `${g1} domina a playlist` : f1 >= .2 ? `${g1} lidera, mas tem companhia` : `${nf(GCOUNT.length)} gêneros e nenhum dominante`,
     body: `<ul><li>${B(`${g1} aparece em ${pc0(n1, GT.length)} das faixas`)} com gênero classificado pela IA.</li>

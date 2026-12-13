@@ -535,6 +535,7 @@ async function _processNext(w){
     _updateDonut();
     _updateModalLive();
     if (typeof render === 'function') render();
+    _scheduleStatsRefresh();
     w.inProgress = false;
     w.timer = setTimeout(() => _processNext(w), RATE_MS);
 
@@ -1066,6 +1067,17 @@ async function _prefetchKeyCount(){
   _updateModalLive();
 }
 
+let _statsRefreshTimer = null;
+function _scheduleStatsRefresh(){
+  if (_statsRefreshTimer) clearTimeout(_statsRefreshTimer);
+  _statsRefreshTimer = setTimeout(() => {
+    _statsRefreshTimer = null;
+    if (typeof _recomputeStats === 'function') _recomputeStats();
+    if (typeof _refreshViews === 'function') _refreshViews();
+    else if (typeof render === 'function') render();
+  }, 2000);
+}
+
 function _waitCatalogThenStart(attempts){
   const T = window.T || [];
   if (T.length === 0){
@@ -1074,15 +1086,11 @@ function _waitCatalogThenStart(attempts){
   }
   hydrate(); // re-hidrata agora que T está populado
   _buildQueue(); // popula _done do cache independente de haver fila
+  /* atualiza stats/insights imediatamente com os dados já cacheados */
+  _scheduleStatsRefresh();
   const pending    = T.filter(t => !t.gai).length;
   const reclassify = T.filter(t => t.gai && t.gaiModel === 'lite').length;
   if (pending > 0 || reclassify > 0) startQueue();
-  else {
-    /* tudo classificado: atualiza todos os stats (GT/GCOUNT/IS/CHI) e redesenha inclusive insights */
-    if (typeof _recomputeStats === 'function') _recomputeStats();
-    if (typeof _refreshViews === 'function') _refreshViews();
-    else if (typeof render === 'function') render();
-  }
 }
 
 async function _init(){
