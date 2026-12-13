@@ -343,7 +343,7 @@ function dataset(scope, opts = {}){
   const ym = new Map(); for (const r of dated) ym.set(r.year, (ym.get(r.year) || 0) + 1);
   d.peak = [...ym].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0] || null;
   const gm = new Map(); let wg = 0;
-  for (const r of R){ if (r.ge && r.ge.length){ wg++; for (const g of new Set(r.ge)) gm.set(g, (gm.get(g) || 0) + 1); } }
+  for (const r of R){ const gs = getTrackGenres(r); if (gs.length){ wg++; for (const [g,w] of gs) gm.set(g,(gm.get(g)||0)+w); } }
   d.withGenre = wg; d.genres = [...gm].sort((a, b) => b[1] - a[1] || coll.compare(a[0], b[0]));
   const k = 6; d.chap = [];
   if (N >= 30){

@@ -182,7 +182,7 @@ const isFavTrack = t => { const e = tagsEntry(t); return !!(e && e.f); };
 const isFavBand = band => { const e = TAGS.bandas[String(band).toLowerCase()]; return !!(e && e.f); };
 const isFavAlbum = album => { const e = TAGS.albuns[String(album).toLowerCase()]; return !!(e && e.f); };
 const isFavGenre = genre => { const e = TAGS.generos[String(genre).toLowerCase()]; return !!(e && e.f); };
-const isFavT = t => isFavTrack(t) || (t.bands || []).some(isFavBand) || isFavAlbum(t.album) || (t.ge || []).some(isFavGenre);
+const isFavT = t => isFavTrack(t) || (t.bands || []).some(isFavBand) || isFavAlbum(t.album) || getTrackGenreNames(t).some(isFavGenre);
 const trackTagsOf = t => { const e = tagsEntry(t); return (e && e.t) || []; };
 const bandTagsOf = band => { const e = TAGS.bandas[String(band).toLowerCase()]; return (e && e.t) || []; };
 const trackHasTagVal = (t, tag) => trackTagsOf(t).includes(tag) || (t.bands || []).some(b => bandTagsOf(b).includes(tag));
@@ -362,6 +362,37 @@ const GENRE_ROOT_RULES = [
 ];
 function rootGenre(genres){ const s = (genres||[]).join(" ").toLowerCase(); for (const [r,re] of GENRE_ROOT_RULES) if (re.test(s)) return r; return null; }
 function genreToRoot(g){ g = (g||"").toLowerCase(); for (const [r,re] of GENRE_ROOT_RULES) if (re.test(g)) return r; return null; }
+/* ---- helpers para gênero por IA (Gemini) -------------------------------- */
+function gTitleCase(s){
+  return (s||"").replace(/\b\w+/g, w => w.length <= 2 ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
+}
+const _GNORM = {
+  "bay area thrash metal":"Thrash Metal","bay area metal":"Thrash Metal","bay area":  "Thrash Metal",
+  "nu-metal":"Nu Metal","nu metal":"Nu Metal","numetal":"Nu Metal",
+  "nwobhm":"NWOBHM","n.w.o.b.h.m.":"NWOBHM",
+  "american metal":"Heavy Metal","american heavy metal":"Heavy Metal",
+  "crossover thrash":"Crossover Thrash","progressive metal":"Progressive Metal",
+};
+function normGenre(g){
+  const lo = (g||"").toLowerCase().trim();
+  return _GNORM[lo] || gTitleCase(lo);
+}
+/* [[genre, weight], ...] — IA (gai_pct) > Spotify (t.ge); duplicados mesclados */
+function getTrackGenres(t){
+  if (t.gai_pct && t.gai_pct.length){
+    const total = t.gai_pct.reduce((s,[,p]) => s + (p||0), 0) || 1;
+    const m = new Map();
+    for (const [g,p] of t.gai_pct){ const n = normGenre(g); m.set(n, (m.get(n)||0) + (p||0)/total); }
+    return [...m];
+  }
+  if (t.ge && t.ge.length){
+    const w = 1/t.ge.length, m = new Map();
+    for (const g of t.ge) m.set(gTitleCase(g), w);
+    return [...m];
+  }
+  return [];
+}
+function getTrackGenreNames(t){ return getTrackGenres(t).map(([g]) => g); }
 /* coluna 7 (opcional): dados extras que vêm de graça na resposta do Spotify —
    x explícita (0/1) · ty tipo do lançamento (album/single/compilation) · tn nº da faixa no álbum ·
    tt total de faixas do álbum · aid IDs dos artistas */
@@ -458,8 +489,8 @@ function _recomputeStats(){
   IS_TOP = IS.art.length ? IS.art[0].k : "";
   CHI = _computeCHI();
   MT = _activeT.filter(t => t.m && t.m.x !== undefined);
-  GT = _activeT.filter(t => t.ge && t.ge.length);
-  GCOUNT = (() => { const m = new Map(); for (const t of GT) for (const g of t.ge) m.set(g, (m.get(g) || 0) + 1); return [...m].sort((a, b) => b[1] - a[1]); })();
+  GT = _activeT.filter(t => getTrackGenres(t).length > 0);
+  GCOUNT = (() => { const m = new Map(); for (const t of GT) for (const [g,w] of getTrackGenres(t)) m.set(g,(m.get(g)||0)+w); return [...m].sort((a,b) => b[1]-a[1]); })();
 }
 function _refreshViews(){
   render();
@@ -579,7 +610,7 @@ function rows(useBand = true, useAlbum = true, useGenre = true, useTime = true, 
                        (!useBand || !state.bands.size || t.bands.some(b => state.bands.has(b))) &&
                        (!useAlbum || !state.albums.size || state.albums.has(t.album)) &&
                        (!useYear || !state.years.size || state.years.has(t.year)) &&
-                       (!useGenre || !state.genres.size || ((t.gai || t.ge) && (t.gai || t.ge).some(g => state.genres.has(g)))) &&
+                       (!useGenre || !state.genres.size || getTrackGenreNames(t).some(g => state.genres.has(g))) &&
                        (!useTags || !state.tags.size || (state.tags.has("♥") && isFavT(t)) || [...state.tags].filter(x => x !== "♥").some(tag => trackHasTagVal(t, tag))));
 }
 const bandEnabled = () => true;
@@ -2057,7 +2088,7 @@ function renderRank(){
 /* ---------------- chart 5: genres · chart 6: track profile ---------------- */
 const capFirst = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 function genreTip(g){
-  const R = rows(true, true, false).filter(t => t.ge && t.ge.includes(g));
+  const R = rows(true, true, false).filter(t => getTrackGenreNames(t).includes(g));
   const arts = [...groupBy(R, "artist")].map(([k, rs]) => [k, rs.length]).sort((a, b) => b[1] - a[1] || coll.compare(a[0], b[0]));
   return `<div class="eyebrow">Gênero</div><div class="t">${esc(capFirst(g))}</div>
     <div class="k"><span>Faixas</span><b>${R.length}</b></div><hr><div class="eyebrow">Artistas</div>
@@ -2355,39 +2386,43 @@ function renderDecades(){
 }
 function renderGenres(){
   const base = rows(true, true, false), el = $("#genres");
-  const missing = STORE ? base.filter(t => !t.gs).length : 0;
-  const withG = base.filter(t => (t.gai || t.ge) && (t.gai || t.ge).length).length;
-  // Build buckets: each track counted once per bucket, sub-genres counted per occurrence
-  const buckets = new Map(); // bucket → { trackNs: Set, subs: Map<genre, Set<trackN>> }
-  const orphans = new Map(); // genres without a bucket → Set<trackN>
+  const missing = base.filter(t => !t.gai_pct?.length).length;
+  const withG = base.filter(t => getTrackGenres(t).length > 0).length;
+  // Buckets ponderados: cada faixa contribui com seu peso (gai_pct/total) por gênero
+  const buckets = new Map(); // bucket → { trackNs: Set, weight: float, subs: Map<genre, { trackNs: Set, weight: float }> }
+  const orphans = new Map(); // genre → { trackNs: Set, weight: float }
   for (const t of base){
-    for (const g of (t.gai || t.ge) || []){
+    for (const [g, w] of getTrackGenres(t)){
       const root = genreToRoot(g);
-      const store = root ? buckets : orphans;
-      const key = root || g;
-      if (!store.has(key)) store.set(key, root ? { trackNs: new Set(), subs: new Map() } : new Set());
       if (root){
+        if (!buckets.has(root)) buckets.set(root, { trackNs: new Set(), weight: 0, subs: new Map() });
         const b = buckets.get(root);
-        b.trackNs.add(t.n);
-        if (!b.subs.has(g)) b.subs.set(g, new Set());
-        b.subs.get(g).add(t.n);
+        b.trackNs.add(t.n); b.weight += w;
+        if (!b.subs.has(g)) b.subs.set(g, { trackNs: new Set(), weight: 0 });
+        const s = b.subs.get(g); s.trackNs.add(t.n); s.weight += w;
       } else {
-        orphans.get(g).add(t.n);
+        if (!orphans.has(g)) orphans.set(g, { trackNs: new Set(), weight: 0 });
+        const o = orphans.get(g); o.trackNs.add(t.n); o.weight += w;
       }
     }
   }
-  // bucket com poucas faixas → migra pra bucket relacionado (se existir) ou cai em Outros
   const BUCKET_FALLBACK = {punk: "rock", blues: "rock", folk: "country", classical: null};
   const MIN_BUCKET = Math.max(3, Math.ceil(withG * 0.01));
   for (const [root, data] of [...buckets]){
-    if (data.trackNs.size >= MIN_BUCKET) continue;
+    if (data.weight >= MIN_BUCKET) continue;
     const fb = Object.prototype.hasOwnProperty.call(BUCKET_FALLBACK, root) ? BUCKET_FALLBACK[root] : null;
-    const target = fb && buckets.has(fb) && buckets.get(fb).trackNs.size >= MIN_BUCKET ? buckets.get(fb) : null;
+    const target = fb && buckets.has(fb) && buckets.get(fb).weight >= MIN_BUCKET ? buckets.get(fb) : null;
     if (target){
-      for (const n of data.trackNs) target.trackNs.add(n);
-      for (const [g, ns] of data.subs) target.subs.set(g, ns);
+      for (const n of data.trackNs) target.trackNs.add(n); target.weight += data.weight;
+      for (const [g, sd] of data.subs){
+        if (!target.subs.has(g)) target.subs.set(g, { trackNs: new Set(), weight: 0 });
+        const ts = target.subs.get(g); for (const n of sd.trackNs) ts.trackNs.add(n); ts.weight += sd.weight;
+      }
     } else {
-      for (const [g, ns] of data.subs) orphans.set(g, ns);
+      for (const [g, sd] of data.subs){
+        if (!orphans.has(g)) orphans.set(g, { trackNs: new Set(), weight: 0 });
+        const to = orphans.get(g); for (const n of sd.trackNs) to.trackNs.add(n); to.weight += sd.weight;
+      }
     }
     buckets.delete(root);
   }
@@ -2399,34 +2434,33 @@ function renderGenres(){
   const hasSel = state.genres.size > 0;
   const sortedBuckets = [...buckets]
     .map(([k, v]) => {
-      // agrupa sub-gêneros com as EXATAS mesmas faixas (serializa o Set pra comparar)
       const tGroups = new Map();
-      for (const [g, ns] of v.subs){
-        const tKey = [...ns].sort((a,b) => a-b).join(",");
+      for (const [g, sd] of v.subs){
+        const tKey = [...sd.trackNs].sort((a,b) => a-b).join(",");
         if (!tGroups.has(tKey)) tGroups.set(tKey, []);
-        tGroups.get(tKey).push({k: g, value: ns.size});
+        tGroups.get(tKey).push({k: g, value: sd.weight, trackNs: sd.trackNs});
       }
       const subs = [...tGroups.values()].map(group => {
         if (group.length === 1) return group[0];
-        // múltiplos gêneros idênticos: mescla o nome
         const names = group.map(s => s.k).sort((a,b) => a.length - b.length);
         const combined = names.map(capFirst).join(" / ");
-        return { k: group[0].k, value: group[0].value, label: combined.length <= 36 ? combined : capFirst(names[0]) };
+        return { k: group[0].k, value: group.reduce((s,x) => s+x.value,0), trackNs: group[0].trackNs,
+          label: combined.length <= 36 ? combined : capFirst(names[0]) };
       }).sort((a,b) => b.value - a.value || coll.compare(a.k, b.k));
-      return [k, { count: v.trackNs.size, subs }];
+      return [k, { count: v.weight, trackNs: v.trackNs, subs }];
     })
     .sort((a,b) => b[1].count - a[1].count);
   const orphanGroups = new Map();
-  for (const [g, ns] of orphans){
-    const tKey = [...ns].sort((a,b) => a-b).join(",");
+  for (const [g, od] of orphans){
+    const tKey = [...od.trackNs].sort((a,b) => a-b).join(",");
     if (!orphanGroups.has(tKey)) orphanGroups.set(tKey, []);
-    orphanGroups.get(tKey).push({k: g, value: ns.size});
+    orphanGroups.get(tKey).push({k: g, value: od.weight, trackNs: od.trackNs});
   }
   const sortedOrphans = [...orphanGroups.values()].map(group => {
     if (group.length === 1) return group[0];
     const names = group.map(s => s.k).sort((a,b) => a.length - b.length);
     const combined = names.map(capFirst).join(" / ");
-    return { k: group[0].k, value: group[0].value, label: combined.length <= 36 ? combined : capFirst(names[0]) };
+    return { k: group[0].k, value: group.reduce((s,x) => s+x.value,0), label: combined.length <= 36 ? combined : capFirst(names[0]) };
   }).sort((a,b) => b.value - a.value || coll.compare(a.k, b.k));
   const maxCount = Math.max(...sortedBuckets.map(([,d]) => d.count), ...sortedOrphans.map(o => o.value), 1);
   const totalBuckets = sortedBuckets.length + (sortedOrphans.length ? 1 : 0);
@@ -2469,7 +2503,7 @@ function renderGenres(){
       html += `<div class="row genre-bucket${bucketSel ? " sel" : ""}" data-bucket="${esc(focusKey)}">
         <span class="rk">${focusRk}</span><span class="bucket-tog">▾</span>
         <span class="nm">${focusLabel}</span>
-        <span class="vl">${focusCount}<small>${pct(focusCount, withG)}</small></span>
+        <span class="vl">${Math.round(focusCount)}<small>${pct(focusCount, withG)}</small></span>
         <div class="tr"><div class="fl" style="${gFlBg((focusCount/maxCount)*100, focusHue)}"></div></div></div>`;
       const subMax = focusSubs[0]?.value || 1;
       html += `<div class="genre-subs-grid">`;
@@ -2477,7 +2511,7 @@ function renderGenres(){
         const sel = state.genres.has(s.k);
         html += `<div class="row genre-sub${sel ? " sel" : ""}${hasSel && !sel ? " dim" : ""}" data-genre="${esc(s.k)}">
           <span class="nm">${esc(s.label || capFirst(s.k))}</span>
-          <span class="vl">${s.value}<small>${pct(s.value, withG)}</small></span>
+          <span class="vl">${Math.round(s.value)}<small>${pct(s.value, withG)}</small></span>
           <button class="hrt-btn${isFavGenre(s.k) ? " on" : ""}" type="button" data-fav-genre="${esc(s.k)}" aria-label="Favoritar ${esc(s.label || capFirst(s.k))}">${isFavGenre(s.k) ? "♥" : "♡"}</button>
           <div class="tr"><div class="fl" style="${gFlBg((s.value/subMax)*100, subHue)}"></div></div></div>`;
       });
@@ -2501,7 +2535,7 @@ function renderGenres(){
       html += `<div class="row genre-bucket${bucketSel ? " sel" : ""}${hasSel && !bucketSel ? " dim" : ""}" data-bucket="${esc(root)}">
         <span class="rk">${rk}</span><span class="bucket-tog">›</span>
         <span class="nm">${capFirst(root)} <small class="sub-ct">(${visibleSubs.length})</small></span>
-        <span class="vl">${data.count}<small>${pct(data.count, withG)}</small></span>
+        <span class="vl">${Math.round(data.count)}<small>${pct(data.count, withG)}</small></span>
         <div class="tr"><div class="fl" style="${gFlBg((data.count/maxCount)*100, hue)}"></div></div></div>`;
     } else {
       const s = visibleSubs[0];
@@ -2510,7 +2544,7 @@ function renderGenres(){
       html += `<div class="row genre-bucket${sel ? " sel" : ""}${hasSel && !sel ? " dim" : ""}" data-genre="${esc(gKey)}">
         <span class="rk">${rk}</span><span class="bucket-tog"></span>
         <span class="nm">${esc(gLabel)}</span>
-        <span class="vl">${data.count}<small>${pct(data.count, withG)}</small></span>
+        <span class="vl">${Math.round(data.count)}<small>${pct(data.count, withG)}</small></span>
         <button class="hrt-btn${isFavGenre(gKey) ? " on" : ""}" type="button" data-fav-genre="${esc(gKey)}" aria-label="Favoritar ${esc(gLabel)}">${isFavGenre(gKey) ? "♥" : "♡"}</button>
         <div class="tr"><div class="fl" style="${gFlBg((data.count/maxCount)*100, hue)}"></div></div></div>`;
     }
@@ -2524,7 +2558,7 @@ function renderGenres(){
     html += `<div class="genre-group"><div class="row genre-bucket${oBucketSel ? " sel" : ""}${hasSel && !oBucketSel ? " dim" : ""}" data-bucket="__outros__">
       <span class="rk">${rk}</span><span class="bucket-tog">›</span>
       <span class="nm">Outros (${sortedOrphans.length})</span>
-      <span class="vl">${oW}<small></small></span>
+      <span class="vl">${Math.round(oW)}<small></small></span>
       <div class="tr"><div class="fl" style="${gFlBg((oW/maxCount)*100, oHue)}"></div></div></div></div>`;
   }
   el.innerHTML = html;
@@ -3163,7 +3197,7 @@ function evoBuild(R){
   evo.phaseCache = null;
   const sorted = [...R].sort((a, b) => tPos(a) - tPos(b)), idx = new Map();
   sorted.forEach((t, i) => {
-    const rawKeys = evo.mode === "band" ? (t.artist === NI ? [] : (splitArtistsRaw(t.artist).length ? splitArtistsRaw(t.artist) : [t.artist])) : (t.ge || []);
+    const rawKeys = evo.mode === "band" ? (t.artist === NI ? [] : (splitArtistsRaw(t.artist).length ? splitArtistsRaw(t.artist) : [t.artist])) : getTrackGenreNames(t);
     const keys = evo.mode === "genre" ? [...new Set(rawKeys.map(g => genreToRoot(g) || g))] : rawKeys;
     for (const k of keys) (idx.get(k) || idx.set(k, []).get(k)).push(i);
   });
@@ -4337,36 +4371,36 @@ rule(() => {
     kick: [pc0(c.single, M.length), "das faixas vieram de singles ou EPs"]};
 });
 
-// CATÁLOGO · genre profile
-let GT = T.filter(t => t.ge && t.ge.length);
-let GCOUNT = (() => { const m = new Map(); for (const t of GT) for (const g of t.ge) m.set(g, (m.get(g) || 0) + 1); return [...m].sort((a, b) => b[1] - a[1]); })();
+// CATÁLOGO · genre profile (ponderado por IA)
+let GT = T.filter(t => getTrackGenres(t).length > 0);
+let GCOUNT = (() => { const m = new Map(); for (const t of GT) for (const [g,w] of getTrackGenres(t)) m.set(g,(m.get(g)||0)+w); return [...m].sort((a,b) => b[1]-a[1]); })();
 rule(() => {
   if (GT.length < 20 || GCOUNT.length < 2) return null;
   const [g1, n1] = GCOUNT[0], f1 = n1 / GT.length;
   const top = GCOUNT.slice(0, 5).map(([k, c]) => {
-    const art = [...groupBy(GT.filter(t => t.ge.includes(k)), "artist")].sort((a, b) => b[1].length - a[1].length)[0];
-    return {k: capFirst(k), c, artist: art ? art[0] : ""};
+    const art = [...groupBy(GT.filter(t => getTrackGenreNames(t).includes(k)), "artist")].sort((a, b) => b[1].length - a[1].length)[0];
+    return {k, c, artist: art ? art[0] : ""};
   });
-  const solo = GCOUNT.filter(([, c]) => c === 1).length;
+  const solo = GCOUNT.filter(([, c]) => c < 2).length;
   return {extra: true, kind: "cat", theme: 4, score: 80, wide: true,
-    title: f1 >= .4 ? `${capFirst(g1)} domina a playlist` : f1 >= .2 ? `${capFirst(g1)} lidera, mas tem companhia` : `${nf(GCOUNT.length)} gêneros e nenhum dominante`,
-    body: `<ul><li>${B(`${capFirst(g1)} aparece em ${pc0(n1, GT.length)} das faixas`)} com gênero conhecido.</li>
-      <li>${B(`${nf(GCOUNT.length)} gêneros diferentes`)} no total${solo ? `, ${solo} deles com uma faixa só` : ""}.</li></ul>
-      <p class="muted" style="margin-top:10px">O Spotify dá gênero ao artista, não à música: cada faixa conta em todos os gêneros do artista.${GT.length < NN ? ` Base: ${nf(GT.length)} faixas com gênero.` : ""}</p>`,
+    title: f1 >= .4 ? `${g1} domina a playlist` : f1 >= .2 ? `${g1} lidera, mas tem companhia` : `${nf(GCOUNT.length)} gêneros e nenhum dominante`,
+    body: `<ul><li>${B(`${g1} aparece em ${pc0(n1, GT.length)} das faixas`)} com gênero classificado pela IA.</li>
+      <li>${B(`${nf(GCOUNT.length)} gêneros diferentes`)} no total${solo ? `, ${solo} deles com menos de 2 faixas` : ""}.</li></ul>
+      ${GT.length < NN ? `<p class="muted" style="margin-top:8px">Base: ${nf(GT.length)} faixas classificadas.</p>` : ""}`,
     viz: V.topAlb(top), kick: [nf(GCOUNT.length), "gêneros diferentes na playlist"]};
 });
 
 // PLAYLIST · the genre that grew over time
 rule(() => {
   if (!IS.journey || GT.length < 40) return null;
-  const G = BY_PLAYLIST.filter(t => t.ge && t.ge.length), half = Math.floor(G.length / 2);
-  const share = (rs, g) => rs.filter(t => t.ge.includes(g)).length / rs.length;
+  const G = BY_PLAYLIST.filter(t => getTrackGenres(t).length > 0), half = Math.floor(G.length / 2);
+  const share = (rs, g) => rs.filter(t => getTrackGenreNames(t).includes(g)).length / rs.length;
   const a = G.slice(0, half), b = G.slice(half);
   const deltas = GCOUNT.filter(([, c]) => c >= 8).map(([g]) => ({g, from: share(a, g), to: share(b, g)})).map(x => ({...x, d: x.to - x.from})).sort((x, y) => y.d - x.d);
   if (!deltas.length) return null;
   const up = deltas[0], down = deltas[deltas.length - 1];
   if (up.d < .08) return null;
-  const perCh = CHI.map(c => c.seg.filter(t => t.ge && t.ge.includes(up.g)).length);
+  const perCh = CHI.map(c => c.seg.filter(t => getTrackGenreNames(t).includes(up.g)).length);
   return {extra: true, kind: "pl", theme: 0, score: 77,
     title: `${capFirst(up.g)} ganhou espaço com o tempo`,
     body: `<p>Na primeira metade da playlist, ${esc(up.g)} estava em ${B(pc0(up.from, 1))} das faixas; na segunda, em ${B(pc0(up.to, 1))}.${down.d <= -.08 ? ` No caminho contrário, ${esc(down.g)} caiu de ${pc0(down.from, 1)} para ${pc0(down.to, 1)}.` : ""}</p>`,
@@ -4381,7 +4415,7 @@ rule(() => {
   const artsFavAll = [...groupBy(favs, "artist")].map(([k, rs]) => [k, rs.length]).sort((a, b) => b[1] - a[1]);
   const artsFav = artsFavAll.slice(0, 3);
   const nArtsFav = artsFavAll.length;
-  const genFav = favs.flatMap(t => t.ge || []).reduce((m, g) => { m.set(g, (m.get(g) || 0) + 1); return m; }, new Map());
+  const genFav = new Map(); for (const t of favs) for (const [g,w] of getTrackGenres(t)) genFav.set(g,(genFav.get(g)||0)+w);
   const topG = [...genFav].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([g]) => g);
   const decFav = favs.filter(t => t.year !== NI).reduce((m, t) => { const d = Math.floor(t.year / 10) * 10; m.set(d, (m.get(d) || 0) + 1); return m; }, new Map());
   const topD = [...decFav].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([d]) => d + "s");
