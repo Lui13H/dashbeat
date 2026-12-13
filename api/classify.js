@@ -77,7 +77,7 @@ module.exports = async function handler(req, res) {
       body: JSON.stringify({
         systemInstruction,
         contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-        generationConfig: { temperature: 0.1, maxOutputTokens: 512 }
+        generationConfig: { temperature: 0.1, maxOutputTokens: 256, thinkingConfig: { thinkingBudget: 0 } }
       })
     });
 

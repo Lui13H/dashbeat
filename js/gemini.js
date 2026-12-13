@@ -219,6 +219,7 @@ function _finish(){
 }
 
 function startQueue(){
+  if (_running && !_paused) return; // já rodando — não abre segunda fila
   if (!_useProxy() && !getKey()){ showKeyModal(()=>startQueue()); return; }
   _buildQueue();
   if (!_queue.length){ toast('Todas as faixas já estão classificadas'); return; }
