@@ -88,9 +88,10 @@ module.exports = async function handler(req, res) {
     if (upstream.ok && text !== null) {
       return res.status(200).json({ text });
     }
-    /* repassa erros da API (429 rate-limit, 400 invalid key, etc.) sem internals */
+    /* repassa erros da API — inclui message para distinguir RPM vs RPD no cliente */
     const code = data?.error?.code || upstream.status;
-    return res.status(upstream.status).json({ error: `Upstream error ${code}` });
+    const msg  = data?.error?.message || '';
+    return res.status(upstream.status).json({ error: `Upstream error ${code}`, geminiMsg: msg });
 
   } catch (err) {
     return res.status(502).json({ error: 'Upstream request failed' });

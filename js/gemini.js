@@ -76,7 +76,11 @@ async function classifyApi(artist, title){
     });
   }
 
-  if (res.status === 429) throw Object.assign(new Error('rate-limit'),  {code:'rate-limit'});
+  if (res.status === 429){
+    let geminiMsg = '';
+    try { const d = await res.json(); geminiMsg = d.geminiMsg || d.error || ''; } catch(e){}
+    throw Object.assign(new Error('rate-limit'), {code:'rate-limit', geminiMsg});
+  }
   if (res.status === 400) throw Object.assign(new Error('invalid-key'), {code:'invalid-key'});
   if (!res.ok)            throw Object.assign(new Error('api-error'),   {code:'api-error'});
 
@@ -115,6 +119,20 @@ function _pairsToNames(pairs){
 /* ================================================================
    HELPERS
    ================================================================ */
+/* tempo restante até o reset diário do Gemini (04:00 BRT = 07:00 UTC) */
+function _msToReset(){
+  const now   = new Date();
+  const reset = new Date();
+  reset.setUTCHours(7, 0, 0, 0);
+  if (reset <= now) reset.setUTCDate(reset.getUTCDate() + 1);
+  return reset - now;
+}
+function _timeToReset(){
+  const diff = _msToReset();
+  const h = Math.floor(diff / 3_600_000);
+  const m = Math.floor((diff % 3_600_000) / 60_000);
+  return h > 0 ? `${h}h ${m}min` : `${m}min`;
+}
 function _e(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function trackGenres(t){ return t.gai || t.ge || null; }
 
@@ -182,9 +200,18 @@ async function _processNext(){
     _current = null;
     if (err.code === 'rate-limit'){
       _retries++;
-      const wait = Math.min(20000 * _retries, 90000);
-      _updateDonut('limit');
-      _qTimer = setTimeout(_processNext, wait);
+      /* após 4 tentativas (~3 min) sem sucesso = quase certeza de RPD */
+      const isDaily = _retries >= 4 || (err.geminiMsg && /day|daily|quota/i.test(err.geminiMsg));
+      if (isDaily){
+        _updateDonut('daily');
+        _updateModalLive();
+        /* tenta de novo após o reset diário (máx 23h para não travar para sempre) */
+        _qTimer = setTimeout(() => { _retries = 0; _processNext(); }, Math.min(_msToReset(), 23 * 3_600_000));
+      } else {
+        const wait = Math.min(20000 * _retries, 90000);
+        _updateDonut('limit');
+        _qTimer = setTimeout(_processNext, wait);
+      }
     } else if (err.code === 'invalid-key'){
       _stopQueue();
       toast('Chave do Gemini inválida — verifique em ai.google.dev');
@@ -250,7 +277,7 @@ function resumeQueue(){
    DONUT WIDGET (canto inferior direito)
    ================================================================ */
 let _donutEl = null;
-let _donutState = 'idle'; // idle | running | limit | done | error
+let _donutState = 'idle'; // idle | running | limit | daily | done | error
 
 function _createDonut(){
   if (_donutEl) return;
@@ -269,20 +296,22 @@ function _updateDonut(state){
   if (state) _donutState = state;
 
   const all  = (window.T || []).length;
-  const done = all - _queue.length - (_current ? 1 : 0);
+  const done = _done.length;
   const pct  = all ? Math.round((done / all) * 100) : 0;
 
   /* SVG donut: circunferência ≈ 100 com r=15.9 */
   const C = 99.9;
   const dash = (pct / 100) * C;
   const color = _donutState === 'done'  ? 'hsl(var(--h),65%,52%)'
-              : _donutState === 'limit' ? 'hsl(40,80%,55%)'
-              : _donutState === 'error' ? 'hsl(0,70%,55%)'
+              : _donutState === 'limit'  ? 'hsl(40,80%,55%)'
+              : _donutState === 'daily'  ? 'hsl(0,70%,55%)'
+              : _donutState === 'error'  ? 'hsl(0,70%,55%)'
               : 'hsl(var(--h),65%,52%)';
 
   const icon = _donutState === 'done'  ? '✓'
-             : _paused               ? '⏸'
-             : _donutState === 'limit'? '⏳'
+             : _donutState === 'daily'  ? '🚫'
+             : _paused                  ? '⏸'
+             : _donutState === 'limit'  ? '⏳'
              : `${pct}%`;
 
   _donutEl.innerHTML = `
@@ -294,7 +323,7 @@ function _updateDonut(state){
     </svg>
     <span class="gm-donut-label">${icon}</span>`;
 
-  _donutEl.classList.toggle('gm-donut-spin', _running && !_paused && _donutState !== 'limit');
+  _donutEl.classList.toggle('gm-donut-spin', _running && !_paused && _donutState !== 'limit' && _donutState !== 'daily');
   _donutEl.classList.toggle('gm-donut-done', _donutState === 'done');
 }
 
@@ -343,11 +372,12 @@ function _updateModalLive(){
   if (!_modalBody) return;
 
   const all  = (window.T || []).length;
-  const doneN = all - _queue.length - (_current ? 1 : 0);
+  const doneN = _done.length;
   const pct  = all ? Math.round((doneN / all) * 100) : 0;
 
   const statusTxt = !_running ? 'Parado'
     : _paused ? 'Pausado'
+    : _donutState === 'daily' ? `🚫 Limite diário atingido — volta em ${_timeToReset()} (04:00 BRT)`
     : _donutState === 'limit' ? '⏳ Aguardando limite de requisições...'
     : _current ? `Classificando: ${_e(_current.title)} — ${_e(_current.artist)}`
     : 'Iniciando...';
