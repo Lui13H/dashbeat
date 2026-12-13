@@ -1252,6 +1252,11 @@ body.npm-page-open header.top{position:relative;z-index:960}
 .gm-modal-local-warn{font-size:.78rem;padding:5px 10px;margin-bottom:10px;border-radius:6px;background:hsl(40,80%,55%,.15);color:hsl(40,70%,45%);border:1px solid hsl(40,70%,55%,.3)}
 .gm-lite-badge{display:inline-block;font-size:.65rem;font-weight:600;padding:1px 5px;border-radius:3px;background:hsl(220,60%,50%,.15);color:hsl(220,60%,55%);border:1px solid hsl(220,60%,55%,.3);vertical-align:middle;margin-left:4px;letter-spacing:.03em}
 .gm-modal-lite-info{font-size:.75rem;color:hsl(220,50%,60%);margin-top:3px}
+.gm-ml-section-row{display:flex;align-items:center;justify-content:space-between;padding:4px 0 6px;font-size:.72rem;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:hsl(var(--h),30%,55%)}
+.gm-done-filter{display:flex;gap:3px}
+.gm-done-filter-btn{font-size:.65rem;font-weight:500;padding:2px 8px;border-radius:10px;cursor:pointer;border:1px solid hsl(var(--h),40%,45%,.35);background:transparent;color:hsl(var(--h),30%,60%);transition:background .15s,color .15s;text-transform:none;letter-spacing:0}
+.gm-done-filter-btn.active{background:hsl(var(--h),55%,52%,.2);color:hsl(var(--h),65%,65%);border-color:hsl(var(--h),55%,52%,.5)}
+.gm-done-filter-btn:hover:not(.active){background:hsl(var(--h),40%,45%,.1)}
 .gm-modal-stats{display:flex;align-items:center;gap:14px;padding:0 0 14px;border-bottom:1px solid var(--line);margin-bottom:12px}
 .gm-modal-donut-wrap{position:relative;flex-shrink:0;width:64px;height:64px;display:flex;align-items:center;justify-content:center}
 .gm-modal-donut-wrap svg{position:absolute}

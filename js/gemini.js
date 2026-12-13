@@ -61,8 +61,8 @@ function hydrate(){
   for (const pool of pools){
     for (const t of pool){
       const pairs = getCached(t.artist, t.title);
-      if (pairs){ t.gai = _pairsToNames(pairs); t.gai_pct = pairs; t.gaiModel = _getCacheModel(t.artist, t.title) || 'flash'; }
-      else { delete t.gai; delete t.gai_pct; delete t.gaiModel; }
+      if (pairs){ t.gai = _pairsToNames(pairs); t.gai_pct = pairs; t.gaiModel = _getCacheModel(t.artist, t.title) || 'flash'; t.gaiAt = _getCacheEntry(t.artist, t.title)?.at || 0; }
+      else { delete t.gai; delete t.gai_pct; delete t.gaiModel; delete t.gaiAt; }
     }
   }
 }
@@ -268,7 +268,7 @@ function _saveDailyState(){
 }
 /* após reload com daily persistido, reagenda tentativas a cada 15 min */
 function _rescheduleDailyTimers(){
-  const retryMs = 15 * 60 * 1000;
+  const retryMs = 10 * 60 * 1000;
   for (const w of _workers){
     if (w.noKey) continue;
     if (w.dailyFlash && !w.dailyLite){
@@ -321,7 +321,8 @@ function trackGenres(t){ return t.gai || t.ge || null; }
    FILA DE CLASSIFICAÇÃO AUTOMÁTICA — dois workers paralelos
    ================================================================ */
 let _queue   = [];   // tracks ainda não classificadas (compartilhada)
-let _done    = [];   // {t, pairs} classificadas (mais recentes primeiro)
+let _done    = [];   // {t, pairs} últimas classificadas (recency/animação)
+let _doneFilter = 'all'; // 'all' | 'flash' | 'lite'
 let _running = false;
 let _paused  = false;
 let _avgMs   = 8000; // média móvel por faixa individual
@@ -361,22 +362,22 @@ function _buildQueue(){
 
   _queue = [...plFirst, ...restFresh, ...reclassify];
 
+  /* _done serve apenas para detectar a faixa mais recente (animação) — 20 itens */
   const doneSet = new Set(_done.map(d => d.t));
-  const cached = all
+  const recent = all
     .filter(t => t.gai_pct && t.gai_pct.length && !doneSet.has(t))
-    .map(t => ({ t, at: _getCacheEntry(t.artist, t.title)?.at || 0 }))
-    .sort((a, b) => b.at - a.at)
-    .slice(0, 100)
-    .map(x => x.t);
-  _done = [..._done, ...cached.map(t => ({t, pairs: t.gai_pct, model: t.gaiModel || 'flash'}))];
+    .sort((a, b) => (b.gaiAt || 0) - (a.gaiAt || 0))
+    .slice(0, 20);
+  _done = [..._done, ...recent.map(t => ({t, pairs: t.gai_pct, model: t.gaiModel || 'flash'}))];
 }
 
 function _applyResult(t, pairs, model = 'flash'){
   t.gai      = _pairsToNames(pairs);
   t.gai_pct  = typeof pairs[0] === 'string' ? pairs.map(g => [g, null]) : pairs;
   t.gaiModel = model;
+  t.gaiAt    = Date.now();
   _done.unshift({t, pairs: t.gai_pct, model});
-  if (_done.length > 300) _done.length = 300;
+  if (_done.length > 20) _done.length = 20;
 }
 
 async function _processNext(w){
@@ -488,7 +489,7 @@ async function _processNext(w){
         || !!(err.geminiMsg && /\bday\b|daily|per_day/i.test(err.geminiMsg));
 
       if (isDaily){
-        const retryMs = 15 * 60 * 1000;
+        const retryMs = 10 * 60 * 1000;
         if (w.model === 'flash'){
           /* flash esgotado: troca para lite imediatamente */
           w.dailyFlash = true; w.dailyUntilFlash = Date.now() + _msToReset();
@@ -702,13 +703,12 @@ let _modalOpen = false;
 let _modalBody = null;
 let _lastFlashId = null;
 let _modalTickInterval = null;
-let _retestCooldownUntil = 0;
 let _modalLastSnap = '';
 
 /* captura o que muda estruturalmente no modal (listas, estados) */
 function _modalSnap(){
   return [
-    _done.length, _queue.length,
+    (window.T||[]).filter(t=>t.gai).length, _queue.length,
     _workers.reduce((s, w) => s + (w.batchTracks?.length || 0), 0),
     _donutState, _running ? 1 : 0, _paused ? 1 : 0,
     _workers.map(w => `${w.keySlot}:${w.state}`).join(',')
@@ -745,12 +745,6 @@ function _updateModalCountdowns(){
     }
   }
 
-  const retestBtn = document.getElementById('gm-modal-retest');
-  if (retestBtn){
-    const rem = Math.ceil((_retestCooldownUntil - Date.now()) / 1000);
-    if (rem > 0){ retestBtn.textContent = `🔄 Retestar · ${rem}s`; retestBtn.disabled = true; }
-    else { retestBtn.textContent = '🔄 Retestar chaves'; retestBtn.disabled = false; }
-  }
 }
 
 /* ticker: rebuild completo só quando algo estrutural muda; countdown parcial no resto */
@@ -765,13 +759,6 @@ function openQueueModal(){
   if (_modalOpen) return;
   _modalOpen = true;
 
-  const foot = document.createElement('div'); foot.className = 'mfrow';
-  foot.innerHTML =
-    `<button class="gbtn" id="gm-modal-pause" type="button"></button>` +
-    `<button class="gbtn" id="gm-modal-retest" type="button" title="Limpa o limite diário salvo e testa cada chave de verdade">🔄 Retestar chaves</button>` +
-    `<span class="sp"></span>` +
-    `<button class="pbtn" type="button" data-close>Fechar</button>`;
-
   _modalBody = document.createElement('div');
   _modalBody.className = 'gm-modal-body';
   /* impede que scrollfx.js e o handler do modal capturem wheel das colunas */
@@ -781,36 +768,12 @@ function openQueueModal(){
   _updateModalLive();
 
   _modalTickInterval = setInterval(_tickModal, 1000);
-  const md = openModal({title:'✦ Classificação por IA', body: _modalBody, foot, size:'lg', onClose:()=>{
+  openModal({title:'✦ Classificação por IA', body: _modalBody, size:'lg', onClose:()=>{
     _modalOpen = false; _modalBody = null;
     clearInterval(_modalTickInterval); _modalTickInterval = null;
   }});
-
-  foot.querySelector('[data-close]').addEventListener('click', ()=>md.close());
-  const pauseBtn = foot.querySelector('#gm-modal-pause');
-  pauseBtn.addEventListener('click', ()=>{
-    if (!_running){ startQueue(); }
-    else if (_paused){ resumeQueue(); }
-    else { pauseQueue(); }
-    _updateModalLive();
-    _syncPauseBtn(pauseBtn);
-  });
-  _syncPauseBtn(pauseBtn);
-  foot.querySelector('#gm-modal-retest').addEventListener('click', ()=>{
-    if (Date.now() < _retestCooldownUntil) return;
-    _retestCooldownUntil = Date.now() + 60000;
-    _retestKeys();
-    _syncPauseBtn(pauseBtn);
-    _updateModalLive();
-  });
 }
 
-function _syncPauseBtn(btn){
-  if (!btn) btn = document.getElementById('gm-modal-pause'); if (!btn) return;
-  if (!_running)      btn.textContent = '▶ Iniciar';
-  else if (_paused)   btn.textContent = '▶ Continuar';
-  else                btn.textContent = '⏸ Pausar';
-}
 
 function _updateModalLive(){
   if (!_modalBody) return;
@@ -888,12 +851,20 @@ function _updateModalLive(){
   ).join('');
   const allNextItems = batchItems + queueItems;
 
-  /* já classificadas — mais recentes primeiro; primeira linha ganha flash se nova */
-  const allDoneItems = _done.map(({t, pairs, model: dModel}, i) =>
+  /* lista completa de classificadas: Flash primeiro (at desc), depois Lite (at desc); at:0 no fim do grupo */
+  const _sortByAt = (a, b) => (!a.gaiAt && !b.gaiAt) ? 0 : !b.gaiAt ? -1 : !a.gaiAt ? 1 : b.gaiAt - a.gaiAt;
+  const _allT = window.T || [];
+  const _flashDone = _allT.filter(t => t.gai_pct?.length && (t.gaiModel || 'flash') !== 'lite').sort(_sortByAt);
+  const _liteDone  = _allT.filter(t => t.gai_pct?.length && t.gaiModel === 'lite').sort(_sortByAt);
+  const _filteredDone = _doneFilter === 'flash' ? _flashDone
+                      : _doneFilter === 'lite'  ? _liteDone
+                      : [..._flashDone, ..._liteDone];
+
+  const allDoneItems = _filteredDone.map((t, i) =>
     `<div class="gm-ml-row gm-ml-done${i === 0 && _newDone ? ' gm-ml-flash' : ''}">
       <span class="gm-ml-num">#${t.n}</span>
-      <div class="gm-ml-info"><b>${_e(t.title)}</b> <span>${_e(t.artist)}</span>${(dModel || t.gaiModel) === 'lite' ? ' <span class="gm-lite-badge">lite</span>' : ''}
-        <div class="fl-genre-row" style="margin-top:4px">${chipsHtml(pairs)}</div>
+      <div class="gm-ml-info"><b>${_e(t.title)}</b> <span>${_e(t.artist)}</span>${t.gaiModel === 'lite' ? ' <span class="gm-lite-badge">lite</span>' : ''}
+        <div class="fl-genre-row" style="margin-top:4px">${chipsHtml(t.gai_pct)}</div>
       </div>
     </div>`
   ).join('');
@@ -935,7 +906,14 @@ function _updateModalLive(){
         </div>
       </div>
       <div class="gm-modal-col">
-        <div class="gm-ml-section">Classificadas (${_done.length})</div>
+        <div class="gm-ml-section-row">
+          <span>Classificadas (${doneN})</span>
+          <div class="gm-done-filter">
+            <button class="gm-done-filter-btn${_doneFilter==='all'?' active':''}" onclick="_gmSetDoneFilter('all')">Todas</button>
+            <button class="gm-done-filter-btn${_doneFilter==='flash'?' active':''}" onclick="_gmSetDoneFilter('flash')">Flash</button>
+            <button class="gm-done-filter-btn${_doneFilter==='lite'?' active':''}" onclick="_gmSetDoneFilter('lite')">Lite</button>
+          </div>
+        </div>
         <div class="gm-modal-col-scroll-done">
           ${allDoneItems || '<div class="gm-ml-more">Nenhuma ainda</div>'}
         </div>
@@ -951,20 +929,6 @@ function _updateModalLive(){
   /* registra snapshot para o ticker evitar rebuild desnecessário */
   _modalLastSnap = _modalSnap();
 
-  /* cooldown do botão Retestar */
-  const retestBtn = document.getElementById('gm-modal-retest');
-  if (retestBtn) {
-    const rem = Math.ceil((_retestCooldownUntil - Date.now()) / 1000);
-    if (rem > 0) {
-      retestBtn.textContent = `🔄 Retestar · ${rem}s`;
-      retestBtn.disabled = true;
-    } else {
-      retestBtn.textContent = '🔄 Retestar chaves';
-      retestBtn.disabled = false;
-    }
-  }
-
-  _syncPauseBtn();
 }
 
 /* ================================================================
@@ -1086,5 +1050,6 @@ window.geminiStartQueue   = startQueue;
 window.geminiPauseQueue   = pauseQueue;
 window.geminiResumeQueue  = resumeQueue;
 window.geminiOpenModal    = openQueueModal;
+window._gmSetDoneFilter   = f => { _doneFilter = f; _updateModalLive(); };
 
 })();
