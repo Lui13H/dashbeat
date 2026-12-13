@@ -278,6 +278,7 @@ function _rescheduleDailyTimers(){
       w.flashTimer = setTimeout(() => {
         w.dailyFlash = false; w.retries = 0; w.model = 'flash';
         if (_running && !_paused) _processNext(w);
+        else startQueue();
       }, retryMs);
     } else if (w.daily){
       /* ambos daily: agenda retry principal */
@@ -361,7 +362,12 @@ function _buildQueue(){
   _queue = [...plFirst, ...restFresh, ...reclassify];
 
   const doneSet = new Set(_done.map(d => d.t));
-  const cached  = all.filter(t => t.gai_pct && t.gai_pct.length && !doneSet.has(t)).reverse();
+  const cached = all
+    .filter(t => t.gai_pct && t.gai_pct.length && !doneSet.has(t))
+    .map(t => ({ t, at: _getCacheEntry(t.artist, t.title)?.at || 0 }))
+    .sort((a, b) => b.at - a.at)
+    .slice(0, 100)
+    .map(x => x.t);
   _done = [..._done, ...cached.map(t => ({t, pairs: t.gai_pct, model: t.gaiModel || 'flash'}))];
 }
 
@@ -395,16 +401,17 @@ async function _processNext(w){
     break;
   }
 
-  /* lite só processa itens frescos — para quando encontra reclassify */
+  /* lite só processa itens frescos — aguarda quando encontra reclassify */
   if (w.model === 'lite' && _queue.length && _queue[0]._reclassify){
-    w.current = null; w.state = 'idle'; w.inProgress = false;
-    if (activeW().every(x => !x.current)) _finish();
+    w.current = null; w.state = 'daily'; w.inProgress = false;
+    /* flash vai processar via flashTimer — não finalizar */
+    _updateDonut(); _updateModalLive();
     return;
   }
 
   if (!_queue.length){
     w.current = null; w.state = 'idle'; w.inProgress = false;
-    if (activeW().every(x => !x.current)) _finish();
+    if (activeW().every(x => !x.current) && !_queue.length) _finish();
     return;
   }
 
@@ -419,7 +426,7 @@ async function _processNext(w){
   }
   if (!batch.length){
     w.current = null; w.state = 'idle'; w.inProgress = false;
-    if (activeW().every(x => !x.current)) _finish();
+    if (activeW().every(x => !x.current) && !_queue.length) _finish();
     return;
   }
 
@@ -490,6 +497,7 @@ async function _processNext(w){
           w.flashTimer = setTimeout(() => {
             w.dailyFlash = false; w.retries = 0; w.model = 'flash';
             if (_running && !_paused) _processNext(w);
+            else startQueue();
           }, retryMs);
           _saveDailyState();
           w.model = 'lite'; w.state = 'idle';
@@ -718,8 +726,9 @@ function _updateModalCountdowns(){
       const s = w.limitUntil ? Math.max(0, Math.ceil((w.limitUntil - Date.now()) / 1000)) : 0;
       dynEl.textContent = s > 0 ? `⏳ Aguardando ${s}s` : '⏳ Aguardando';
     } else if (w.state === 'daily'){
-      const m = w.nextRetry ? Math.max(0, Math.ceil((w.nextRetry - Date.now()) / 60000)) : '?';
-      dynEl.textContent = `⏳ Sem cota · tenta em ${m}min`;
+      const retryAt = w.nextRetryFlash || w.nextRetry;
+      const m = retryAt ? Math.max(0, Math.ceil((retryAt - Date.now()) / 60000)) : '?';
+      dynEl.textContent = `⏳ Sem cota · Flash tenta em ${m}min`;
     }
   }
 
@@ -838,8 +847,9 @@ function _updateModalLive(){
           cls = 'gm-key-limit';
         }
         else if (w.state === 'daily'){
-          const m = w.nextRetry ? Math.max(0, Math.ceil((w.nextRetry - Date.now()) / 60000)) : '?';
-          lbl = `⏳ Sem cota · tenta em ${m}min`;
+          const retryAt = w.nextRetryFlash || w.nextRetry;
+          const m = retryAt ? Math.max(0, Math.ceil((retryAt - Date.now()) / 60000)) : '?';
+          lbl = `⏳ Sem cota · Flash tenta em ${m}min`;
           cls = 'gm-key-daily';
         }
         else { lbl = '⏸ Aguardando'; cls = 'gm-key-paused'; }
@@ -1028,8 +1038,10 @@ function _waitCatalogThenStart(attempts){
     return;
   }
   hydrate(); // re-hidrata agora que T está populado
-  const pending = T.filter(t => !t.gai).length;
-  if (pending > 0) startQueue();
+  _buildQueue(); // popula _done do cache independente de haver fila
+  const pending    = T.filter(t => !t.gai).length;
+  const reclassify = T.filter(t => t.gai && t.gaiModel === 'lite').length;
+  if (pending > 0 || reclassify > 0) startQueue();
 }
 
 async function _init(){
