@@ -827,6 +827,9 @@ const WAVE_TRACKS = T;   // referência fixa ao catálogo completo para iterar t
 const WAVE_W = T.length; // largura do viewBox original (catálogo completo)
 let BY_RELEASE = [...T].sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999") || a.n - b.n);
 let BY_PLAYLIST = [...T].sort((a, b) => a.n - b.n);
+/* expõe globalmente para gemini.js e outros módulos */
+window.T = T;
+window.BY_PLAYLIST = BY_PLAYLIST;
 let WAVE = BY_PLAYLIST, waveMode = "playlist";
 const wave = $("#wave");
 (function buildWave(){
