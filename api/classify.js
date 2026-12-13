@@ -52,7 +52,16 @@ module.exports = async function handler(req, res) {
   const title  = sanitize(rawTitle);
   if (!artist || !title) return res.status(400).json({ error: 'Invalid artist or title' });
 
-  const keys = [process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_2].filter(Boolean);
+  /* keySlot: se especificado, usa só aquela chave (sem fallback) */
+  const keySlot = typeof req.body?.keySlot === 'number' ? req.body.keySlot : null;
+  let keys;
+  if (keySlot !== null) {
+    const k = keySlot === 0 ? process.env.GEMINI_API_KEY : process.env.GEMINI_API_KEY_2;
+    if (!k) return res.status(503).json({ error: 'Key slot not configured', code: 'no-key-slot' });
+    keys = [k];
+  } else {
+    keys = [process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_2].filter(Boolean);
+  }
   if (!keys.length) return res.status(500).json({ error: 'API key not configured on server' });
 
   /* instrução de sistema separada do conteúdo do usuário — dificulta injection */

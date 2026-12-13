@@ -44,17 +44,19 @@ function hydrate(){
 }
 
 /* ---- API call ---- */
-async function classifyApi(artist, title){
+async function classifyApi(artist, title, keySlot){
   const cached = getCached(artist, title);
   if (cached) return cached;
 
   let res;
   if (_useProxy()){
     /* MODO PROXY: browser envia só artista+título, chave fica no servidor Vercel */
+    const payload = {artist, title};
+    if (typeof keySlot === 'number') payload.keySlot = keySlot;
     res = await fetch(PROXY_URL, {
       method: 'POST',
       headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({artist, title})
+      body: JSON.stringify(payload)
     });
   } else {
     /* MODO DIRETO: dev local — usa chave do localStorage */
@@ -76,6 +78,11 @@ async function classifyApi(artist, title){
     });
   }
 
+  if (res.status === 503){
+    let code = 'api-error';
+    try { const d = await res.json(); if (d.code === 'no-key-slot') code = 'no-key-slot'; } catch(e){}
+    throw Object.assign(new Error(code), {code});
+  }
   if (res.status === 429){
     let geminiMsg = '';
     try { const d = await res.json(); geminiMsg = d.geminiMsg || d.error || ''; } catch(e){}
@@ -137,28 +144,33 @@ function _e(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').repl
 function trackGenres(t){ return t.gai || t.ge || null; }
 
 /* ================================================================
-   FILA DE CLASSIFICAÇÃO AUTOMÁTICA
+   FILA DE CLASSIFICAÇÃO AUTOMÁTICA — dois workers paralelos
    ================================================================ */
-let _queue    = [];   // tracks ainda não classificadas
-let _done     = [];   // {t, pairs} classificadas nesta sessão (mais recentes primeiro)
-let _current  = null; // track sendo classificada agora
-let _running  = false;
-let _paused   = false;
-let _retries  = 0;
-let _qTimer   = null;
-let _reqStart = 0;    // timestamp início da requisição atual
-let _avgMs    = 8000; // média móvel do tempo total por faixa (req + delay)
-const RATE_MS = 5000; // delay mínimo entre requisições (60s/12req = margem segura)
+let _queue   = [];   // tracks ainda não classificadas (compartilhada)
+let _done    = [];   // {t, pairs} classificadas (mais recentes primeiro)
+let _running = false;
+let _paused  = false;
+let _avgMs   = 8000; // média móvel do tempo real por faixa
+const RATE_MS = 5000; // delay mínimo por worker (12 req/min por chave < 15 RPM)
+
+/* worker: { keySlot, current, retries, timer, daily, reqStart } */
+const _workers = [
+  { keySlot: 0, current: null, retries: 0, timer: null, daily: false, reqStart: 0 },
+  { keySlot: 1, current: null, retries: 0, timer: null, daily: false, reqStart: 0 },
+];
+
+/* track em processo por qualquer worker (para o modal) */
+function _anyCurrent(){ return _workers.map(w => w.current).filter(Boolean); }
+/* todos os workers parados por limite diário */
+function _allDaily(){ return _workers.every(w => w.daily || !_running); }
 
 function _buildQueue(){
-  /* playlist ativa primeiro, depois restante do catálogo — sem repetir já classificados */
   const all = window.T || [];
   const plIds = window.state && window.state.playlistIds;
   const plFirst = plIds ? all.filter(t => !t.gai && t.m && plIds.has(t.m.id)) : [];
-  const rest    = all.filter(t => !t.gai && !(plFirst.includes(t)));
+  const rest    = all.filter(t => !t.gai && !plFirst.includes(t));
   _queue = [...plFirst, ...rest];
 
-  /* popula _done com faixas já classificadas do cache (se ainda não estão lá) */
   const doneSet = new Set(_done.map(d => d.t));
   const cached  = all.filter(t => t.gai_pct && t.gai_pct.length && !doneSet.has(t));
   _done = [..._done, ...cached.map(t => ({t, pairs: t.gai_pct}))];
@@ -171,47 +183,68 @@ function _applyResult(t, pairs){
   if (_done.length > 300) _done.length = 300;
 }
 
-async function _processNext(){
-  if (_paused || !_running) return;
+async function _processNext(w){
+  if (_paused || !_running || w.daily) return;
 
-  /* pula já classificados que entraram na fila antes */
+  /* pula já classificados no topo da fila */
   while (_queue.length && _queue[0].gai) _queue.shift();
-  if (!_queue.length){ _finish(); return; }
 
-  _current = _queue[0];
-  _reqStart = Date.now();
+  /* fila vazia: se o outro worker também acabou, termina */
+  if (!_queue.length){
+    w.current = null;
+    if (_workers.every(x => !x.current)) _finish();
+    return;
+  }
+
+  /* pega a próxima faixa imediatamente (evita que o outro worker pegue a mesma) */
+  w.current  = _queue.shift();
+  w.reqStart = Date.now();
   _updateDonut();
   _updateModalLive();
 
   try {
-    const pairs = await classifyApi(_current.artist, _current.title);
-    /* atualiza média móvel com tempo real (req + delay) */
-    const elapsed = Date.now() - _reqStart;
+    const pairs = await classifyApi(w.current.artist, w.current.title, _useProxy() ? w.keySlot : undefined);
+    const elapsed = Date.now() - w.reqStart;
     _avgMs = Math.round(_avgMs * 0.75 + (elapsed + RATE_MS) * 0.25);
-    _applyResult(_current, pairs);
-    _queue.shift();
-    _retries = 0;
-    _current = null;
+    _applyResult(w.current, pairs);
+    w.current = null;
+    w.retries = 0;
     _updateDonut();
     _updateModalLive();
     if (typeof render === 'function') render();
-    _qTimer = setTimeout(_processNext, RATE_MS);
+    w.timer = setTimeout(() => _processNext(w), RATE_MS);
   } catch(err){
-    _current = null;
+    const failed = w.current;
+    w.current = null;
+
     if (err.code === 'rate-limit'){
-      _retries++;
-      /* após 4 tentativas (~3 min) sem sucesso = quase certeza de RPD */
-      const isDaily = _retries >= 4 || (err.geminiMsg && /day|daily|quota/i.test(err.geminiMsg));
+      /* devolve a faixa ao topo da fila para o outro worker tentar */
+      _queue.unshift(failed);
+      w.retries++;
+      const isDaily = w.retries >= 4 || (err.geminiMsg && /day|daily|quota/i.test(err.geminiMsg));
       if (isDaily){
-        _updateDonut('daily');
+        w.daily = true;
+        if (_workers.every(x => x.daily)){
+          _updateDonut('daily');
+          /* agenda retry de ambos após reset */
+          const ms = Math.min(_msToReset(), 23 * 3_600_000);
+          _workers.forEach(x => {
+            x.daily = false; x.retries = 0;
+            x.timer = setTimeout(() => _processNext(x), ms);
+          });
+        } else {
+          /* o outro worker ainda está ativo — continua sem mostrar daily */
+          _updateDonut('limit');
+        }
         _updateModalLive();
-        /* tenta de novo após o reset diário (máx 23h para não travar para sempre) */
-        _qTimer = setTimeout(() => { _retries = 0; _processNext(); }, Math.min(_msToReset(), 23 * 3_600_000));
       } else {
-        const wait = Math.min(20000 * _retries, 90000);
+        const wait = Math.min(20000 * w.retries, 90000);
         _updateDonut('limit');
-        _qTimer = setTimeout(_processNext, wait);
+        w.timer = setTimeout(() => _processNext(w), wait);
       }
+    } else if (err.code === 'no-key-slot'){
+      /* chave 2 não configurada no Vercel — desativa worker 1 silenciosamente */
+      w.daily = true;
     } else if (err.code === 'invalid-key'){
       _stopQueue();
       toast('Chave do Gemini inválida — verifique em ai.google.dev');
@@ -220,46 +253,52 @@ async function _processNext(){
       _stopQueue();
     } else {
       /* erro genérico: pula esta faixa */
-      _queue.shift();
-      _retries = 0;
-      _qTimer = setTimeout(_processNext, RATE_MS);
+      w.retries = 0;
+      w.timer = setTimeout(() => _processNext(w), RATE_MS);
     }
   }
 }
 
 function _stopQueue(){
-  _running = false; _paused = false; _current = null;
-  if (_qTimer){ clearTimeout(_qTimer); _qTimer = null; }
+  _running = false; _paused = false;
+  _workers.forEach(w => {
+    w.current = null;
+    if (w.timer){ clearTimeout(w.timer); w.timer = null; }
+  });
   _updateDonut();
   _updateModalLive();
   _updateToolbarBtn();
 }
 
 function _finish(){
-  _running = false; _paused = false; _current = null;
+  _running = false; _paused = false;
+  _workers.forEach(w => { w.current = null; });
   _updateDonut('done');
   _updateModalLive();
   _updateToolbarBtn();
   toast(`✦ ${_done.length} faixas classificadas pela IA`);
-  /* esconde o donut após 6s — se o modal estiver aberto, não esconde */
   setTimeout(()=>{ if (!_modalOpen) _hideDonut(); }, 6000);
 }
 
 function startQueue(){
-  if (_running && !_paused) return; // já rodando — não abre segunda fila
+  if (_running && !_paused) return;
   if (!_useProxy() && !getKey()){ showKeyModal(()=>startQueue()); return; }
   _buildQueue();
   if (!_queue.length){ toast('Todas as faixas já estão classificadas'); return; }
-  _running = true; _paused = false; _retries = 0;
+  _running = true; _paused = false;
+  _workers.forEach(w => { w.retries = 0; w.daily = false; });
   _showDonut();
   _updateToolbarBtn();
-  _processNext();
+  /* worker 0 inicia imediatamente, worker 1 com meio ciclo de offset
+     → requisições intercaladas: req a cada ~2.5s no total */
+  _processNext(_workers[0]);
+  if (_useProxy()) setTimeout(() => _processNext(_workers[1]), RATE_MS / 2);
 }
 
 function pauseQueue(){
   if (!_running) return;
   _paused = true;
-  if (_qTimer){ clearTimeout(_qTimer); _qTimer = null; }
+  _workers.forEach(w => { if (w.timer){ clearTimeout(w.timer); w.timer = null; } });
   _updateDonut();
   _updateModalLive();
   _updateToolbarBtn();
@@ -268,9 +307,13 @@ function pauseQueue(){
 function resumeQueue(){
   if (!_running || !_paused) return;
   _paused = false;
-  _retries = 0;
+  _workers.forEach(w => { w.retries = 0; });
   _updateToolbarBtn();
-  _processNext();
+  /* reinicia workers com offset para não disparar ao mesmo tempo */
+  let offset = 0;
+  _workers.forEach(w => {
+    if (!w.daily){ setTimeout(() => _processNext(w), offset); offset += RATE_MS / 2; }
+  });
 }
 
 /* ================================================================
@@ -308,7 +351,8 @@ function _updateDonut(state){
               : _donutState === 'error'  ? 'hsl(0,70%,55%)'
               : 'hsl(var(--h),65%,52%)';
 
-  const icon = _donutState === 'done'  ? '✓'
+  const busy  = _anyCurrent().length;
+  const icon  = _donutState === 'done'  ? '✓'
              : _donutState === 'daily'  ? '🚫'
              : _paused                  ? '⏸'
              : _donutState === 'limit'  ? '⏳'
@@ -323,7 +367,7 @@ function _updateDonut(state){
     </svg>
     <span class="gm-donut-label">${icon}</span>`;
 
-  _donutEl.classList.toggle('gm-donut-spin', _running && !_paused && _donutState !== 'limit' && _donutState !== 'daily');
+  _donutEl.classList.toggle('gm-donut-spin', _running && !_paused && _donutState !== 'limit' && _donutState !== 'daily' && busy > 0);
   _donutEl.classList.toggle('gm-donut-done', _donutState === 'done');
 }
 
@@ -375,11 +419,13 @@ function _updateModalLive(){
   const doneN = _done.length;
   const pct  = all ? Math.round((doneN / all) * 100) : 0;
 
+  const currents = _anyCurrent();
+  const activeWorkers = _workers.filter(w => !w.daily).length;
   const statusTxt = !_running ? 'Parado'
     : _paused ? 'Pausado'
     : _donutState === 'daily' ? `🚫 Limite diário atingido — volta em ${_timeToReset()} (04:00 BRT)`
     : _donutState === 'limit' ? '⏳ Aguardando limite de requisições...'
-    : _current ? `Classificando: ${_e(_current.title)} — ${_e(_current.artist)}`
+    : currents.length ? currents.map(t => `${_e(t.title)} — ${_e(t.artist)}`).join(' · ')
     : 'Iniciando...';
 
   /* chips de um resultado */
@@ -424,15 +470,15 @@ function _updateModalLive(){
       <div class="gm-modal-info">
         <div class="gm-modal-status">${statusTxt}</div>
         <div class="gm-modal-counts">${doneN} de ${all} faixas classificadas</div>
-        ${all - doneN > 0 && _running && !_paused
-          ? `<div class="gm-modal-eta">Estimativa: ~${Math.ceil((all - doneN) * _avgMs / 60000)} min restantes</div>`
+        ${all - doneN > 0 && _running && !_paused && activeWorkers > 0
+          ? `<div class="gm-modal-eta">Estimativa: ~${Math.ceil((all - doneN) * _avgMs / activeWorkers / 60000)} min restantes${activeWorkers > 1 ? ` (${activeWorkers} chaves)` : ''}</div>`
           : ''}
       </div>
     </div>
-    ${_current ? `<div class="gm-ml-row gm-ml-current">
+    ${currents.map(t => `<div class="gm-ml-row gm-ml-current">
       <span class="gm-ml-spinner"></span>
-      <div class="gm-ml-info"><b>${_e(_current.title)}</b> <span>${_e(_current.artist)}</span></div>
-    </div>` : ''}
+      <div class="gm-ml-info"><b>${_e(t.title)}</b> <span>${_e(t.artist)}</span></div>
+    </div>`).join('')}
     <div class="gm-modal-cols">
       <div class="gm-modal-col">
         <div class="gm-ml-section">Na fila (${_queue.length})</div>
@@ -468,8 +514,7 @@ function _updateToolbarBtn(){
   const icon = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Z" fill="currentColor" fill-rule="evenodd"/><path d="M8 4.5v4l2.5 1.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`;
   if (_running && !_paused){
     const all = (window.T||[]).length;
-    const done = all - _queue.length - (_current ? 1 : 0);
-    btn.innerHTML = `${icon}<span>IA ${done}/${all}</span>`;
+    btn.innerHTML = `${icon}<span>IA ${_done.length}/${all}</span>`;
   } else {
     btn.innerHTML = `${icon}<span>Gênero IA</span>`;
   }
