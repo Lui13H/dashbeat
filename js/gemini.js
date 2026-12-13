@@ -550,9 +550,65 @@ function _updateDonut(state){
    ================================================================ */
 let _modalOpen = false;
 let _modalBody = null;
-let _lastFlashId = null; /* id da última faixa que recebeu o flash */
+let _lastFlashId = null;
 let _modalTickInterval = null;
 let _retestCooldownUntil = 0;
+let _modalLastSnap = '';
+
+/* captura o que muda estruturalmente no modal (listas, estados) */
+function _modalSnap(){
+  return [
+    _done.length, _queue.length,
+    _workers.reduce((s, w) => s + (w.batchTracks?.length || 0), 0),
+    _donutState, _running ? 1 : 0, _paused ? 1 : 0,
+    _workers.map(w => `${w.keySlot}:${w.state}`).join(',')
+  ].join('|');
+}
+
+/* atualiza só os textos de countdown sem recriar listas nem spinners */
+function _updateModalCountdowns(){
+  if (!_modalBody) return;
+
+  for (const w of _workers){
+    const dynEl = _modalBody.querySelector(`[data-slot="${w.keySlot}"] .gm-chip-dyn`);
+    if (!dynEl) continue;
+    if (w.state === 'limit'){
+      const s = w.limitUntil ? Math.max(0, Math.ceil((w.limitUntil - Date.now()) / 1000)) : 0;
+      dynEl.textContent = s > 0 ? `⏳ Aguardando ${s}s` : '⏳ Aguardando';
+    } else if (w.state === 'daily'){
+      const m = w.nextRetry ? Math.max(0, Math.ceil((w.nextRetry - Date.now()) / 60000)) : '?';
+      dynEl.textContent = `⏳ Sem cota · tenta em ${m}min`;
+    }
+  }
+
+  const etaEl = _modalBody.querySelector('.gm-modal-eta');
+  if (etaEl){
+    if (etaEl.classList.contains('gm-modal-eta-daily')){
+      const w0 = _workers.find(w => w.nextRetry && w.keySlot < MAX_ACTIVE_WORKERS);
+      const m  = w0 ? Math.max(0, Math.ceil((w0.nextRetry - Date.now()) / 60000)) : null;
+      etaEl.textContent = `⏳ Sem cota — tentando de novo em ${m != null ? m + 'min' : _resetTimeStr()} (zera de vez às ${_resetTimeStr()})`;
+    } else if (_running && !_paused){
+      const ab  = _workers.flatMap(w => w.batchTracks || []);
+      const rem = Math.ceil((_queue.length + ab.length) / BATCH_SIZE);
+      etaEl.textContent = `Estimativa: ~${Math.ceil(rem * _avgBatchMs / 60000)} min (${rem} lotes)`;
+    }
+  }
+
+  const retestBtn = document.getElementById('gm-modal-retest');
+  if (retestBtn){
+    const rem = Math.ceil((_retestCooldownUntil - Date.now()) / 1000);
+    if (rem > 0){ retestBtn.textContent = `🔄 Retestar · ${rem}s`; retestBtn.disabled = true; }
+    else { retestBtn.textContent = '🔄 Retestar chaves'; retestBtn.disabled = false; }
+  }
+}
+
+/* ticker: rebuild completo só quando algo estrutural muda; countdown parcial no resto */
+function _tickModal(){
+  if (!_modalOpen || !_modalBody) return;
+  const snap = _modalSnap();
+  if (snap !== _modalLastSnap){ _modalLastSnap = snap; _updateModalLive(); }
+  else _updateModalCountdowns();
+}
 
 function openQueueModal(){
   if (_modalOpen) return;
@@ -573,7 +629,7 @@ function openQueueModal(){
   }, { passive: true });
   _updateModalLive();
 
-  _modalTickInterval = setInterval(() => { if (_modalOpen) _updateModalLive(); }, 1000);
+  _modalTickInterval = setInterval(_tickModal, 1000);
   const md = openModal({title:'✦ Classificação por IA', body: _modalBody, foot, size:'lg', onClose:()=>{
     _modalOpen = false; _modalBody = null;
     clearInterval(_modalTickInterval); _modalTickInterval = null;
@@ -645,7 +701,7 @@ function _updateModalLive(){
         }
         else { lbl = '⏸ Aguardando'; cls = 'gm-key-paused'; }
         const keyLabel = w.keyNum ? `_${w.keyNum}` : w.keySlot + 1;
-        return `<span class="gm-key-chip ${cls}"><span class="gm-key-name">Chave ${keyLabel}</span>${lbl}</span>`;
+        return `<span class="gm-key-chip ${cls}" data-slot="${w.keySlot}"><span class="gm-key-name">Chave ${keyLabel}</span><span class="gm-chip-dyn">${lbl}</span></span>`;
       }).join('') + '</div>'
     : `<div class="gm-modal-status">${!_running ? 'Parado' : _paused ? 'Pausado' : 'Iniciando...'}</div>`;
 
@@ -705,7 +761,7 @@ function _updateModalLive(){
         <div class="gm-modal-counts">${doneN} de ${all} faixas classificadas</div>
         ${all - doneN > 0
           ? _workers.filter(w => !w.noKey && w.keySlot < MAX_ACTIVE_WORKERS).every(w => w.daily)
-            ? `<div class="gm-modal-eta">⏳ Sem cota — tentando de novo em ${_workers.find(w => w.nextRetry) ? Math.max(0, Math.ceil((_workers.find(w => w.nextRetry).nextRetry - Date.now()) / 60000)) + 'min' : _resetTimeStr()} (zera de vez às ${_resetTimeStr()})</div>`
+            ? `<div class="gm-modal-eta gm-modal-eta-daily">⏳ Sem cota — tentando de novo em ${_workers.find(w => w.nextRetry) ? Math.max(0, Math.ceil((_workers.find(w => w.nextRetry).nextRetry - Date.now()) / 60000)) + 'min' : _resetTimeStr()} (zera de vez às ${_resetTimeStr()})</div>`
             : _running && !_paused && activeWorkers > 0
               ? (()=>{ const rem = Math.ceil((_queue.length + activeBatchTracks.length) / BATCH_SIZE);
                        return `<div class="gm-modal-eta">Estimativa: ~${Math.ceil(rem * _avgBatchMs / 60000)} min (${rem} lotes)</div>`; })()
@@ -736,6 +792,9 @@ function _updateModalLive(){
   const dEl = _modalBody.querySelector('.gm-modal-col-scroll-done');
   if (qEl) qEl.scrollTop = _qSc;
   if (dEl) dEl.scrollTop = _dSc;
+
+  /* registra snapshot para o ticker evitar rebuild desnecessário */
+  _modalLastSnap = _modalSnap();
 
   /* cooldown do botão Retestar */
   const retestBtn = document.getElementById('gm-modal-retest');
