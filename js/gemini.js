@@ -44,15 +44,14 @@ function hydrate(){
   }
 }
 
-/* ---- API call ---- */
-async function classifyApi(artist, title, keySlot){
-  const cached = getCached(artist, title);
-  if (cached) return cached;
-
+/* ---- Batch API call ---- */
+/* batchInput: [{id, artist, title}] com id = 't0','t1',…
+   Retorna {id: [[genre, pct|null],...]} para os ids classificados.
+   Tracks sem resposta válida são omitidas (worker devolve à fila). */
+async function classifyApiBatch(batchInput, keySlot){
   let res;
   if (_useProxy()){
-    /* MODO PROXY: browser envia só artista+título, chave fica no servidor Vercel */
-    const payload = {artist, title};
+    const payload = { tracks: batchInput };
     if (typeof keySlot === 'number') payload.keySlot = keySlot;
     res = await fetch(PROXY_URL, {
       method: 'POST',
@@ -60,21 +59,20 @@ async function classifyApi(artist, title, keySlot){
       body: JSON.stringify(payload)
     });
   } else {
-    /* MODO DIRETO: dev local — usa chave do localStorage */
+    /* MODO DIRETO: dev local */
     const key = getKey();
     if (!key) throw Object.assign(new Error('no-key'), {code:'no-key'});
-    const prompt =
-      `You are a music genre expert. Classify the song "${title}" by "${artist}". ` +
-      `Return 2 to 5 specific music subgenres as a JSON array of objects with "genre" and "pct" ` +
-      `(integer percentage, all pct summing to 100), ordered from most to least predominant. ` +
-      `Return ONLY the JSON array, no explanations. ` +
-      `Example: [{"genre":"Thrash Metal","pct":60},{"genre":"Heavy Metal","pct":25},{"genre":"Speed Metal","pct":15}]`;
+    const userPrompt =
+      `Classify each song. For each, identify 2-5 specific music subgenres ordered by prominence. ` +
+      `Percentages must be integers and sum to 100. ` +
+      `Songs: ${JSON.stringify(batchInput.map(t => ({id:t.id, title:t.title, artist:t.artist})))}` +
+      `\nReturn ONLY a JSON array: [{"id":"t0","genres":[{"name":"...","pct":N},...]},...] `;
     res = await fetch(`${DIRECT_URL}?key=${encodeURIComponent(key)}`, {
       method: 'POST',
       headers: {'Content-Type':'application/json'},
       body: JSON.stringify({
-        contents: [{parts:[{text: prompt}]}],
-        generationConfig: {temperature: 0.1, maxOutputTokens: 180}
+        contents: [{parts:[{text: userPrompt}]}],
+        generationConfig: {temperature: 0.1, maxOutputTokens: Math.max(512, batchInput.length * 80)}
       })
     });
   }
@@ -99,28 +97,41 @@ async function classifyApi(artist, title, keySlot){
   if (!res.ok)            throw Object.assign(new Error('api-error'),   {code:'api-error'});
 
   const data = await res.json();
-  /* proxy retorna { text }, chamada direta retorna resposta bruta do Gemini */
-  const text = (_useProxy()
+  const rawText = (_useProxy()
     ? (data.text || '')
     : (data.candidates?.[0]?.content?.parts?.[0]?.text || '')
   ).trim();
-  const match = text.match(/\[[\s\S]*?\]/);
-  if (!match) throw Object.assign(new Error('parse'), {code:'parse'});
 
   let parsed;
-  try { parsed = JSON.parse(match[0]); } catch(e){ throw Object.assign(new Error('parse'), {code:'parse'}); }
-  if (!Array.isArray(parsed) || !parsed.length) throw Object.assign(new Error('parse'), {code:'parse'});
+  try {
+    /* com responseSchema o texto já é JSON puro; sem schema pode ter backticks */
+    const match = rawText.match(/\[[\s\S]*\]/);
+    parsed = JSON.parse(match ? match[0] : rawText);
+  } catch(e){ throw Object.assign(new Error('parse'), {code:'parse'}); }
+  if (!Array.isArray(parsed)) throw Object.assign(new Error('parse'), {code:'parse'});
 
-  const pairs = parsed.slice(0, 5).map(item => {
-    if (typeof item === 'string') return [item.trim(), null];
-    const g = String(item.genre || item.name || '').trim();
-    const p = Number.isFinite(+item.pct) ? +item.pct : null;
-    return [g, p];
-  }).filter(([g]) => g);
-
-  _cache[_ck(artist, title)] = pairs;
+  const resultsMap = {};
+  for (const item of parsed){
+    if (!item?.id || !Array.isArray(item.genres)) continue;
+    const pairs = item.genres.slice(0, 5)
+      .map(g => [String(g.name || g.genre || '').trim(), Number.isFinite(+g.pct) ? +g.pct : null])
+      .filter(([n]) => n);
+    if (!pairs.length) continue;
+    resultsMap[item.id] = pairs;
+    const orig = batchInput.find(t => t.id === item.id);
+    if (orig) _cache[_ck(orig.artist, orig.title)] = pairs;
+  }
   _saveCache();
-  return pairs;
+  return resultsMap;
+}
+
+/* wrapper single-track — retrocompatibilidade com window.geminiClassify */
+async function classifyApi(artist, title, keySlot){
+  const cached = getCached(artist, title);
+  if (cached) return cached;
+  const map = await classifyApiBatch([{id:'t0', artist, title}], keySlot);
+  if (!map['t0']) throw Object.assign(new Error('parse'), {code:'parse'});
+  return map['t0'];
 }
 
 /* extrai só os nomes de um resultado do cache ([[genre,pct],...] ou string[] legado) */
@@ -182,18 +193,17 @@ function _saveDailyState(){
     localStorage.setItem(DAILY_STORE, JSON.stringify(state));
   } catch(e) {}
 }
-/* após reload com daily persistido, reagenda os timers de reset para cada worker */
+/* após reload com daily persistido, reagenda tentativas a cada 15 min */
 function _rescheduleDailyTimers(){
-  const now = Date.now();
   for (const w of _workers){
     if (w.daily && w.dailyUntil && !w.noKey){
-      const ms = Math.max(0, w.dailyUntil - now);
       clearTimeout(w.timer);
+      const retryMs = 15 * 60 * 1000;
+      w.nextRetry = Date.now() + retryMs;
       w.timer = setTimeout(() => {
-        w.daily = false; w.retries = 0; w.dailyUntil = 0;
-        _saveDailyState();
-        if (_running) _processNext(w);
-      }, ms);
+        w.daily = false; w.retries = 0;
+        if (_running && !_paused) _processNext(w);
+      }, retryMs);
     }
   }
 }
@@ -205,7 +215,8 @@ function _retestKeys(){
   _saveDailyState();
   if (_running && !_paused){
     let off = 0;
-    _workers.forEach(w => { if (!w.noKey && !w.daily){ w.timer = setTimeout(() => _processNext(w), off); off += 300; } });
+    _workers.filter(w => !w.noKey && !w.daily && w.keySlot < MAX_ACTIVE_WORKERS)
+      .forEach(w => { w.timer = setTimeout(() => _processNext(w), off); off += 300; });
   } else {
     startQueue();
   }
@@ -222,15 +233,17 @@ let _queue   = [];   // tracks ainda não classificadas (compartilhada)
 let _done    = [];   // {t, pairs} classificadas (mais recentes primeiro)
 let _running = false;
 let _paused  = false;
-let _avgMs   = 8000; // média móvel do tempo real por faixa
-const RATE_MS = 5000; // delay mínimo por worker (12 req/min por chave < 15 RPM)
+let _avgMs   = 8000; // média móvel por faixa individual
+const RATE_MS          = 5000; // delay mínimo entre lotes (12 req/min < 15 RPM)
+const BATCH_SIZE       = 30;   // músicas por requisição
+const MAX_ACTIVE_WORKERS = 1;  // keySlot 0 ativo; demais ficam como reserva
 
-/* worker: { keySlot, current, retries, timer, daily, reqStart }
-   Suporta até MAX_WORKERS chaves — workers sem chave configurada no servidor
-   se desativam sozinhos na primeira requisição (erro no-key-slot). */
 const MAX_WORKERS = 10;
 const _workers = Array.from({length: MAX_WORKERS}, (_, i) =>
-  ({ keySlot: i, current: null, retries: 0, timer: null, daily: false, dailyUntil: 0, reqStart: 0, state: 'idle', noKey: false, seen: false }));
+  ({ keySlot: i, current: null, retries: 0, timer: null,
+     daily: false, dailyUntil: 0, nextRetry: 0,
+     batchSize: BATCH_SIZE, batchCurrent: 0, limitUntil: 0,
+     reqStart: 0, state: 'idle', noKey: false, seen: false }));
 
 /* track em processo por qualquer worker (para o modal) */
 function _anyCurrent(){ return _workers.map(w => w.current).filter(Boolean); }
@@ -260,83 +273,103 @@ function _applyResult(t, pairs){
 async function _processNext(w){
   if (_paused || !_running || w.daily) return;
 
-  /* pula já classificados no topo da fila */
   while (_queue.length && _queue[0].gai) _queue.shift();
 
-  /* fila vazia: se o outro worker também acabou, termina */
+  const activeW = () => _workers.filter(x => x.keySlot < MAX_ACTIVE_WORKERS && !x.noKey);
+
   if (!_queue.length){
-    w.current = null;
-    w.state = 'idle';
-    if (_workers.every(x => !x.current)) _finish();
+    w.current = null; w.state = 'idle';
+    if (activeW().every(x => !x.current)) _finish();
     return;
   }
 
-  /* pega a próxima faixa imediatamente (evita que o outro worker pegue a mesma) */
-  w.current  = _queue.shift();
-  w.reqStart = Date.now();
-  w.state = 'active';
+  /* monta lote de até w.batchSize tracks */
+  const batch = [];
+  while (batch.length < w.batchSize && _queue.length){
+    const t = _queue.shift();
+    if (!t.gai) batch.push(t);
+  }
+  if (!batch.length){
+    w.current = null; w.state = 'idle';
+    if (activeW().every(x => !x.current)) _finish();
+    return;
+  }
+
+  w.current      = batch[0]; // exibe a primeira faixa do lote como "em processo"
+  w.batchCurrent = batch.length;
+  w.reqStart     = Date.now();
+  w.state        = 'active';
   _updateDonut();
   _updateModalLive();
 
   try {
-    const pairs = await classifyApi(w.current.artist, w.current.title, _useProxy() ? w.keySlot : undefined);
+    const batchInput = batch.map((t, i) => ({id:`t${i}`, artist:t.artist, title:t.title}));
+    const resultsMap = await classifyApiBatch(batchInput, _useProxy() ? w.keySlot : undefined);
+
     const elapsed = Date.now() - w.reqStart;
-    _avgMs = Math.round(_avgMs * 0.75 + (elapsed + RATE_MS) * 0.25);
-    _applyResult(w.current, pairs);
-    w.current = null;
-    w.retries = 0;
-    w.state = 'idle'; w.seen = true;
+    /* média por faixa individual */
+    _avgMs = Math.round(_avgMs * 0.75 + ((elapsed + RATE_MS) / batch.length) * 0.25);
+
+    const failed = [];
+    for (let i = 0; i < batch.length; i++){
+      const pairs = resultsMap[`t${i}`];
+      if (pairs && pairs.length) _applyResult(batch[i], pairs);
+      else                       failed.push(batch[i]);
+    }
+    if (failed.length) _queue.unshift(...failed);
+
+    w.current = null; w.retries = 0; w.state = 'idle'; w.seen = true;
     _updateDonut();
     _updateModalLive();
     if (typeof render === 'function') render();
     w.timer = setTimeout(() => _processNext(w), RATE_MS);
+
   } catch(err){
-    const failed = w.current;
+    _queue.unshift(...batch); // devolve lote à fila antes de tratar o erro
     w.current = null;
 
     if (err.code === 'rate-limit'){
-      /* devolve a faixa ao topo da fila para o outro worker tentar */
-      _queue.unshift(failed);
-      w.seen = true; /* 429 prova que a chave existe — chip aparece mesmo sem sucesso ainda */
+      w.seen = true;
       w.retries++;
-      /* isDaily: preferência ao campo estruturado do proxy; fallback para regex na msg */
-      const isDaily = err.isDaily || !!(err.geminiMsg && /\bday\b|daily|per_day/i.test(err.geminiMsg));
+      /* isDaily: campo estruturado do proxy > retryDelay > 15 min > regex na msg */
+      const isDaily = err.isDaily
+        || (typeof err.retryDelay === 'number' && err.retryDelay > 15 * 60)
+        || !!(err.geminiMsg && /\bday\b|daily|per_day/i.test(err.geminiMsg));
+
       if (isDaily){
         w.daily = true; w.state = 'daily';
         w.dailyUntil = Date.now() + _msToReset();
         _saveDailyState();
-        if (_workers.filter(x => !x.noKey).every(x => x.daily)){
-          _updateDonut('daily');
-          /* agenda retry mantendo daily=true em memória/localStorage até o timer disparar */
-          const ms = Math.min(_msToReset(), 23 * 3_600_000);
-          _workers.filter(x => !x.noKey).forEach(x => {
-            clearTimeout(x.timer);
-            x.timer = setTimeout(() => {
-              x.daily = false; x.retries = 0; x.dailyUntil = 0;
-              _saveDailyState(); // limpa do localStorage quando reset real acontecer
-              _processNext(x);
-            }, ms);
-          });
-          /* NÃO chama _saveDailyState() aqui — daily=true fica gravado até meia-noite */
-        } else {
-          /* o outro worker ainda está ativo — continua sem mostrar daily */
-          _updateDonut('limit');
-        }
+        /* tenta novamente a cada 15 min em vez de dormir até meia-noite */
+        const retryMs = 15 * 60 * 1000;
+        w.nextRetry = Date.now() + retryMs;
+        clearTimeout(w.timer);
+        w.timer = setTimeout(() => {
+          w.daily = false; w.retries = 0;
+          if (_running && !_paused) _processNext(w);
+        }, retryMs);
+        _updateDonut(activeW().every(x => x.daily) ? 'daily' : 'limit');
         _updateModalLive();
+
       } else {
-        /* RPM: usa retryDelay da API se disponível; fallback exponencial: 15s→30s→60s→120s */
         const wait = err.retryDelay
           ? err.retryDelay * 1000 + 1000
           : Math.min(15000 * Math.pow(2, w.retries - 1), 120000);
+        w.limitUntil = Date.now() + wait;
         w.state = 'limit';
         _updateDonut('limit');
         w.timer = setTimeout(() => _processNext(w), wait);
       }
+
+    } else if (err.code === 'parse' && batch.length > 1){
+      /* resposta truncada — reduz lote e agenda nova tentativa */
+      w.batchSize = Math.max(1, Math.floor(w.batchSize / 2));
+      w.retries   = 0;
+      w.timer     = setTimeout(() => _processNext(w), RATE_MS);
+
     } else if (err.code === 'no-key-slot'){
-      /* slot sem chave — devolve a faixa à fila e desativa o worker */
-      _queue.unshift(failed);
-      w.noKey = true; w.state = 'no-key';
-      w.daily = true;
+      w.noKey = true; w.state = 'no-key'; w.daily = true;
+
     } else if (err.code === 'invalid-key'){
       _stopQueue();
       toast('Chave do Gemini inválida — verifique em ai.google.dev');
@@ -344,9 +377,9 @@ async function _processNext(w){
     } else if (err.code === 'no-key'){
       _stopQueue();
     } else {
-      /* erro genérico: pula esta faixa */
+      /* erro genérico: batch já devolvido, agenda nova tentativa */
       w.retries = 0;
-      w.timer = setTimeout(() => _processNext(w), RATE_MS);
+      w.timer   = setTimeout(() => _processNext(w), RATE_MS);
     }
   }
 }
@@ -387,9 +420,10 @@ function startQueue(){
   });
   _showDonut();
   _updateToolbarBtn();
-  /* workers iniciam escalonados (300ms entre cada) — workers sem chave
-     configurada se desativam sozinhos na primeira requisição */
-  _workers.forEach((w, i) => setTimeout(() => _processNext(w), i * 300));
+  /* só inicia workers com keySlot < MAX_ACTIVE_WORKERS; os demais são reserva */
+  let off = 0;
+  _workers.filter(w => !w.noKey && !w.daily && w.keySlot < MAX_ACTIVE_WORKERS)
+    .forEach(w => { w.timer = setTimeout(() => _processNext(w), off); off += 300; });
 }
 
 function pauseQueue(){
@@ -406,11 +440,9 @@ function resumeQueue(){
   _paused = false;
   _workers.forEach(w => { w.retries = 0; });
   _updateToolbarBtn();
-  /* reinicia só workers ativos, escalonados */
-  let offset = 0;
-  _workers.forEach(w => {
-    if (!w.daily){ setTimeout(() => _processNext(w), offset); offset += 300; }
-  });
+  let off = 0;
+  _workers.filter(w => !w.daily && !w.noKey && w.keySlot < MAX_ACTIVE_WORKERS)
+    .forEach(w => { w.timer = setTimeout(() => _processNext(w), off); off += 300; });
 }
 
 /* ================================================================
@@ -527,20 +559,36 @@ function _updateModalLive(){
   const pct  = all ? Math.round((doneN / all) * 100) : 0;
 
   const currents = _anyCurrent();
-  const activeWorkers = _workers.filter(w => !w.daily && !w.noKey && w.state !== 'limit').length;
+  /* só conta workers ativos (keySlot < MAX_ACTIVE_WORKERS) não em daily/limit/noKey */
+  const activeWorkers = _workers.filter(w =>
+    !w.daily && !w.noKey && w.state !== 'limit' && w.keySlot < MAX_ACTIVE_WORKERS
+  ).length;
 
   /* chips de estado por chave — só mostra workers que já foram ativados */
   const _visibleW = _workers.filter(w => w.seen && !w.noKey);
   const keysHtml = _visibleW.length
     ? '<div class="gm-modal-keys">' + _visibleW.map(w => {
         let lbl, cls;
-        if (_donutState === 'done')   { lbl = '✅ Concluído';  cls = 'gm-key-done'; }
-        else if (!_running)           { lbl = '⏹ Parado';     cls = 'gm-key-idle'; }
-        else if (_paused)             { lbl = '⏸ Pausado';    cls = 'gm-key-paused'; }
-        else if (w.state==='active')  { lbl = '🟢 Buscando';  cls = 'gm-key-active'; }
-        else if (w.state==='limit')   { lbl = '⏳ Aguardando'; cls = 'gm-key-limit'; }
-        else if (w.state==='daily')   { lbl = '🚫 Limite';    cls = 'gm-key-daily'; }
-        else                          { lbl = '⏸ Aguardando'; cls = 'gm-key-paused'; }
+        const isReserve = w.keySlot >= MAX_ACTIVE_WORKERS;
+        if (_donutState === 'done')    { lbl = '✅ Concluído';  cls = 'gm-key-done'; }
+        else if (isReserve)            { lbl = '📦 Reserva';    cls = 'gm-key-idle'; }
+        else if (!_running)            { lbl = '⏹ Parado';     cls = 'gm-key-idle'; }
+        else if (_paused)              { lbl = '⏸ Pausado';    cls = 'gm-key-paused'; }
+        else if (w.state === 'active') {
+          lbl = `🟢 Buscando${w.batchCurrent > 1 ? ` (${w.batchCurrent})` : ''}`;
+          cls = 'gm-key-active';
+        }
+        else if (w.state === 'limit'){
+          const s = w.limitUntil ? Math.max(0, Math.ceil((w.limitUntil - Date.now()) / 1000)) : 0;
+          lbl = s > 0 ? `⏳ Aguardando ${s}s` : '⏳ Aguardando';
+          cls = 'gm-key-limit';
+        }
+        else if (w.state === 'daily'){
+          const m = w.nextRetry ? Math.max(0, Math.ceil((w.nextRetry - Date.now()) / 60000)) : '?';
+          lbl = `🚫 Limite · tenta em ${m}min`;
+          cls = 'gm-key-daily';
+        }
+        else { lbl = '⏸ Aguardando'; cls = 'gm-key-paused'; }
         return `<span class="gm-key-chip ${cls}"><span class="gm-key-name">Chave ${w.keySlot+1}</span>${lbl}</span>`;
       }).join('') + '</div>'
     : `<div class="gm-modal-status">${!_running ? 'Parado' : _paused ? 'Pausado' : 'Iniciando...'}</div>`;
@@ -592,10 +640,10 @@ function _updateModalLive(){
         ${keysHtml}
         <div class="gm-modal-counts">${doneN} de ${all} faixas classificadas</div>
         ${all - doneN > 0
-          ? _workers.filter(w => !w.noKey).every(w => w.daily)
-            ? `<div class="gm-modal-eta">🚫 Limite diário — retoma às ${_resetTimeStr()} (${_timeToReset()})</div>`
+          ? _workers.filter(w => !w.noKey && w.keySlot < MAX_ACTIVE_WORKERS).every(w => w.daily)
+            ? `<div class="gm-modal-eta">🚫 Limite diário — próxima tentativa em ${_workers.find(w => w.nextRetry) ? Math.max(0, Math.ceil((_workers.find(w => w.nextRetry).nextRetry - Date.now()) / 60000)) + 'min' : _resetTimeStr()}</div>`
             : _running && !_paused && activeWorkers > 0
-              ? `<div class="gm-modal-eta">Estimativa: ~${Math.ceil((all - doneN) * _avgMs / activeWorkers / 60000)} min restantes${activeWorkers > 1 ? ` (${activeWorkers} chave${activeWorkers !== 1 ? 's' : ''} ativas)` : ''}</div>`
+              ? `<div class="gm-modal-eta">Estimativa: ~${Math.ceil((all - doneN) * _avgMs / 60000)} min restantes</div>`
               : ''
           : ''}
       </div>
