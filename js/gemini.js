@@ -227,7 +227,8 @@ async function _processNext(w){
       _queue.unshift(failed);
       w.seen = true; /* 429 prova que a chave existe — chip aparece mesmo sem sucesso ainda */
       w.retries++;
-      const isDaily = w.retries >= 4 || (err.geminiMsg && /day|daily|quota/i.test(err.geminiMsg));
+      /* isDaily só quando a mensagem da API menciona dia — "quota" sozinho é RPM */
+      const isDaily = !!(err.geminiMsg && /\bday\b|daily|per_day/i.test(err.geminiMsg));
       if (isDaily){
         w.daily = true; w.state = 'daily';
         if (_workers.filter(x => !x.noKey).every(x => x.daily)){
@@ -244,7 +245,8 @@ async function _processNext(w){
         }
         _updateModalLive();
       } else {
-        const wait = Math.min(20000 * w.retries, 90000);
+        /* backoff exponencial: 15s, 30s, 60s, 120s — teto de 2 min */
+        const wait = Math.min(15000 * Math.pow(2, w.retries - 1), 120000);
         w.state = 'limit';
         _updateDonut('limit');
         w.timer = setTimeout(() => _processNext(w), wait);
