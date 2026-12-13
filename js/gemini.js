@@ -122,6 +122,8 @@ async function classifyApiBatch(batchInput, keySlot){
   if (!res.ok)            throw Object.assign(new Error('api-error'),   {code:'api-error'});
 
   const data = await res.json();
+  const _thinkTokens   = _useProxy() ? (data.thinkTokens   ?? 0) : (data?.usageMetadata?.thoughtsTokenCount ?? 0);
+  const _serverElapsed = _useProxy() ? (data.serverElapsed ?? 0) : 0;
   const rawText = (_useProxy()
     ? (data.text || '')
     : (data.candidates?.[0]?.content?.parts?.[0]?.text || '')
@@ -158,14 +160,14 @@ async function classifyApiBatch(batchInput, keySlot){
     ` rawLen=${rawText.length}chars`
   );
 
-  return resultsMap;
+  return { resultsMap, thinkTokens: _thinkTokens, serverElapsed: _serverElapsed };
 }
 
 /* wrapper single-track — retrocompatibilidade com window.geminiClassify */
 async function classifyApi(artist, title, keySlot){
   const cached = getCached(artist, title);
   if (cached) return cached;
-  const map = await classifyApiBatch([{id:'t0', artist, title}], keySlot);
+  const { resultsMap: map } = await classifyApiBatch([{id:'t0', artist, title}], keySlot);
   if (!map['t0']) throw Object.assign(new Error('parse'), {code:'parse'});
   return map['t0'];
 }
@@ -349,7 +351,7 @@ async function _processNext(w){
 
   try {
     const batchInput = batch.map((t, i) => ({id:`t${i}`, artist:t.artist, title:t.title}));
-    const resultsMap = await classifyApiBatch(batchInput, _useProxy() ? w.keySlot : undefined);
+    const { resultsMap, thinkTokens, serverElapsed } = await classifyApiBatch(batchInput, _useProxy() ? w.keySlot : undefined);
 
     const elapsed = Date.now() - w.reqStart;
     _avgBatchMs = Math.round(_avgBatchMs * 0.75 + (elapsed + RATE_MS) * 0.25);
@@ -364,7 +366,7 @@ async function _processNext(w){
     console.log(
       `[gemini batch] slot=${w.keySlot} sent=${batch.length} ok=${batch.length - failed.length}` +
       (failed.length ? ` back=${failed.length}` : '') +
-      ` elapsed=${elapsed}ms queueLeft=${_queue.length}`
+      ` elapsed=${elapsed}ms serverMs=${serverElapsed} thinkTokens=${thinkTokens} queueLeft=${_queue.length}`
     );
 
     w.current = null; w.batchTracks = null; w.retries = 0; w.state = 'idle'; w.seen = true;

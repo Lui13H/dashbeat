@@ -204,7 +204,7 @@ module.exports = async function handler(req, res) {
       if (upstream.ok && text !== null) {
         const thinking = data?.usageMetadata?.thoughtsTokenCount ?? 0;
         console.log(`[classify ok] batch=${tracks.length} elapsed=${reqMs}ms thinkTokens=${thinking}`);
-        return res.status(200).json({ text });
+        return res.status(200).json({ text, thinkTokens: thinking, serverElapsed: reqMs });
       }
 
       lastStatus = upstream.status;
