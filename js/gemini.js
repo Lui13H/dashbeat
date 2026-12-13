@@ -144,8 +144,14 @@ async function classifyApiBatch(batchInput, keySlot, model = 'flash'){
     /* com responseSchema o texto já é JSON puro; sem schema pode ter backticks */
     const match = rawText.match(/\[[\s\S]*\]/);
     parsed = JSON.parse(match ? match[0] : rawText);
-  } catch(e){ throw Object.assign(new Error('parse'), {code:'parse'}); }
-  if (!Array.isArray(parsed)) throw Object.assign(new Error('parse'), {code:'parse'});
+  } catch(e){
+    console.warn('[gemini parse] rawText preview:', rawText.slice(0, 600));
+    throw Object.assign(new Error('parse'), {code:'parse'});
+  }
+  if (!Array.isArray(parsed)){
+    console.warn('[gemini parse] not array, type:', typeof parsed, 'preview:', rawText.slice(0, 200));
+    throw Object.assign(new Error('parse'), {code:'parse'});
+  }
 
   const resultsMap = {};
   for (const item of parsed){
@@ -327,7 +333,7 @@ const MAX_WORKERS = 10;
 const _workers = Array.from({length: MAX_WORKERS}, (_, i) =>
   ({ keySlot: i, keyNum: 0, current: null, retries: 0, timer: null, flashTimer: null,
      daily: false, dailyUntil: 0, nextRetry: 0,
-     model: 'flash',
+     model: 'flash', inProgress: false,
      dailyFlash: false, dailyUntilFlash: 0, nextRetryFlash: 0,
      dailyLite:  false, dailyUntilLite:  0,
      batchSize: BATCH_SIZE, batchCurrent: 0, batchTracks: null, limitUntil: 0,
@@ -368,12 +374,13 @@ function _applyResult(t, pairs, model = 'flash'){
 }
 
 async function _processNext(w){
-  if (_paused || !_running) return;
+  if (w.inProgress || _paused || !_running) return;
+  w.inProgress = true;
 
   /* determina modelo: flash → lite quando flash esgotado; ambos esgotados → para */
   if (w.dailyFlash && !w.dailyLite) w.model = 'lite';
   else if (!w.dailyFlash)           w.model = 'flash';
-  else { w.daily = true; w.state = 'daily'; return; } // ambos esgotados
+  else { w.daily = true; w.state = 'daily'; w.inProgress = false; return; } // ambos esgotados
 
   const activeW = () => _workers.filter(x => x.keySlot < MAX_ACTIVE_WORKERS && !x.noKey);
 
@@ -390,13 +397,13 @@ async function _processNext(w){
 
   /* lite só processa itens frescos — para quando encontra reclassify */
   if (w.model === 'lite' && _queue.length && _queue[0]._reclassify){
-    w.current = null; w.state = 'idle';
+    w.current = null; w.state = 'idle'; w.inProgress = false;
     if (activeW().every(x => !x.current)) _finish();
     return;
   }
 
   if (!_queue.length){
-    w.current = null; w.state = 'idle';
+    w.current = null; w.state = 'idle'; w.inProgress = false;
     if (activeW().every(x => !x.current)) _finish();
     return;
   }
@@ -411,7 +418,7 @@ async function _processNext(w){
     batch.push(item);
   }
   if (!batch.length){
-    w.current = null; w.state = 'idle';
+    w.current = null; w.state = 'idle'; w.inProgress = false;
     if (activeW().every(x => !x.current)) _finish();
     return;
   }
@@ -458,6 +465,7 @@ async function _processNext(w){
     _updateDonut();
     _updateModalLive();
     if (typeof render === 'function') render();
+    w.inProgress = false;
     w.timer = setTimeout(() => _processNext(w), RATE_MS);
 
   } catch(err){
@@ -486,6 +494,7 @@ async function _processNext(w){
           _saveDailyState();
           w.model = 'lite'; w.state = 'idle';
           _updateDonut(); _updateModalLive();
+          w.inProgress = false;
           setTimeout(() => { if (_running && !_paused) _processNext(w); }, 500);
         } else {
           /* lite esgotado */
@@ -495,6 +504,7 @@ async function _processNext(w){
             w.daily = true; w.state = 'daily';
             w.dailyUntil = Date.now() + _msToReset();
             w.nextRetry  = Date.now() + retryMs;
+            w.inProgress = false;
             clearTimeout(w.timer);
             w.timer = setTimeout(() => {
               w.daily = false; w.dailyFlash = false; w.dailyLite = false; w.retries = 0; w.model = 'flash';
@@ -503,6 +513,7 @@ async function _processNext(w){
           } else {
             /* flash ainda disponível: volta para flash */
             w.model = 'flash'; w.state = 'idle';
+            w.inProgress = false;
             setTimeout(() => { if (_running && !_paused) _processNext(w); }, 500);
           }
           _saveDailyState();
@@ -517,34 +528,40 @@ async function _processNext(w){
         w.limitUntil = Date.now() + wait;
         w.state = 'limit';
         _updateDonut('limit');
+        w.inProgress = false;
         w.timer = setTimeout(() => _processNext(w), wait);
       }
 
     } else if (err.code === 'timeout' || err.name === 'AbortError'){
       w.state = 'idle';
+      w.inProgress = false;
       w.timer = setTimeout(() => _processNext(w), RATE_MS);
 
     } else if (err.code === 'parse' && batch.length > 1){
       w.batchSize = Math.max(1, Math.floor(w.batchSize / 2));
       w.retries   = 0;
+      w.inProgress = false;
       w.timer     = setTimeout(() => _processNext(w), RATE_MS);
 
     } else if (err.code === 'no-key-slot'){
-      w.noKey = true; w.state = 'no-key'; w.daily = true;
+      w.noKey = true; w.state = 'no-key'; w.daily = true; w.inProgress = false;
 
     } else if (err.code === 'unauthorized'){
+      w.inProgress = false;
       _stopQueue();
       toast('Classificação bloqueada — faça login com o Spotify primeiro');
       _updateDonut('error');
     } else if (err.code === 'invalid-key'){
+      w.inProgress = false;
       _stopQueue();
       toast('Chave do Gemini inválida — verifique em ai.google.dev');
       _updateDonut('error');
     } else if (err.code === 'no-key'){
+      w.inProgress = false;
       _stopQueue();
     } else {
-      /* erro genérico: batch já devolvido, agenda nova tentativa */
       w.retries = 0;
+      w.inProgress = false;
       w.timer   = setTimeout(() => _processNext(w), RATE_MS);
     }
   }
@@ -568,7 +585,7 @@ function _finish(){
   _updateDonut('done');
   _updateModalLive();
   _updateToolbarBtn();
-  toast(`✦ ${_done.length} faixas classificadas pela IA`);
+  toast(`✦ ${(window.T||[]).filter(t=>t.gai).length} faixas classificadas pela IA`);
   setTimeout(()=>{ if (!_modalOpen) _hideDonut(); }, 6000);
 }
 
@@ -589,12 +606,10 @@ function startQueue(){
   });
   _showDonut();
   _updateToolbarBtn();
-  /* só inicia workers com keySlot < MAX_ACTIVE_WORKERS; os demais são reserva */
+  /* inicia workers com keySlot < MAX_ACTIVE_WORKERS que não estejam com AMBOS os modelos esgotados */
   let off = 0;
-  _workers.filter(w => !w.noKey && !w.daily && w.keySlot < MAX_ACTIVE_WORKERS)
-    .forEach(w => { w.timer = setTimeout(() => _processNext(w), off); off += 300; });
-  /* workers flash-daily: já em modo lite, inicia também */
-  _workers.filter(w => !w.noKey && w.dailyFlash && !w.dailyLite && w.keySlot < MAX_ACTIVE_WORKERS)
+  _workers
+    .filter(w => !w.noKey && w.keySlot < MAX_ACTIVE_WORKERS && !(w.dailyFlash && w.dailyLite))
     .forEach(w => { w.timer = setTimeout(() => _processNext(w), off); off += 300; });
 }
 
@@ -640,7 +655,7 @@ function _updateDonut(state){
   if (state) _donutState = state;
 
   const all  = (window.T || []).length;
-  const done = _done.length;
+  const done = (window.T || []).filter(t => t.gai).length;
   const pct  = all ? Math.round((done / all) * 100) : 0;
 
   /* SVG donut: circunferência ≈ 100 com r=15.9 */
@@ -792,7 +807,7 @@ function _updateModalLive(){
   if (!_modalBody) return;
 
   const all  = (window.T || []).length;
-  const doneN = _done.length;
+  const doneN = (window.T || []).filter(t => t.gai).length;
   const pct  = all ? Math.round((doneN / all) * 100) : 0;
 
   /* tracks do lote em andamento (de todos os workers ativos) */
@@ -950,7 +965,7 @@ function _updateToolbarBtn(){
   const icon = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Z" fill="currentColor" fill-rule="evenodd"/><path d="M8 4.5v4l2.5 1.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`;
   if (_running && !_paused){
     const all = (window.T||[]).length;
-    btn.innerHTML = `${icon}<span>IA ${_done.length}/${all}</span>`;
+    btn.innerHTML = `${icon}<span>IA ${(window.T||[]).filter(t=>t.gai).length}/${all}</span>`;
   } else {
     btn.innerHTML = `${icon}<span>Gênero IA</span>`;
   }
