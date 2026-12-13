@@ -568,6 +568,19 @@ function showKeyModal(onSave){
 /* ================================================================
    INICIALIZAÇÃO
    ================================================================ */
+/* busca contagem de chaves no servidor e pré-marca workers — chips aparecem imediatamente */
+async function _prefetchKeyCount(){
+  if (!_useProxy()) return;
+  try {
+    const r = await fetch(PROXY_URL.replace('/classify', '/keys'));
+    if (!r.ok) return;
+    const { count } = await r.json();
+    for (let i = 0; i < Math.min(count, MAX_WORKERS); i++) _workers[i].seen = true;
+    for (let i = count; i < MAX_WORKERS; i++) { _workers[i].noKey = true; _workers[i].daily = true; }
+    _updateModalLive();
+  } catch(e) {}
+}
+
 function _waitCatalogThenStart(attempts){
   const T = window.T || [];
   if (T.length === 0){
@@ -596,6 +609,7 @@ function _init(){
   /* inicia automaticamente se: usa proxy (produção) OU tem chave local (dev).
      Faz poll até window.T estar carregado (fetch assíncrono pode demorar). */
   if (_useProxy() || getKey()){
+    _prefetchKeyCount();       // descobre quantas chaves tem — chips aparecem de imediato
     _waitCatalogThenStart(20); // tenta por até 20s
   }
 }
