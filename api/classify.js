@@ -3,7 +3,7 @@
    nas variáveis de ambiente do Vercel, nunca exposta ao browser. */
 
 const GEMINI_URL =
-  'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent';
+  'https://generativelanguage.googleapis.com/v1/models/gemini-3.8-flash:generateContent';
 
 module.exports = async function handler(req, res) {
   /* CORS: permite chamadas do GitHub Pages e do próprio Vercel */
@@ -33,7 +33,7 @@ module.exports = async function handler(req, res) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.1, maxOutputTokens: 180 }
+        generationConfig: { temperature: 0.1, maxOutputTokens: 512 }
       })
     });
 

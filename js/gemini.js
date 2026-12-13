@@ -7,10 +7,10 @@
 
 const KEY_STORE   = 'catalogo-musical:gemini-key';
 const CACHE_STORE = 'catalogo-musical:gemini-genres';
-const DIRECT_URL  = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent';
+const DIRECT_URL  = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent';
 /* URL do proxy Vercel — quando definido, a chave NUNCA sai do servidor.
    Atualizar para a URL do projeto após fazer deploy no Vercel. */
-const PROXY_URL   = 'https://painel-musical.vercel.app/api/classify';
+const PROXY_URL   = 'https://dashbeat-smoky.vercel.app/api/classify';
 /* usa proxy se disponível (produção), chamada direta só em dev local */
 const _useProxy   = () => !!PROXY_URL && !location.hostname.includes('localhost') && !location.hostname.includes('127.0');
 
@@ -204,7 +204,7 @@ function _finish(){
 }
 
 function startQueue(){
-  if (!getKey()){ showKeyModal(()=>startQueue()); return; }
+  if (!_useProxy() && !getKey()){ showKeyModal(()=>startQueue()); return; }
   _buildQueue();
   if (!_queue.length){ toast('Todas as faixas já estão classificadas'); return; }
   _running = true; _paused = false; _retries = 0;
@@ -447,8 +447,8 @@ function _init(){
     });
   }
 
-  /* se já tem chave e há faixas sem classificar, inicia automaticamente após 2s */
-  if (getKey()){
+  /* inicia automaticamente se: usa proxy (produção) OU tem chave local (dev) */
+  if (_useProxy() || getKey()){
     const pending = (window.T || []).filter(t => !t.gai).length;
     if (pending > 0){
       setTimeout(()=>{
