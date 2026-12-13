@@ -4428,7 +4428,7 @@ rule(() => {
   const solo = GCOUNT.filter(([, c]) => Math.round(c) < 2).length;
   return {extra: true, kind: "cat", theme: 4, score: 80, wide: true,
     title: f1 >= .4 ? `${g1} domina a playlist` : f1 >= .2 ? `${g1} lidera, mas tem companhia` : `${nf(GCOUNT.length)} gêneros e nenhum dominante`,
-    body: `<ul><li>${B(`${g1} aparece em ${pc0(n1, GT.length)} das faixas`)} com gênero classificado pela IA.</li>
+    body: `<ul><li>${B(`${g1} é ${pc0(n1, GT.length)} da playlist`)} (peso ponderado dos gêneros da IA).</li>
       <li>${B(`${nf(GCOUNT.length)} gêneros diferentes`)} no total${solo ? `, ${solo} deles com menos de 2 faixas` : ""}.</li></ul>
       ${GT.length < NN ? `<p class="muted" style="margin-top:8px">Base: ${nf(GT.length)} faixas classificadas.</p>` : ""}`,
     viz: V.topAlb(top), kick: [nf(GCOUNT.length), "gêneros diferentes na playlist"]};
@@ -4438,18 +4438,19 @@ rule(() => {
 rule(() => {
   if (!IS.journey || GT.length < 40) return null;
   const G = BY_PLAYLIST.filter(t => getTrackGenres(t).length > 0), half = Math.floor(G.length / 2);
-  const share = (rs, g) => rs.filter(t => getTrackGenreNames(t).includes(g)).length / rs.length;
+  /* share ponderado: peso do gênero / total de faixas com gênero na fatia — mesma conta do card 06 */
+  const share = (rs, g) => { const tot = rs.filter(t => getTrackGenres(t).length > 0).length; if (!tot) return 0; return rs.reduce((s, t) => { for (const [gg, w] of getTrackGenres(t)) if (gg === g) return s + w; return s; }, 0) / tot; };
   const a = G.slice(0, half), b = G.slice(half);
   const deltas = GCOUNT.filter(([, c]) => c >= 8).map(([g]) => ({g, from: share(a, g), to: share(b, g)})).map(x => ({...x, d: x.to - x.from})).sort((x, y) => y.d - x.d);
   if (!deltas.length) return null;
   const up = deltas[0], down = deltas[deltas.length - 1];
-  if (up.d < .08) return null;
-  const perCh = CHI.map(c => c.seg.filter(t => getTrackGenreNames(t).includes(up.g)).length);
+  if (up.d < .04) return null;
+  const perCh = CHI.map(c => Math.round(c.seg.reduce((s, t) => { for (const [g, w] of getTrackGenres(t)) if (g === up.g) return s + w; return s; }, 0)));
   return {extra: true, kind: "pl", theme: 0, score: 77,
     title: `${capFirst(up.g)} ganhou espaço com o tempo`,
-    body: `<p>Na primeira metade da playlist, ${esc(up.g)} estava em ${B(pc0(up.from, 1))} das faixas; na segunda, em ${B(pc0(up.to, 1))}.${down.d <= -.08 ? ` No caminho contrário, ${esc(down.g)} caiu de ${pc0(down.from, 1)} para ${pc0(down.to, 1)}.` : ""}</p>`,
-    viz: V.mbars(perCh, CHI.map((_, i) => `${i + 1}`), `faixas de ${up.g} por parte da playlist`),
-    kick: [`${pc0(up.from, 1)} → ${pc0(up.to, 1)}`, `das faixas com ${up.g}: primeira vs. segunda metade`]};
+    body: `<p>Na primeira metade da playlist, ${esc(up.g)} era ${B(pc0(up.from, 1))} da playlist; na segunda, ${B(pc0(up.to, 1))}.${down.d <= -.04 ? ` No caminho contrário, ${esc(down.g)} recuou de ${pc0(down.from, 1)} para ${pc0(down.to, 1)}.` : ""}</p>`,
+    viz: V.mbars(perCh, CHI.map((_, i) => `${i + 1}`), `peso de ${up.g} por parte da playlist`),
+    kick: [`${pc0(up.from, 1)} → ${pc0(up.to, 1)}`, `da playlist: ${esc(up.g)} na 1ª vs. 2ª metade`]};
 });
 
 // FAVORITAS · resumo pessoal
