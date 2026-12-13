@@ -246,6 +246,9 @@ function _applyDailyState(){
     if (entry.lite?.dailyUntil  > now){ w.dailyLite  = true; w.dailyUntilLite  = entry.lite.dailyUntil; }
     /* legado: { dailyUntil } → trata como flash */
     if (!entry.flash && entry.dailyUntil > now){ w.dailyFlash = true; w.dailyUntilFlash = entry.dailyUntil; }
+    /* restaura timestamps de próxima tentativa */
+    if (entry.flash?.nextRetry) w.nextRetryFlash = entry.flash.nextRetry;
+    if (entry.nextRetry)        w.nextRetry      = entry.nextRetry;
     /* estado computado */
     w.daily = w.dailyFlash && w.dailyLite;
     if (w.dailyFlash && !w.dailyLite) w.model = 'lite';
@@ -259,35 +262,58 @@ function _saveDailyState(){
     for (const w of _workers){
       if (w.noKey || !w.keyNum) continue;
       const entry = {};
-      if (w.dailyFlash && w.dailyUntilFlash) entry.flash = { dailyUntil: w.dailyUntilFlash };
-      if (w.dailyLite  && w.dailyUntilLite)  entry.lite  = { dailyUntil: w.dailyUntilLite  };
+      if (w.dailyFlash && w.dailyUntilFlash) entry.flash = { dailyUntil: w.dailyUntilFlash, nextRetry: w.nextRetryFlash || 0 };
+      if (w.dailyLite  && w.dailyUntilLite)  entry.lite  = { dailyUntil: w.dailyUntilLite };
+      if (w.daily && w.nextRetry) entry.nextRetry = w.nextRetry;
       if (Object.keys(entry).length) state[w.keyNum] = entry;
     }
     localStorage.setItem(DAILY_STORE, JSON.stringify(state));
   } catch(e) {}
 }
-/* após reload com daily persistido, reagenda tentativas a cada 15 min */
+/* quando o top-key ativo esgota flash+lite, ativa a próxima chave de reserva */
+function _promoteReserveKey(){
+  const totalKeys = _workers.filter(w => !w.noKey).length;
+  if (_activeKeyCount >= totalKeys) return;
+  _activeKeyCount++;
+  const nextW = _workers.find(x => x.keySlot === _activeKeyCount - 1 && !x.noKey);
+  if (nextW && !nextW.daily && _running && !_paused)
+    nextW.timer = setTimeout(() => _processNext(nextW), 300);
+  _saveDailyState();
+  _updateModalLive();
+}
+/* quando a chave principal (keySlot 0) volta a ter cota, volta a ser a única ativa */
+function _demotePrimaryRecovers(){
+  if (_activeKeyCount <= 1) return;
+  _activeKeyCount = 1;
+  _updateModalLive();
+}
+
+/* após reload com daily persistido, reagenda tentativas usando o timestamp salvo;
+   se já passou, dispara imediatamente (delay=0) */
 function _rescheduleDailyTimers(){
   const retryMs = 10 * 60 * 1000;
   for (const w of _workers){
     if (w.noKey) continue;
     if (w.dailyFlash && !w.dailyLite){
-      /* flash daily, lite disponível: agenda retry do flash em background */
-      w.nextRetryFlash = Date.now() + retryMs;
+      const delay = w.nextRetryFlash > Date.now() ? w.nextRetryFlash - Date.now() : 0;
+      if (!delay) w.nextRetryFlash = Date.now();
       clearTimeout(w.flashTimer);
       w.flashTimer = setTimeout(() => {
         w.dailyFlash = false; w.retries = 0; w.model = 'flash';
+        if (w.keySlot === 0) _demotePrimaryRecovers();
         if (_running && !_paused) _processNext(w);
         else startQueue();
-      }, retryMs);
+      }, delay);
     } else if (w.daily){
-      /* ambos daily: agenda retry principal */
-      w.nextRetry = Date.now() + retryMs;
+      const delay = w.nextRetry > Date.now() ? w.nextRetry - Date.now() : 0;
+      if (!delay) w.nextRetry = Date.now();
       clearTimeout(w.timer);
       w.timer = setTimeout(() => {
         w.daily = false; w.dailyFlash = false; w.dailyLite = false; w.retries = 0; w.model = 'flash';
+        if (w.keySlot === 0) _demotePrimaryRecovers();
         if (_running && !_paused) _processNext(w);
-      }, retryMs);
+        else startQueue();
+      }, delay);
     }
   }
 }
@@ -303,10 +329,11 @@ function _retestKeys(){
       w.model = 'flash'; w.state = 'idle';
     }
   }
+  _activeKeyCount = 1; // volta para chave principal
   _saveDailyState();
   if (_running && !_paused){
     let off = 0;
-    _workers.filter(w => !w.noKey && !w.daily && w.keySlot < MAX_ACTIVE_WORKERS)
+    _workers.filter(w => !w.noKey && !w.daily && w.keySlot < _activeKeyCount)
       .forEach(w => { w.timer = setTimeout(() => _processNext(w), off); off += 300; });
   } else {
     startQueue();
@@ -328,7 +355,7 @@ let _paused  = false;
 let _avgMs   = 8000; // média móvel por faixa individual
 const RATE_MS          = 5000; // delay mínimo entre lotes (12 req/min < 15 RPM)
 const BATCH_SIZE       = 30;   // músicas por requisição
-const MAX_ACTIVE_WORKERS = 1;  // keySlot 0 ativo; demais ficam como reserva
+let _activeKeyCount = 1;  // quantas chaves ativas; promove quando a principal esgota
 let _avgBatchMs = 15000; // média móvel por lote (elapsed + RATE_MS)
 
 const MAX_WORKERS = 10;
@@ -384,12 +411,19 @@ async function _processNext(w){
   if (w.inProgress || _paused || !_running) return;
   w.inProgress = true;
 
-  /* determina modelo: flash → lite quando flash esgotado; ambos esgotados → para */
+  /* worker de reserva não deve estar rodando */
+  if (w.keySlot >= _activeKeyCount){ w.current = null; w.state = 'idle'; w.inProgress = false; return; }
+
+  /* determina modelo: flash → lite quando flash esgotado; ambos esgotados → promove próxima chave */
   if (w.dailyFlash && !w.dailyLite) w.model = 'lite';
   else if (!w.dailyFlash)           w.model = 'flash';
-  else { w.daily = true; w.state = 'daily'; w.inProgress = false; return; } // ambos esgotados
+  else {
+    w.daily = true; w.state = 'daily'; w.inProgress = false;
+    if (w.keySlot === _activeKeyCount - 1) _promoteReserveKey(); // ativa próxima chave de reserva
+    return;
+  }
 
-  const activeW = () => _workers.filter(x => x.keySlot < MAX_ACTIVE_WORKERS && !x.noKey);
+  const activeW = () => _workers.filter(x => x.keySlot < _activeKeyCount && !x.noKey);
 
   /* limpa itens da fila que já não precisam ser processados */
   while (_queue.length) {
@@ -497,6 +531,7 @@ async function _processNext(w){
           clearTimeout(w.flashTimer);
           w.flashTimer = setTimeout(() => {
             w.dailyFlash = false; w.retries = 0; w.model = 'flash';
+            if (w.keySlot === 0) _demotePrimaryRecovers();
             if (_running && !_paused) _processNext(w);
             else startQueue();
           }, retryMs);
@@ -509,7 +544,7 @@ async function _processNext(w){
           /* lite esgotado */
           w.dailyLite = true; w.dailyUntilLite = Date.now() + _msToReset();
           if (w.dailyFlash){
-            /* ambos esgotados: worker para */
+            /* ambos esgotados: worker para; promove próxima chave se for o top ativo */
             w.daily = true; w.state = 'daily';
             w.dailyUntil = Date.now() + _msToReset();
             w.nextRetry  = Date.now() + retryMs;
@@ -517,8 +552,11 @@ async function _processNext(w){
             clearTimeout(w.timer);
             w.timer = setTimeout(() => {
               w.daily = false; w.dailyFlash = false; w.dailyLite = false; w.retries = 0; w.model = 'flash';
+              if (w.keySlot === 0) _demotePrimaryRecovers();
               if (_running && !_paused) _processNext(w);
+              else startQueue();
             }, retryMs);
+            if (w.keySlot === _activeKeyCount - 1) _promoteReserveKey();
           } else {
             /* flash ainda disponível: volta para flash */
             w.model = 'flash'; w.state = 'idle';
@@ -615,10 +653,10 @@ function startQueue(){
   });
   _showDonut();
   _updateToolbarBtn();
-  /* inicia workers com keySlot < MAX_ACTIVE_WORKERS que não estejam com AMBOS os modelos esgotados */
+  /* inicia workers ativos (_activeKeyCount) que não estejam com AMBOS os modelos esgotados */
   let off = 0;
   _workers
-    .filter(w => !w.noKey && w.keySlot < MAX_ACTIVE_WORKERS && !(w.dailyFlash && w.dailyLite))
+    .filter(w => !w.noKey && w.keySlot < _activeKeyCount && !(w.dailyFlash && w.dailyLite))
     .forEach(w => { w.timer = setTimeout(() => _processNext(w), off); off += 300; });
 }
 
@@ -637,7 +675,7 @@ function resumeQueue(){
   _workers.forEach(w => { w.retries = 0; });
   _updateToolbarBtn();
   let off = 0;
-  _workers.filter(w => !w.daily && !w.noKey && w.keySlot < MAX_ACTIVE_WORKERS)
+  _workers.filter(w => !w.daily && !w.noKey && w.keySlot < _activeKeyCount)
     .forEach(w => { w.timer = setTimeout(() => _processNext(w), off); off += 300; });
 }
 
@@ -735,7 +773,7 @@ function _updateModalCountdowns(){
   const etaEl = _modalBody.querySelector('.gm-modal-eta');
   if (etaEl){
     if (etaEl.classList.contains('gm-modal-eta-daily')){
-      const w0 = _workers.find(w => w.nextRetry && w.keySlot < MAX_ACTIVE_WORKERS);
+      const w0 = _workers.find(w => w.nextRetry && w.keySlot < _activeKeyCount);
       const m  = w0 ? Math.max(0, Math.ceil((w0.nextRetry - Date.now()) / 60000)) : null;
       etaEl.textContent = `⏳ Sem cota — tentando de novo em ${m != null ? m + 'min' : _resetTimeStr()} (zera de vez às ${_resetTimeStr()})`;
     } else if (_running && !_paused){
@@ -784,9 +822,9 @@ function _updateModalLive(){
 
   /* tracks do lote em andamento (de todos os workers ativos) */
   const activeBatchTracks = _workers.flatMap(w => w.batchTracks || []);
-  /* só conta workers ativos (keySlot < MAX_ACTIVE_WORKERS) não em daily/limit/noKey */
+  /* só conta workers ativos (_activeKeyCount) não em daily/limit/noKey */
   const activeWorkers = _workers.filter(w =>
-    !w.daily && !w.noKey && w.state !== 'limit' && w.keySlot < MAX_ACTIVE_WORKERS
+    !w.daily && !w.noKey && w.state !== 'limit' && w.keySlot < _activeKeyCount
   ).length;
 
   /* chips de estado por chave — só mostra workers que já foram ativados */
@@ -794,7 +832,7 @@ function _updateModalLive(){
   const keysHtml = _visibleW.length
     ? '<div class="gm-modal-keys">' + _visibleW.map(w => {
         let lbl, cls;
-        const isReserve = w.keySlot >= MAX_ACTIVE_WORKERS;
+        const isReserve = w.keySlot >= _activeKeyCount;
         if (_donutState === 'done')    { lbl = '✅ Concluído';  cls = 'gm-key-done'; }
         else if (isReserve)            { lbl = '📦 Reserva';    cls = 'gm-key-idle'; }
         else if (!_running)            { lbl = '⏹ Parado';     cls = 'gm-key-idle'; }
@@ -886,7 +924,7 @@ function _updateModalLive(){
         <div class="gm-modal-counts">${doneN} de ${all} faixas classificadas</div>
         ${(()=>{ const liteN = (window.T||[]).filter(t => t.gaiModel === 'lite').length; return liteN > 0 ? `<div class="gm-modal-lite-info">${liteN} pelo Lite · serão refinadas pelo Flash</div>` : ''; })()}
         ${all - doneN > 0
-          ? _workers.filter(w => !w.noKey && w.keySlot < MAX_ACTIVE_WORKERS).every(w => w.daily)
+          ? _workers.filter(w => !w.noKey && w.keySlot < _activeKeyCount).every(w => w.daily)
             ? `<div class="gm-modal-eta gm-modal-eta-daily">⏳ Sem cota — tentando de novo em ${_workers.find(w => w.nextRetry) ? Math.max(0, Math.ceil((_workers.find(w => w.nextRetry).nextRetry - Date.now()) / 60000)) + 'min' : _resetTimeStr()} (zera de vez às ${_resetTimeStr()})</div>`
             : _running && !_paused && activeWorkers > 0
               ? (()=>{ const rem = Math.ceil((_queue.length + activeBatchTracks.length) / BATCH_SIZE);
