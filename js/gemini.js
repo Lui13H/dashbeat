@@ -53,6 +53,10 @@ async function classifyApiBatch(batchInput, keySlot){
   if (_useProxy()){
     const payload = { tracks: batchInput };
     if (typeof keySlot === 'number') payload.keySlot = keySlot;
+    /* inclui token do Spotify para verificação de usuário no proxy */
+    if (typeof window.spotifyUserToken === 'function') {
+      try { const tk = await window.spotifyUserToken(); if (tk) payload.spotifyToken = tk; } catch(e){}
+    }
     res = await fetch(PROXY_URL, {
       method: 'POST',
       headers: {'Content-Type':'application/json'},
@@ -93,6 +97,7 @@ async function classifyApiBatch(batchInput, keySlot){
     } catch(e){}
     throw Object.assign(new Error('rate-limit'), {code:'rate-limit', geminiMsg, isDaily, retryDelay});
   }
+  if (res.status === 403) throw Object.assign(new Error('unauthorized'), {code:'unauthorized'});
   if (res.status === 400) throw Object.assign(new Error('invalid-key'), {code:'invalid-key'});
   if (!res.ok)            throw Object.assign(new Error('api-error'),   {code:'api-error'});
 
@@ -370,6 +375,10 @@ async function _processNext(w){
     } else if (err.code === 'no-key-slot'){
       w.noKey = true; w.state = 'no-key'; w.daily = true;
 
+    } else if (err.code === 'unauthorized'){
+      _stopQueue();
+      toast('Classificação bloqueada — faça login com o Spotify primeiro');
+      _updateDonut('error');
     } else if (err.code === 'invalid-key'){
       _stopQueue();
       toast('Chave do Gemini inválida — verifique em ai.google.dev');
@@ -506,6 +515,8 @@ function _updateDonut(state){
 let _modalOpen = false;
 let _modalBody = null;
 let _lastFlashId = null; /* id da última faixa que recebeu o flash */
+let _modalTickInterval = null;
+let _retestCooldownUntil = 0;
 
 function openQueueModal(){
   if (_modalOpen) return;
@@ -526,7 +537,11 @@ function openQueueModal(){
   }, { passive: true });
   _updateModalLive();
 
-  const md = openModal({title:'✦ Classificação por IA', body: _modalBody, foot, size:'lg', onClose:()=>{ _modalOpen = false; _modalBody = null; }});
+  _modalTickInterval = setInterval(() => { if (_modalOpen) _updateModalLive(); }, 1000);
+  const md = openModal({title:'✦ Classificação por IA', body: _modalBody, foot, size:'lg', onClose:()=>{
+    _modalOpen = false; _modalBody = null;
+    clearInterval(_modalTickInterval); _modalTickInterval = null;
+  }});
 
   foot.querySelector('[data-close]').addEventListener('click', ()=>md.close());
   const pauseBtn = foot.querySelector('#gm-modal-pause');
@@ -539,8 +554,11 @@ function openQueueModal(){
   });
   _syncPauseBtn(pauseBtn);
   foot.querySelector('#gm-modal-retest').addEventListener('click', ()=>{
+    if (Date.now() < _retestCooldownUntil) return;
+    _retestCooldownUntil = Date.now() + 60000;
     _retestKeys();
     _syncPauseBtn(pauseBtn);
+    _updateModalLive();
   });
 }
 
@@ -585,7 +603,7 @@ function _updateModalLive(){
         }
         else if (w.state === 'daily'){
           const m = w.nextRetry ? Math.max(0, Math.ceil((w.nextRetry - Date.now()) / 60000)) : '?';
-          lbl = `🚫 Limite · tenta em ${m}min`;
+          lbl = `⏳ Sem cota · tenta em ${m}min`;
           cls = 'gm-key-daily';
         }
         else { lbl = '⏸ Aguardando'; cls = 'gm-key-paused'; }
@@ -641,7 +659,7 @@ function _updateModalLive(){
         <div class="gm-modal-counts">${doneN} de ${all} faixas classificadas</div>
         ${all - doneN > 0
           ? _workers.filter(w => !w.noKey && w.keySlot < MAX_ACTIVE_WORKERS).every(w => w.daily)
-            ? `<div class="gm-modal-eta">🚫 Limite diário — próxima tentativa em ${_workers.find(w => w.nextRetry) ? Math.max(0, Math.ceil((_workers.find(w => w.nextRetry).nextRetry - Date.now()) / 60000)) + 'min' : _resetTimeStr()}</div>`
+            ? `<div class="gm-modal-eta">⏳ Sem cota — tentando de novo em ${_workers.find(w => w.nextRetry) ? Math.max(0, Math.ceil((_workers.find(w => w.nextRetry).nextRetry - Date.now()) / 60000)) + 'min' : _resetTimeStr()} (zera de vez às ${_resetTimeStr()})</div>`
             : _running && !_paused && activeWorkers > 0
               ? `<div class="gm-modal-eta">Estimativa: ~${Math.ceil((all - doneN) * _avgMs / 60000)} min restantes</div>`
               : ''
@@ -672,6 +690,19 @@ function _updateModalLive(){
   const dEl = _modalBody.querySelector('.gm-modal-col-scroll-done');
   if (qEl) qEl.scrollTop = _qSc;
   if (dEl) dEl.scrollTop = _dSc;
+
+  /* cooldown do botão Retestar */
+  const retestBtn = document.getElementById('gm-modal-retest');
+  if (retestBtn) {
+    const rem = Math.ceil((_retestCooldownUntil - Date.now()) / 1000);
+    if (rem > 0) {
+      retestBtn.textContent = `🔄 Retestar · ${rem}s`;
+      retestBtn.disabled = true;
+    } else {
+      retestBtn.textContent = '🔄 Retestar chaves';
+      retestBtn.disabled = false;
+    }
+  }
 
   _syncPauseBtn();
 }

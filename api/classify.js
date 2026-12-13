@@ -16,6 +16,40 @@ function isAllowedOrigin(origin) {
   return /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
 }
 
+/* ---- rate limit por IP: 10 req/min ---- */
+const _ipLog = new Map();
+const IP_LIMIT     = 10;
+const IP_WINDOW_MS = 60 * 1000;
+function _getIp(req) {
+  const fwd = req.headers['x-forwarded-for'];
+  return (fwd ? fwd.split(',')[0] : req.socket?.remoteAddress || '').trim();
+}
+function _checkIpLimit(ip) {
+  const now = Date.now();
+  let e = _ipLog.get(ip);
+  if (!e || now - e.windowStart > IP_WINDOW_MS) {
+    _ipLog.set(ip, { count: 1, windowStart: now });
+    return true;
+  }
+  e.count++;
+  return e.count <= IP_LIMIT;
+}
+
+/* ---- verificação do usuário Spotify ---- */
+async function _verifySpotifyUser(token) {
+  const myId = process.env.MY_SPOTIFY_ID;
+  if (!myId) return true; // env var não configurada → permite (dev/sem restrição)
+  if (!token) return false;
+  try {
+    const r = await fetch('https://api.spotify.com/v1/me', {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    if (!r.ok) return false;
+    const d = await r.json();
+    return d.id === myId;
+  } catch { return false; }
+}
+
 function sanitize(str) {
   return String(str)
     .slice(0, 200)
@@ -37,11 +71,16 @@ module.exports = async function handler(req, res) {
   if (!isAllowedOrigin(origin))  return res.status(403).json({ error: 'Forbidden' });
   if (req.method !== 'POST')     return res.status(405).json({ error: 'Method not allowed' });
 
+  /* ---- rate limit por IP ---- */
+  if (!_checkIpLimit(_getIp(req)))
+    return res.status(429).json({ error: 'Too many requests' });
+
   /* ---- parse input: lote (tracks[]) ou single legado (artist+title) ---- */
-  const rawTracks = req.body?.tracks;
-  const rawArtist = req.body?.artist;
-  const rawTitle  = req.body?.title;
-  const keySlot   = typeof req.body?.keySlot === 'number' ? req.body.keySlot : null;
+  const rawTracks    = req.body?.tracks;
+  const rawArtist    = req.body?.artist;
+  const rawTitle     = req.body?.title;
+  const keySlot      = typeof req.body?.keySlot === 'number' ? req.body.keySlot : null;
+  const spotifyToken = typeof req.body?.spotifyToken === 'string' ? req.body.spotifyToken : null;
 
   let tracks;
   if (Array.isArray(rawTracks) && rawTracks.length > 0) {
@@ -57,6 +96,10 @@ module.exports = async function handler(req, res) {
     return res.status(400).json({ error: 'Missing tracks or artist/title' });
   }
   if (!tracks.length) return res.status(400).json({ error: 'No valid tracks' });
+
+  /* ---- verificação do usuário Spotify ---- */
+  if (!(await _verifySpotifyUser(spotifyToken)))
+    return res.status(403).json({ error: 'Unauthorized user' });
 
   /* ---- chaves configuradas: GEMINI_API_KEY, GEMINI_API_KEY_2, _3, ... ---- */
   const allKeys = [];
