@@ -137,6 +137,11 @@ function _buildQueue(){
   const plFirst = plIds ? all.filter(t => !t.gai && t.m && plIds.has(t.m.id)) : [];
   const rest    = all.filter(t => !t.gai && !(plFirst.includes(t)));
   _queue = [...plFirst, ...rest];
+
+  /* popula _done com faixas já classificadas do cache (se ainda não estão lá) */
+  const doneSet = new Set(_done.map(d => d.t));
+  const cached  = all.filter(t => t.gai_pct && t.gai_pct.length && !doneSet.has(t));
+  _done = [..._done, ...cached.map(t => ({t, pairs: t.gai_pct}))];
 }
 
 function _applyResult(t, pairs){
