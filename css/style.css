@@ -1227,7 +1227,7 @@ body.npm-page-open header.top{position:relative;z-index:960}
 .dec-tl-hrt.on{color:var(--mint)}
 /* fl-row: genre chips e botão classificar */
 .fl-genre-row{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px;min-height:16px}
-.fl-genre-chip{font:500 8px var(--body);padding:1px 5px;border-radius:20px;background:hsla(var(--h),40%,55%,.14);color:var(--ink-3);line-height:16px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.fl-genre-chip{display:inline-flex;align-items:center;gap:3px;font:500 8px var(--body);padding:1px 5px;border-radius:20px;background:hsla(var(--h),40%,55%,.14);color:var(--ink-3);line-height:16px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .fl-genre-chip.fl-genre-ai{background:hsla(var(--h),65%,55%,.22);color:hsl(var(--h),55%,72%)}
 .fl-genre-chip.fl-genre-ai b{opacity:.75;font-weight:600}
 .fl-classify-btn{font:500 8px var(--body);padding:1px 6px;border-radius:20px;border:1px solid hsla(var(--h),50%,55%,.28);background:none;color:var(--ink-3);cursor:pointer;line-height:16px;transition:border-color .15s,color .15s}

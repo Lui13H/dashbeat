@@ -173,7 +173,8 @@ function _buildQueue(){
   _queue = [...plFirst, ...rest];
 
   const doneSet = new Set(_done.map(d => d.t));
-  const cached  = all.filter(t => t.gai_pct && t.gai_pct.length && !doneSet.has(t));
+  /* cached invertido: tracks mais recentes do catálogo aparecem primeiro na coluna */
+  const cached  = all.filter(t => t.gai_pct && t.gai_pct.length && !doneSet.has(t)).reverse();
   _done = [..._done, ...cached.map(t => ({t, pairs: t.gai_pct}))];
 }
 
@@ -496,8 +497,12 @@ function _updateModalLive(){
       <div class="gm-modal-info">
         ${keysHtml}
         <div class="gm-modal-counts">${doneN} de ${all} faixas classificadas</div>
-        ${all - doneN > 0 && _running && !_paused && activeWorkers > 0
-          ? `<div class="gm-modal-eta">Estimativa: ~${Math.ceil((all - doneN) * _avgMs / activeWorkers / 60000)} min restantes${activeWorkers > 1 ? ` (${activeWorkers} chaves)` : ''}</div>`
+        ${all - doneN > 0
+          ? _workers.filter(w => !w.noKey).every(w => w.daily)
+            ? `<div class="gm-modal-eta">🚫 Limite diário — retoma às 04:00 BRT (${_timeToReset()})</div>`
+            : _running && !_paused && activeWorkers > 0
+              ? `<div class="gm-modal-eta">Estimativa: ~${Math.ceil((all - doneN) * _avgMs / activeWorkers / 60000)} min restantes${activeWorkers > 1 ? ` (${activeWorkers} chave${activeWorkers !== 1 ? 's' : ''} ativas)` : ''}</div>`
+              : ''
           : ''}
       </div>
     </div>
