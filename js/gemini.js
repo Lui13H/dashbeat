@@ -57,11 +57,16 @@ async function classifyApiBatch(batchInput, keySlot){
     if (typeof window.spotifyUserToken === 'function') {
       try { const tk = await window.spotifyUserToken(); if (tk) payload.spotifyToken = tk; } catch(e){}
     }
-    res = await fetch(PROXY_URL, {
-      method: 'POST',
-      headers: {'Content-Type':'application/json'},
-      body: JSON.stringify(payload)
-    });
+    const _ctrl = new AbortController();
+    const _tId  = setTimeout(() => _ctrl.abort(), 58000);
+    try {
+      res = await fetch(PROXY_URL, {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify(payload),
+        signal: _ctrl.signal
+      });
+    } finally { clearTimeout(_tId); }
   } else {
     /* MODO DIRETO: dev local */
     const key = getKey();
@@ -97,6 +102,7 @@ async function classifyApiBatch(batchInput, keySlot){
     } catch(e){}
     throw Object.assign(new Error('rate-limit'), {code:'rate-limit', geminiMsg, isDaily, retryDelay});
   }
+  if (res.status === 504) throw Object.assign(new Error('timeout'),     {code:'timeout'});
   if (res.status === 403) throw Object.assign(new Error('unauthorized'), {code:'unauthorized'});
   if (res.status === 400) throw Object.assign(new Error('invalid-key'), {code:'invalid-key'});
   if (!res.ok)            throw Object.assign(new Error('api-error'),   {code:'api-error'});
@@ -189,22 +195,29 @@ function _resetTimeStr(){
     timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit'
   }) + ' BRT';
 }
-/* persiste / restaura estado de limite diário por keySlot no localStorage */
+/* persiste / restaura estado de limite diário por keyNum (não por slot/posição).
+   Isso evita herdar o bloqueio da chave antiga quando uma nova chave vira slot 0. */
+let _pendingDailyState = null; // lido por _loadDailyState, aplicado por _applyDailyState
 function _loadDailyState(){
-  try {
-    const stored = JSON.parse(localStorage.getItem(DAILY_STORE) || '{}');
-    const now = Date.now();
-    for (const w of _workers){
-      const entry = stored[w.keySlot];
-      if (entry && entry.dailyUntil > now){ w.daily = true; w.dailyUntil = entry.dailyUntil; }
-    }
-  } catch(e) {}
+  try { _pendingDailyState = JSON.parse(localStorage.getItem(DAILY_STORE) || '{}'); }
+  catch(e) { _pendingDailyState = {}; }
+}
+function _applyDailyState(){
+  if (!_pendingDailyState) return;
+  const now = Date.now();
+  for (const w of _workers){
+    if (!w.keyNum) continue; // keyNum ainda desconhecido → aguarda _prefetchKeyCount
+    const entry = _pendingDailyState[w.keyNum];
+    if (entry && entry.dailyUntil > now){ w.daily = true; w.dailyUntil = entry.dailyUntil; }
+  }
+  _pendingDailyState = null;
 }
 function _saveDailyState(){
   try {
     const state = {};
     for (const w of _workers){
-      if (!w.noKey && w.daily && w.dailyUntil) state[w.keySlot] = { dailyUntil: w.dailyUntil };
+      if (!w.noKey && w.daily && w.dailyUntil && w.keyNum)
+        state[w.keyNum] = { dailyUntil: w.dailyUntil };
     }
     localStorage.setItem(DAILY_STORE, JSON.stringify(state));
   } catch(e) {}
@@ -251,14 +264,15 @@ let _running = false;
 let _paused  = false;
 let _avgMs   = 8000; // média móvel por faixa individual
 const RATE_MS          = 5000; // delay mínimo entre lotes (12 req/min < 15 RPM)
-const BATCH_SIZE       = 30;   // músicas por requisição
+const BATCH_SIZE       = 20;   // músicas por requisição (reduzido para evitar timeout de 60s)
 const MAX_ACTIVE_WORKERS = 1;  // keySlot 0 ativo; demais ficam como reserva
+let _avgBatchMs = 15000; // média móvel por lote (elapsed + RATE_MS)
 
 const MAX_WORKERS = 10;
 const _workers = Array.from({length: MAX_WORKERS}, (_, i) =>
   ({ keySlot: i, keyNum: 0, current: null, retries: 0, timer: null,
      daily: false, dailyUntil: 0, nextRetry: 0,
-     batchSize: BATCH_SIZE, batchCurrent: 0, limitUntil: 0,
+     batchSize: BATCH_SIZE, batchCurrent: 0, batchTracks: null, limitUntil: 0,
      reqStart: 0, state: 'idle', noKey: false, seen: false }));
 
 /* track em processo por qualquer worker (para o modal) */
@@ -311,8 +325,9 @@ async function _processNext(w){
     return;
   }
 
-  w.current      = batch[0]; // exibe a primeira faixa do lote como "em processo"
+  w.current      = batch[0];
   w.batchCurrent = batch.length;
+  w.batchTracks  = batch;
   w.reqStart     = Date.now();
   w.state        = 'active';
   _updateDonut();
@@ -323,8 +338,7 @@ async function _processNext(w){
     const resultsMap = await classifyApiBatch(batchInput, _useProxy() ? w.keySlot : undefined);
 
     const elapsed = Date.now() - w.reqStart;
-    /* média por faixa individual */
-    _avgMs = Math.round(_avgMs * 0.75 + ((elapsed + RATE_MS) / batch.length) * 0.25);
+    _avgBatchMs = Math.round(_avgBatchMs * 0.75 + (elapsed + RATE_MS) * 0.25);
 
     const failed = [];
     for (let i = 0; i < batch.length; i++){
@@ -339,15 +353,16 @@ async function _processNext(w){
       ` elapsed=${elapsed}ms queueLeft=${_queue.length}`
     );
 
-    w.current = null; w.retries = 0; w.state = 'idle'; w.seen = true;
+    w.current = null; w.batchTracks = null; w.retries = 0; w.state = 'idle'; w.seen = true;
     _updateDonut();
     _updateModalLive();
     if (typeof render === 'function') render();
     w.timer = setTimeout(() => _processNext(w), RATE_MS);
 
   } catch(err){
-    _queue.unshift(...batch); // devolve lote à fila antes de tratar o erro
-    w.current = null;
+    _queue.unshift(...batch);
+    w.current = null; w.batchTracks = null;
+    console.warn(`[gemini fail] slot=${w.keySlot} code=${err.code||err.name||'?'} elapsed=${Date.now()-w.reqStart}ms back=${batch.length} queueLeft=${_queue.length}`);
 
     if (err.code === 'rate-limit'){
       w.seen = true;
@@ -381,6 +396,11 @@ async function _processNext(w){
         _updateDonut('limit');
         w.timer = setTimeout(() => _processNext(w), wait);
       }
+
+    } else if (err.code === 'timeout' || err.name === 'AbortError'){
+      /* timeout na requisição — batch devolvido, agenda novo lote após RATE_MS */
+      w.state = 'idle';
+      w.timer = setTimeout(() => _processNext(w), RATE_MS);
 
     } else if (err.code === 'parse' && batch.length > 1){
       /* resposta truncada — reduz lote e agenda nova tentativa */
@@ -592,7 +612,8 @@ function _updateModalLive(){
   const doneN = _done.length;
   const pct  = all ? Math.round((doneN / all) * 100) : 0;
 
-  const currents = _anyCurrent();
+  /* tracks do lote em andamento (de todos os workers ativos) */
+  const activeBatchTracks = _workers.flatMap(w => w.batchTracks || []);
   /* só conta workers ativos (keySlot < MAX_ACTIVE_WORKERS) não em daily/limit/noKey */
   const activeWorkers = _workers.filter(w =>
     !w.daily && !w.noKey && w.state !== 'limit' && w.keySlot < MAX_ACTIVE_WORKERS
@@ -642,13 +663,21 @@ function _updateModalLive(){
   const _qSc = _modalBody.querySelector('.gm-modal-col-scroll-queue')?.scrollTop || 0;
   const _dSc = _modalBody.querySelector('.gm-modal-col-scroll-done')?.scrollTop  || 0;
 
-  /* próximas na fila — mostra todas */
-  const allNextItems = _queue.map((t, i) =>
-    `<div class="gm-ml-row gm-ml-pending">
-      <span class="gm-ml-num">${i + 1}</span>
+  /* lote em andamento aparece no topo da fila com spinner */
+  const batchItems = activeBatchTracks.map(t =>
+    `<div class="gm-ml-row gm-ml-pending gm-ml-in-batch">
+      <span class="gm-ml-spinner"></span>
       <span class="gm-ml-info"><b>${_e(t.title)}</b> <span>${_e(t.artist)}</span></span>
     </div>`
   ).join('');
+  /* tracks ainda na fila (numeradas após o lote) */
+  const queueItems = _queue.map((t, i) =>
+    `<div class="gm-ml-row gm-ml-pending">
+      <span class="gm-ml-num">${activeBatchTracks.length + i + 1}</span>
+      <span class="gm-ml-info"><b>${_e(t.title)}</b> <span>${_e(t.artist)}</span></span>
+    </div>`
+  ).join('');
+  const allNextItems = batchItems + queueItems;
 
   /* já classificadas — mais recentes primeiro; primeira linha ganha flash se nova */
   const allDoneItems = _done.map(({t, pairs}, i) =>
@@ -678,18 +707,18 @@ function _updateModalLive(){
           ? _workers.filter(w => !w.noKey && w.keySlot < MAX_ACTIVE_WORKERS).every(w => w.daily)
             ? `<div class="gm-modal-eta">⏳ Sem cota — tentando de novo em ${_workers.find(w => w.nextRetry) ? Math.max(0, Math.ceil((_workers.find(w => w.nextRetry).nextRetry - Date.now()) / 60000)) + 'min' : _resetTimeStr()} (zera de vez às ${_resetTimeStr()})</div>`
             : _running && !_paused && activeWorkers > 0
-              ? `<div class="gm-modal-eta">Estimativa: ~${Math.ceil((all - doneN) * _avgMs / 60000)} min restantes</div>`
+              ? (()=>{ const rem = Math.ceil((_queue.length + activeBatchTracks.length) / BATCH_SIZE);
+                       return `<div class="gm-modal-eta">Estimativa: ~${Math.ceil(rem * _avgBatchMs / 60000)} min (${rem} lotes)</div>`; })()
               : ''
           : ''}
       </div>
     </div>
-    ${currents.map(t => `<div class="gm-ml-row gm-ml-current">
-      <span class="gm-ml-spinner"></span>
-      <div class="gm-ml-info"><b>${_e(t.title)}</b> <span>${_e(t.artist)}</span></div>
-    </div>`).join('')}
+    ${_running && !_paused && activeBatchTracks.length > 0
+      ? `<div class="gm-ml-row gm-ml-current-hint"><span class="gm-ml-spinner"></span><span>Buscando lote de ${activeBatchTracks.length}</span></div>`
+      : ''}
     <div class="gm-modal-cols">
       <div class="gm-modal-col">
-        <div class="gm-ml-section">Na fila (${_queue.length})</div>
+        <div class="gm-ml-section">Na fila (${activeBatchTracks.length + _queue.length})</div>
         <div class="gm-modal-col-scroll-queue">
           ${allNextItems || '<div class="gm-ml-more">Fila vazia</div>'}
         </div>
@@ -770,18 +799,25 @@ function showKeyModal(onSave){
    ================================================================ */
 /* busca contagem de chaves no servidor e pré-marca workers — chips aparecem imediatamente */
 async function _prefetchKeyCount(){
-  if (!_useProxy()) return;
+  if (!_useProxy()){
+    /* modo dev: keyNum desconhecido; aplica daily state com keyNum=0 (sem match — ok) */
+    _applyDailyState(); _rescheduleDailyTimers(); return;
+  }
   try {
     const r = await fetch(PROXY_URL.replace('/classify', '/keys'));
-    if (!r.ok) return;
-    const { count, order } = await r.json();
-    for (let i = 0; i < Math.min(count, MAX_WORKERS); i++){
-      _workers[i].seen   = true;
-      _workers[i].keyNum = Array.isArray(order) ? (order[i] ?? 0) : 0;
+    if (r.ok){
+      const { count, order } = await r.json();
+      for (let i = 0; i < Math.min(count, MAX_WORKERS); i++){
+        _workers[i].seen   = true;
+        _workers[i].keyNum = Array.isArray(order) ? (order[i] ?? 0) : 0;
+      }
+      for (let i = count; i < MAX_WORKERS; i++) { _workers[i].noKey = true; _workers[i].daily = true; }
     }
-    for (let i = count; i < MAX_WORKERS; i++) { _workers[i].noKey = true; _workers[i].daily = true; }
-    _updateModalLive();
   } catch(e) {}
+  /* aplica daily state agora que keyNum está preenchido */
+  _applyDailyState();
+  _rescheduleDailyTimers();
+  _updateModalLive();
 }
 
 function _waitCatalogThenStart(attempts){
@@ -795,7 +831,7 @@ function _waitCatalogThenStart(attempts){
   if (pending > 0) startQueue();
 }
 
-function _init(){
+async function _init(){
   hydrate();
 
   /* botão na toolbar */
@@ -812,10 +848,9 @@ function _init(){
   /* inicia automaticamente se: usa proxy (produção) OU tem chave local (dev).
      Faz poll até window.T estar carregado (fetch assíncrono pode demorar). */
   if (_useProxy() || getKey()){
-    _loadDailyState();         // restaura limites diários persistidos
-    _rescheduleDailyTimers();  // reagenda timers de reset para workers daily já carregados
-    _prefetchKeyCount();       // descobre quantas chaves tem — chips aparecem de imediato
-    _waitCatalogThenStart(20); // tenta por até 20s
+    _loadDailyState();          // lê localStorage → _pendingDailyState (não aplica ainda)
+    await _prefetchKeyCount();  // define keyNum, aplica daily state, reagenda timers
+    _waitCatalogThenStart(20);  // tenta por até 20s
   }
 }
 

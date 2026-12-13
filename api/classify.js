@@ -191,7 +191,8 @@ module.exports = async function handler(req, res) {
       const upstream = await fetch(`${GEMINI_URL}?key=${key}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body
+        body,
+        signal: AbortSignal.timeout ? AbortSignal.timeout(50000) : undefined
       });
 
       const data = await upstream.json();
@@ -241,6 +242,8 @@ module.exports = async function handler(req, res) {
       }
 
     } catch (err) {
+      if (err.name === 'TimeoutError' || err.name === 'AbortError')
+        return res.status(504).json({ error: 'Upstream timeout', code: 'timeout' });
       return res.status(502).json({ error: 'Upstream request failed' });
     }
   }
