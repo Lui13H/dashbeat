@@ -58,7 +58,7 @@ async function classifyApiBatch(batchInput, keySlot){
       try { const tk = await window.spotifyUserToken(); if (tk) payload.spotifyToken = tk; } catch(e){}
     }
     const _ctrl = new AbortController();
-    const _tId  = setTimeout(() => _ctrl.abort(), 58000);
+    const _tId  = setTimeout(() => _ctrl.abort(), 290000);
     try {
       res = await fetch(PROXY_URL, {
         method: 'POST',
@@ -264,7 +264,7 @@ let _running = false;
 let _paused  = false;
 let _avgMs   = 8000; // média móvel por faixa individual
 const RATE_MS          = 5000; // delay mínimo entre lotes (12 req/min < 15 RPM)
-const BATCH_SIZE       = 20;   // músicas por requisição (reduzido para evitar timeout de 60s)
+const BATCH_SIZE       = 30;   // músicas por requisição
 const MAX_ACTIVE_WORKERS = 1;  // keySlot 0 ativo; demais ficam como reserva
 let _avgBatchMs = 15000; // média móvel por lote (elapsed + RATE_MS)
 

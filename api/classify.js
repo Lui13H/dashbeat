@@ -187,19 +187,23 @@ module.exports = async function handler(req, res) {
   let lastDetails    = null;
 
   for (const key of keys) {
+    const reqStart = Date.now();
     try {
       const upstream = await fetch(`${GEMINI_URL}?key=${key}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body,
-        signal: AbortSignal.timeout ? AbortSignal.timeout(50000) : undefined
+        signal: AbortSignal.timeout ? AbortSignal.timeout(280000) : undefined
       });
 
-      const data = await upstream.json();
+      const reqMs = Date.now() - reqStart;
+      const data  = await upstream.json();
 
       /* retorna só o texto — nunca expõe chaves, usageMetadata, etc. */
       const text = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? null;
       if (upstream.ok && text !== null) {
+        const thinking = data?.usageMetadata?.thoughtsTokenCount ?? 0;
+        console.log(`[classify ok] batch=${tracks.length} elapsed=${reqMs}ms thinkTokens=${thinking}`);
         return res.status(200).json({ text });
       }
 
