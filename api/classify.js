@@ -55,6 +55,21 @@ async function _isValidSpotifyToken(token) {
   } catch { return false; }
 }
 
+/* descobre GEMINI_API_KEY, _2, _3 … em qualquer ordem do ambiente e retorna
+   as chaves ordenadas do número mais alto (slot 0, ativo) ao mais baixo (reserva).
+   GEMINI_API_KEY sem sufixo conta como número 1. */
+function _loadKeys() {
+  const entries = [];
+  for (const [name, val] of Object.entries(process.env)) {
+    if (!val) continue;
+    if (name === 'GEMINI_API_KEY')             entries.push({ n: 1, key: val });
+    else { const m = name.match(/^GEMINI_API_KEY_(\d+)$/);
+           if (m) entries.push({ n: parseInt(m[1], 10), key: val }); }
+  }
+  entries.sort((a, b) => b.n - a.n); // desc → maior número = slot 0 = ativo
+  return entries.map(e => e.key);
+}
+
 function sanitize(str) {
   return String(str)
     .slice(0, 200)
@@ -106,13 +121,8 @@ module.exports = async function handler(req, res) {
   if (!(await _isValidSpotifyToken(spotifyToken)))
     return res.status(403).json({ error: 'Valid Spotify login required' });
 
-  /* ---- chaves configuradas: GEMINI_API_KEY, GEMINI_API_KEY_2, _3, ... ---- */
-  const allKeys = [];
-  for (let i = 0; i < 20; i++) {
-    const k = process.env[i === 0 ? 'GEMINI_API_KEY' : `GEMINI_API_KEY_${i + 1}`];
-    if (!k) break;
-    allKeys.push(k);
-  }
+  /* ---- chaves: auto-descoberta de GEMINI_API_KEY*, ordem decrescente por número ---- */
+  const allKeys = _loadKeys();
   if (!allKeys.length) return res.status(500).json({ error: 'API key not configured on server' });
 
   let keys;

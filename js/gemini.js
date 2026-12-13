@@ -256,7 +256,7 @@ const MAX_ACTIVE_WORKERS = 1;  // keySlot 0 ativo; demais ficam como reserva
 
 const MAX_WORKERS = 10;
 const _workers = Array.from({length: MAX_WORKERS}, (_, i) =>
-  ({ keySlot: i, current: null, retries: 0, timer: null,
+  ({ keySlot: i, keyNum: 0, current: null, retries: 0, timer: null,
      daily: false, dailyUntil: 0, nextRetry: 0,
      batchSize: BATCH_SIZE, batchCurrent: 0, limitUntil: 0,
      reqStart: 0, state: 'idle', noKey: false, seen: false }));
@@ -623,7 +623,8 @@ function _updateModalLive(){
           cls = 'gm-key-daily';
         }
         else { lbl = '⏸ Aguardando'; cls = 'gm-key-paused'; }
-        return `<span class="gm-key-chip ${cls}"><span class="gm-key-name">Chave ${w.keySlot+1}</span>${lbl}</span>`;
+        const keyLabel = w.keyNum ? `_${w.keyNum}` : w.keySlot + 1;
+        return `<span class="gm-key-chip ${cls}"><span class="gm-key-name">Chave ${keyLabel}</span>${lbl}</span>`;
       }).join('') + '</div>'
     : `<div class="gm-modal-status">${!_running ? 'Parado' : _paused ? 'Pausado' : 'Iniciando...'}</div>`;
 
@@ -773,8 +774,11 @@ async function _prefetchKeyCount(){
   try {
     const r = await fetch(PROXY_URL.replace('/classify', '/keys'));
     if (!r.ok) return;
-    const { count } = await r.json();
-    for (let i = 0; i < Math.min(count, MAX_WORKERS); i++) _workers[i].seen = true;
+    const { count, order } = await r.json();
+    for (let i = 0; i < Math.min(count, MAX_WORKERS); i++){
+      _workers[i].seen   = true;
+      _workers[i].keyNum = Array.isArray(order) ? (order[i] ?? 0) : 0;
+    }
     for (let i = count; i < MAX_WORKERS; i++) { _workers[i].noKey = true; _workers[i].daily = true; }
     _updateModalLive();
   } catch(e) {}
