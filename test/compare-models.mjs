@@ -25,8 +25,8 @@ const TRACKS = [
   { id: 't0', artist: 'Sepultura',      title: 'Territory' },
   { id: 't1', artist: 'Judas Priest',   title: 'Painkiller' },
   { id: 't2', artist: 'Marilyn Manson', title: 'The Beautiful People' },
-  { id: 't3', artist: 'Metallica',      title: 'Skeletons Of Society' },
-  { id: 't4', artist: 'Breed Apart',    title: 'Breed Apart' },
+  { id: 't3', artist: 'Slayer',          title: 'Skeletons Of Society' },
+  { id: 't4', artist: 'Sepultura',      title: 'Breed Apart' },
   { id: 't5', artist: 'Pantera',        title: 'Walk' },
   { id: 't6', artist: 'Slayer',         title: 'Raining Blood' },
   { id: 't7', artist: 'Iron Maiden',    title: 'The Trooper' },
@@ -83,6 +83,7 @@ async function classify(model, tracks) {
     systemInstruction,
     contents: [{ role: 'user', parts: [{ text:
       `Classify each song below. For each, identify 2-5 specific music subgenres ordered by prominence. ` +
+      `Prefer 3 or more, including at least one more specific subgenre when it genuinely applies; use only 2 when the track clearly fits just two. ` +
       `Percentages must be integers and sum to 100. ` +
       `Songs: ${JSON.stringify(tracks.map(t => ({ id: t.id, title: t.title, artist: t.artist })))}`
     }] }],
@@ -125,37 +126,55 @@ async function main() {
     classify(MODEL_B, TRACKS).catch(e => ({ error: e.message })),
   ]);
 
-  if (resA.error) { console.error(`❌ ${MODEL_A}: ${resA.error}`); process.exit(1); }
-  if (resB.error) { console.error(`❌ ${MODEL_B}: ${resB.error}`); process.exit(1); }
-
-  console.log(`⏱  ${MODEL_A}: ${resA.ms}ms  |  thinkTokens=${resA.thinking}`);
-  console.log(`⏱  ${MODEL_B}: ${resB.ms}ms  |  thinkTokens=${resB.thinking}`);
+  for (const [label, res] of [[MODEL_A, resA], [MODEL_B, resB]]) {
+    if (res.error) {
+      console.log(`⚠️  ${label}: FALHOU — ${res.error}`);
+    } else {
+      console.log(`⏱  ${label}: ${res.ms}ms  |  thinkTokens=${res.thinking}`);
+    }
+  }
   console.log('');
 
-  const mapA = Object.fromEntries(resA.parsed.map(r => [r.id, r.genres]));
-  const mapB = Object.fromEntries(resB.parsed.map(r => [r.id, r.genres]));
-
-  const W = 42;
-  const sep = '-'.repeat(W * 2 + 32);
-  console.log(`${'Música'.padEnd(28)} | ${'MODEL_A (3.8-flash)'.padEnd(W)} | MODEL_B (lite)`);
-  console.log(sep);
-
-  for (const t of TRACKS) {
-    const label = `${t.artist} — ${t.title}`;
-    const a = fmtGenres(mapA[t.id] ?? []);
-    const b = fmtGenres(mapB[t.id] ?? []);
-    console.log(`${pad(label, 28)} | ${pad(a, W)} | ${b}`);
-    if (a !== b) console.log(`${''.padEnd(28)} | ${'↑ diverge ↑'.padEnd(W)} | ↑ diverge ↑`);
+  /* imprime resultado de cada modelo que respondeu */
+  for (const [label, res] of [[MODEL_A, resA], [MODEL_B, resB]]) {
+    if (res.error) continue;
+    console.log(`=== ${label} ===`);
+    for (const t of TRACKS) {
+      const item = res.parsed.find(r => r.id === t.id);
+      const genres = item ? fmtGenres(item.genres) : '(sem resposta)';
+      console.log(`  ${t.artist} — ${t.title}`);
+      console.log(`    ${genres}`);
+    }
+    console.log('');
   }
 
-  console.log(sep);
-  const sameCount = TRACKS.filter(t => {
-    const a = (mapA[t.id] ?? []).map(g => g.name).join('|');
-    const b = (mapB[t.id] ?? []).map(g => g.name).join('|');
-    return a === b;
-  }).length;
-  console.log(`\nGêneros idênticos: ${sameCount}/${TRACKS.length}`);
-  console.log(`Speedup lite vs flash: ${((resA.ms / resB.ms) - 1 > 0 ? '+' : '')}${((resA.ms / resB.ms - 1) * 100).toFixed(0)}% ${resA.ms > resB.ms ? 'mais rápido' : 'mais lento'}`);
+  /* comparação lado a lado só se ambos responderam */
+  if (!resA.error && !resB.error) {
+    const mapA = Object.fromEntries(resA.parsed.map(r => [r.id, r.genres]));
+    const mapB = Object.fromEntries(resB.parsed.map(r => [r.id, r.genres]));
+
+    const W = 42;
+    const sep = '-'.repeat(W * 2 + 32);
+    console.log(`${'Música'.padEnd(28)} | ${MODEL_A.padEnd(W)} | ${MODEL_B}`);
+    console.log(sep);
+
+    for (const t of TRACKS) {
+      const label2 = `${t.artist} — ${t.title}`;
+      const a = fmtGenres(mapA[t.id] ?? []);
+      const b = fmtGenres(mapB[t.id] ?? []);
+      console.log(`${pad(label2, 28)} | ${pad(a, W)} | ${b}`);
+    }
+
+    console.log(sep);
+    const sameCount = TRACKS.filter(t => {
+      const a = (mapA[t.id] ?? []).map(g => g.name).join('|');
+      const b = (mapB[t.id] ?? []).map(g => g.name).join('|');
+      return a === b;
+    }).length;
+    console.log(`\nGêneros idênticos: ${sameCount}/${TRACKS.length}`);
+    if (resA.ms && resB.ms)
+      console.log(`Speedup lite vs flash: ${resA.ms > resB.ms ? '+' : ''}${((resA.ms / resB.ms - 1) * 100).toFixed(0)}% ${resA.ms > resB.ms ? 'mais rápido' : 'mais lento'}`);
+  }
 }
 
 main().catch(e => { console.error(e); process.exit(1); });

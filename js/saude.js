@@ -54,7 +54,7 @@ const EDITION_RE1 = /\s+[-–—]\s*[(\[]?(?:(?:super\s+)?(?:deluxe|remaster(?:e
 const EDITION_RE2 = /\s+[(\[](?:(?:super\s+)?(?:deluxe|remaster(?:ed)?|expanded|(?:\d+(?:st|nd|rd|th)\s+)?anniversary|special|limited|collector'?s|platinum)(?:\s+(?:(?:super\s+)?(?:deluxe|expanded|special|limited)(?:\s+(?:edition|version|remaster))?|edition|version|remaster))?(?:\s+\d{4})?|\d{4}\s+remaster(?:ed)?|bonus\s+tracks?(?:\s+version)?)[)\]]\s*$/i;
 
 // detecta sufixos de versão no final do TÍTULO da faixa (remix, remaster, live, acústico, etc.)
-const TRACK_SUFFIX_RE = /\s*[(\[](?:(?:super\s+)?(?:deluxe|expanded|(?:\d+(?:st|nd|rd|th)\s+)?anniversary|special|limited|platinum|collector'?s|bonus\s+tracks?)(?:\s+(?:edition|version))?(?:\s+\d{4})?|(?:\d{4}\s+)?remaster(?:ed)?(?:\s+\d{4})?|(?:[\w-]+\s+){0,3}remix|(?:club|radio|extended|dub|progressive|original|acoustic|chill)\s+mix|live(?:\s+(?:at|from|version|recording|session)[\w\s,.'()\[\]-]{0,50})?|acoustic(?:\s+(?:version|mix|session))?|instrumental(?:\s+version)?|(?:early\s+)?demo(?:\s+version)?|(?:radio|single|mono|extended|alternate(?:ive)?|original|album|video|hyper)\s+(?:edit|version|mix))[)\]]\s*$|\s+[-–—]\s*(?:(?:\d{4}\s+)?remaster(?:ed)?(?:\s+\d{4})?|(?:[\w-]+\s+){0,3}remix|live(?:\s+(?:version|recording))?|acoustic(?:\s+version)?|instrumental(?:\s+version)?|from\s+[""""].+)\s*$/i;
+const TRACK_SUFFIX_RE = /\s*[(\[](?:(?:super\s+)?(?:deluxe|expanded|(?:\d+(?:st|nd|rd|th)\s+)?anniversary|special|limited|platinum|collector'?s|bonus\s+tracks?)(?:\s+(?:edition|version))?(?:\s+\d{4})?|(?:\d{4}\s+)?remaster(?:ed)?(?:\s+\d{4})?|(?:[\w-]+\s+){0,3}remix|(?:club|radio|extended|dub|progressive|original|acoustic|chill)\s+mix|live(?:\s+(?:at|from|version|recording|session)[\w\s,.'()\[\]-]{0,50})?|acoustic(?:\s+(?:version|mix|session))?|instrumental(?:\s+version)?|(?:early\s+)?demo(?:\s+version)?|(?:radio|single|mono|extended|alternate(?:ive)?|original|album|video|hyper)\s+(?:edit|version|mix))[)\]]\s*$|\s+[-–—]\s*(?:(?:\d{4}\s+)?remaster(?:ed)?(?:\s+\d{4})?|(?:[\w-]+\s+){0,3}remix|live(?:\s+(?:version|recording))?|acoustic(?:\s+version)?|instrumental(?:\s+version)?|(?:radio|single|mono|extended|alternate(?:ive)?|original|album|video|hyper)\s+(?:edit|version|mix)|from\s+[""""].+)\s*$/i;
 function suggestCleanName(name){
   if (!name || name === NI) return null;
   const c = name.replace(EDITION_RE1, '').replace(EDITION_RE2, '').trim();
@@ -669,7 +669,11 @@ function openTrackTitleUndo(back){
       </div>`).join("")}</div></div>`;
   };
   rb();
-  const md = openModal({title: `T\u00edtulos com sufixo de vers\u00e3o \u2014 ${plural(TRACK_TITLE_CLEAN.length, "limpeza aplicada", "limpezas aplicadas")}`, sub: "Opcional \u00b7 n\u00e3o pesa na nota", body, size: "lg", onClose: () => { if (back) back(); }});
+  const foot2 = document.createElement("div"); foot2.className = "mfrow";
+  foot2.innerHTML = `<button class="pbtn" type="button" id="tt-cfm-all">Confirmar todos</button><span class="sp"></span><button class="gbtn" type="button" id="tt-close">Fechar</button>`;
+  const md = openModal({title: `T\u00edtulos com sufixo de vers\u00e3o \u2014 ${plural(TRACK_TITLE_CLEAN.length, "limpeza aplicada", "limpezas aplicadas")}`, sub: "Opcional \u00b7 n\u00e3o pesa na nota", body, foot: foot2, size: "lg", onClose: () => { if (back) back(); }});
+  foot2.querySelector("#tt-cfm-all").onclick = () => { TRACK_TITLE_CLEAN.length = 0; saveTrackTitleClean(); md.close(); };
+  foot2.querySelector("#tt-close").onclick = () => md.close();
   body.addEventListener("click", e => {
     const cfm = e.target.closest("[data-cfm-n]");
     const undo = e.target.closest("[data-undo-n]");
@@ -733,7 +737,11 @@ function openAlbumNameUndo(back){
       </div>`).join("")}</div></div>`;
   };
   rb();
-  const md = openModal({title: `Nomes com sufixo de edi\u00e7\u00e3o \u2014 ${plural(ALB_CLEAN.length, "limpeza aplicada", "limpezas aplicadas")}`, sub: "Opcional \u00b7 n\u00e3o pesa na nota", body, size: "lg", onClose: () => { if (back) back(); }});
+  const foot = document.createElement("div"); foot.className = "mfrow";
+  foot.innerHTML = `<button class="pbtn" type="button" id="alb-cfm-all">Confirmar todos</button><span class="sp"></span><button class="gbtn" type="button" id="alb-close">Fechar</button>`;
+  const md = openModal({title: `Nomes com sufixo de edi\u00e7\u00e3o \u2014 ${plural(ALB_CLEAN.length, "limpeza aplicada", "limpezas aplicadas")}`, sub: "Opcional \u00b7 n\u00e3o pesa na nota", body, foot, size: "lg", onClose: () => { if (back) back(); }});
+  foot.querySelector("#alb-cfm-all").onclick = () => { ALB_CLEAN.length = 0; saveAlbClean(); md.close(); };
+  foot.querySelector("#alb-close").onclick = () => md.close();
   body.addEventListener("click", e => {
     const cfm = e.target.closest("[data-cfm-i]");
     const undo = e.target.closest("[data-undo-i]");
@@ -1168,6 +1176,8 @@ function openCrossedData(groups){
 
   let autoStatus = ""; // "" | "loading" | "done" | "err" | "no-token"
   let autoMsg = "";
+  let playingN = null, audioEl = null;
+  function stopPreview(){ if (audioEl){ audioEl.pause(); audioEl = null; } playingN = null; }
 
   const render = () => {
     const verifiedCount = [...fixes.values()].filter(f => f.status === "ok").length;
@@ -1186,14 +1196,10 @@ function openCrossedData(groups){
       : "";
     body.innerHTML = `
       ${apiTracks.length ? `
-        <p class="mdesc">${pendingCount > 0 ? (pendingCount === 1 ? "Uma faixa tem" : `${nf(pendingCount)} faixas têm`) + " dados corrompidos." : "Faixas corrigidas."} Abra o Spotify, selecione todas as músicas da playlist (<strong>Ctrl+A</strong>) e copie (<strong>Ctrl+C</strong>), depois cole abaixo.</p>
-        <div style="display:flex;gap:6px;align-items:flex-start;margin-bottom:4px">
-          <textarea id="cx-pl-inp" rows="3"
-            placeholder="Cole aqui o conteúdo copiado da playlist do Spotify…" autocomplete="off" spellcheck="false"
-            style="flex:1;padding:5px 8px;font-size:13px;background:var(--inp-bg,var(--bg2));border:1px solid var(--line);border-radius:6px;color:inherit;outline:none;min-width:0;resize:vertical;font-family:inherit"></textarea>
-          <button class="pbtn" type="button" id="cx-auto-btn" style="flex-shrink:0;align-self:flex-end">Corrigir</button>
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
+          <button class="pbtn" type="button" id="cx-auto-btn">${pendingCount > 0 ? "Buscar automaticamente" : "Buscar novamente"}</button>
+          ${autoStatusHtml ? `<div style="font-size:13px">${autoStatusHtml}</div>` : ""}
         </div>
-        ${autoStatusHtml ? `<div style="margin-bottom:8px">${autoStatusHtml}</div>` : ""}
       ` : ""}
       <div class="du-rows">
         ${apiTracks.map(({t}) => {
@@ -1209,6 +1215,7 @@ function openCrossedData(groups){
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
               <div><strong>#${t.n}</strong> <span class="muted">· ${esc(t.artist)}</span>${statusHtml ? " " + statusHtml : ""}</div>
               <div style="display:flex;gap:4px;flex-shrink:0">
+                ${fix.status === "ok" ? `<button class="gbtn" type="button" ${fix.preview ? `data-preview="${t.n}" data-url="${esc(fix.preview)}"` : "disabled title=\"Prévia indisponível\""} style="font-size:13px;min-width:28px;opacity:${fix.preview?1:.35}">${playingN === t.n ? "⏸" : "▶"}</button>` : ""}
                 ${fix.status !== "ok" ? `<button class="gbtn" type="button" data-manual="${t.n}" style="font-size:11px">${(fix._manual || false) ? "Ocultar" : "Link manual"}</button>` : ""}
                 <button class="gbtn" type="button" data-edit="${t.n}" style="font-size:11px">Editar</button>
               </div>
@@ -1250,7 +1257,7 @@ function openCrossedData(groups){
   const md = openModal({
     title: "Integridade dos dados",
     sub: `${nf(apiTracks.length + localGroups.reduce((n,g)=>n+g.tracks.length,0))} faixa${(apiTracks.length + localGroups.length) !== 1 ? "s" : ""} com dados inconsistentes`,
-    body, size: "lg", onClose: () => openHealth()
+    body, size: "lg", onClose: () => { stopPreview(); openHealth(); }
   });
 
   async function getToken(){
@@ -1344,6 +1351,19 @@ function openCrossedData(groups){
       if (localArtist) return [r[0], r[1], localArtist, r[3], r[4], r[5], r[6]];
       return r;
     });
+    // limpa ALB_CHECK: remove a chave antiga (mismatch) e marca a nova como ok
+    for (const [n, f] of toFix){
+      const t = BY_PLAYLIST.find(x => x.n === n);
+      if (!t) continue;
+      const oldKey = albCheckKey(t.artist, t.albumRaw);
+      delete ALB_CHECK[oldKey];
+      const newAlb = f.data?.album;
+      if (newAlb){
+        const newKey = albCheckKey(t.artist, newAlb);
+        ALB_CHECK[newKey] = {status: "ok", foundArtist: null};
+      }
+    }
+    saveAlbCheck();
     ssSet("health", "1");
     commitRows(rows, `${totalFix === 1 ? "1 faixa corrigida" : `${totalFix} faixas corrigidas`} via Integridade`);
   }
@@ -1381,6 +1401,76 @@ function openCrossedData(groups){
     const ids = [];
     for (const tok of text.split(/[\s,]+/)){ const m = tok.match(/track[/:]([A-Za-z0-9]{22})/); if (m) ids.push(m[1]); }
     return ids;
+  }
+
+  async function autoFixBySearch(){
+    autoStatus = "loading"; autoMsg = ""; render();
+    autoFixLocalGroups();
+    const pending = apiTracks.filter(x => !fixes.get(x.t.n) || fixes.get(x.t.n).status !== "ok");
+    if (pending.length === 0){
+      autoStatus = "done"; autoMsg = "Todas as faixas já corrigidas. Clique em Salvar para aplicar.";
+      if (localFixes.size > 0) autoMsg = `${nf(localFixes.size)} conflito${localFixes.size!==1?"s":""} local${localFixes.size!==1?"is":""} resolvido${localFixes.size!==1?"s":""}. Clique em Salvar para aplicar.`;
+      render(); return;
+    }
+    try {
+      const token = await getToken();
+      if (token){
+        let fixed = 0;
+        for (let i = 0; i < pending.length; i++){
+          const {t} = pending[i];
+          autoMsg = `Buscando ${i+1} de ${pending.length}…`; render();
+          if (i > 0) await new Promise(r => setTimeout(r, 350));
+          try {
+            const sp = (splitArtistsRaw(t.artist)[0] || t.artist).trim();
+            const q = encodeURIComponent(`track:"${t.title}" artist:"${sp}"`);
+            const r = await fetch(`https://api.spotify.com/v1/search?q=${q}&type=track&limit=3`, {headers:{Authorization:`Bearer ${token}`}});
+            if (!r.ok) continue;
+            const data = await r.json();
+            const tr = (data.tracks?.items || []).find(tr => {
+              const fetchedArtists = (tr.artists||[]).map(a=>a.name);
+              return fetchedArtists.some(fa => { const nFa=normC(fa),nSt=normC(sp); return nFa===nSt||nFa.includes(nSt)||nSt.includes(nFa); });
+            });
+            if (!tr) continue;
+            const newMeta = {...(t.m||{}), id: tr.id};
+            if (tr.album?.album_type) newMeta.ty = tr.album.album_type;
+            if (tr.explicit !== undefined) newMeta.x = tr.explicit ? 1 : 0;
+            if (tr.track_number) newMeta.tn = tr.track_number;
+            if (tr.album?.total_tracks) newMeta.tt = tr.album.total_tracks;
+            let preview = tr.preview_url || null;
+            if (!preview){
+              try {
+                const aq = encodeURIComponent(`${tr.name} ${(splitArtistsRaw(t.artist)[0]||t.artist).trim()}`);
+                const ar = await fetch(`https://itunes.apple.com/search?term=${aq}&entity=song&limit=5`);
+                if (ar.ok){
+                  const ad = await ar.json();
+                  const nTt = normC(tr.name), nSp = normC((splitArtistsRaw(t.artist)[0]||t.artist).trim());
+                  const am = (ad.results||[]).find(r => {
+                    const nt = normC(r.trackName||""), na = normC(r.artistName||"");
+                    return (nt===nTt||nt.includes(nTt)||nTt.includes(nt)) && (na===nSp||na.includes(nSp)||nSp.includes(na));
+                  });
+                  if (am?.previewUrl) preview = am.previewUrl;
+                }
+              } catch(e2){}
+            }
+            fixes.set(t.n, {status:"ok", preview, data:{title:tr.name, album:tr.album?.name||t.album, sec:tr.duration_ms?Math.round(tr.duration_ms/1000):t.sec, date:tr.album?.release_date||t.dateRaw, meta:newMeta}, link:""});
+            fixed++;
+          } catch(e){}
+        }
+        const skipped = apiTracks.filter(x => !fixes.get(x.t.n) || fixes.get(x.t.n).status !== "ok").length;
+        if (fixed === 0){
+          autoStatus = "no-token"; autoMsg = hasOAuthStored() ? "reconnect" : "";
+          if (token) { autoStatus = "err"; autoMsg = "Nenhuma faixa encontrada no Spotify. Use Link manual para corrigir individualmente."; }
+        } else if (skipped > 0){
+          autoStatus = "done"; autoMsg = `${nf(fixed)} corrigida${fixed!==1?"s":""}. ${nf(skipped)} não encontrada${skipped!==1?"s":""} — use Link manual.`;
+          for (const {t} of apiTracks){ if (!fixes.get(t.n)||fixes.get(t.n).status!=="ok") fixes.set(t.n,{...(fixes.get(t.n)||{}),_manual:true}); }
+        } else {
+          autoStatus = "done"; autoMsg = `Todas as ${nf(fixed)} faixas corrigidas. Clique em Salvar para aplicar.`;
+        }
+        render(); return;
+      }
+      // Sem token: avisa para conectar
+      autoStatus = "no-token"; autoMsg = hasOAuthStored() ? "reconnect" : ""; render();
+    } catch(e){ autoStatus = "err"; autoMsg = e.message || String(e); render(); }
   }
 
   function autoFixFromPaste(text){
@@ -1645,25 +1735,12 @@ function openCrossedData(groups){
     const saveBtn = e.target.closest("#cx-save-btn");
     const autoBtn = e.target.closest("#cx-auto-btn");
     const manualBtn = e.target.closest("[data-manual]");
+    const previewBtn = e.target.closest("[data-preview]");
     if (verify) verifyLink(+verify.dataset.verify);
     else if (edit){ const t = BY_PLAYLIST.find(x => x.n === +edit.dataset.edit); if (t) editTrack(t); }
     else if (localExp){ const p = body.querySelector(`#cx-local-${localExp.dataset.localExp}`); if (p){ p.hidden = !p.hidden; localExp.textContent = p.hidden ? "Ver faixas" : "Ocultar"; } }
     else if (saveBtn) applyFixes();
-    else if (autoBtn){
-      const inp = body.querySelector("#cx-pl-inp");
-      const text = inp ? inp.value.trim() : "";
-      autoFixLocalGroups(); // conflitos locais não precisam de paste
-      if (!text){
-        if (localFixes.size > 0){
-          autoStatus="done"; autoMsg=`${nf(localFixes.size)} conflito${localFixes.size!==1?"s":""} local${localFixes.size!==1?"is":""} resolvido${localFixes.size!==1?"s":""}. Clique em Salvar para aplicar.`;
-        } else {
-          autoStatus="err"; autoMsg="Cole o conteúdo da playlist antes de corrigir.";
-        }
-        render();
-      } else {
-        autoFixFromPaste(text);
-      }
-    }
+    else if (autoBtn){ autoFixBySearch(); }
     else if (e.target.closest("#cx-sp-connect")){
       md.close();
       if (typeof openPlaylistAuthModal === "function") openPlaylistAuthModal();
@@ -1672,6 +1749,21 @@ function openCrossedData(groups){
       const n = +manualBtn.dataset.manual;
       const existing = fixes.get(n) || {};
       fixes.set(n, {...existing, _manual: !existing._manual});
+      render();
+    }
+    else if (previewBtn){
+      const n = +previewBtn.dataset.preview;
+      const url = previewBtn.dataset.url;
+      if (playingN === n){ stopPreview(); }
+      else {
+        stopPreview();
+        audioEl = new Audio(url);
+        audioEl.volume = 0.7;
+        audioEl.play().catch(()=>{});
+        audioEl.onended = () => { playingN = null; render(); };
+        audioEl.onerror = () => { playingN = null; render(); };
+        playingN = n;
+      }
       render();
     }
   });
@@ -1928,28 +2020,15 @@ function autoFixAlbumDates(){
 }
 
 function autoApplySuffixClean(){
-  // purga entradas cujo álbum/faixa já não existe na playlist (playlist trocada ou faixas removidas)
-  const albumsNow = new Set(BY_PLAYLIST.map(t => t.albumRaw));
-  const nsNow = new Set(BY_PLAYLIST.map(t => t.n));
-  const staleAlb = ALB_CLEAN.filter(e => !albumsNow.has(e.raw) && !albumsNow.has(e.clean));
-  if (staleAlb.length){ for (const e of staleAlb) ALB_CLEAN.splice(ALB_CLEAN.indexOf(e), 1); saveAlbClean(); }
-  const staleT = TRACK_TITLE_CLEAN.filter(e => !nsNow.has(e.n));
-  if (staleT.length){ for (const e of staleT) TRACK_TITLE_CLEAN.splice(TRACK_TITLE_CLEAN.indexOf(e), 1); saveTrackTitleClean(); }
+  // sufixos são corrigidos silenciosamente — não há mais undo tracking
+  if (ALB_CLEAN.length){ ALB_CLEAN.length = 0; saveAlbClean(); }
+  if (TRACK_TITLE_CLEAN.length){ TRACK_TITLE_CLEAN.length = 0; saveTrackTitleClean(); }
 
   const tnI = trackTitleIssues(BY_PLAYLIST);
   const nmI = albumNameIssues(BY_PLAYLIST);
   if (!tnI.length && !nmI.length) return false;
   const tnMap = new Map(tnI.map(x => [x.t.n, x.cleanTitle]));
   const nmMap = new Map(nmI.map(x => [x.rawName, x.cleanName]));
-  for (const x of tnI) if (!TRACK_TITLE_CLEAN.some(e => e.n === x.t.n)) TRACK_TITLE_CLEAN.push({n: x.t.n, artist: x.t.artist, raw: x.rawTitle, clean: x.cleanTitle});
-  saveTrackTitleClean();
-  for (const x of nmI){
-    if (!ALB_CLEAN.some(e => e.raw === x.rawName)){
-      const tracks = currentRows().filter(r => { const t = BY_PLAYLIST.find(b => b.n === r[0]); return t && t.albumRaw === x.rawName; }).map(r => ({n: r[0], origTitle: r[1]}));
-      ALB_CLEAN.push({raw: x.rawName, clean: x.cleanName, tracks});
-    }
-  }
-  saveAlbClean();
   const fixedRowsSC = currentRows().map(r => {
     const t = BY_PLAYLIST.find(b => b.n === r[0]);
     const newTitle = tnMap.get(r[0]) || r[1];
@@ -1959,6 +2038,7 @@ function autoApplySuffixClean(){
   });
   const sortedSC = [...fixedRowsSC].sort((a, b) => a[0] - b[0]).map((r, i) => r[6] ? [i+1,r[1],r[2],r[3],r[4],r[5],r[6]] : [i+1,r[1],r[2],r[3],r[4],r[5]]);
   writeStore({rows: sortedSC, updated: Date.now()});
+  location.reload();
   return false;
 }
 
@@ -2009,4 +2089,15 @@ if (btn){
   btn.addEventListener("click", openHealth);
   if (STORE){ const {score} = healthChecks(); if (score < 100) btn.style.color = healthScoreColor(score); }
 }
+
+window.cleanSpotifyName = name => {
+  if (!name) return name;
+  const c = name.replace(EDITION_RE1, '').replace(EDITION_RE2, '').trim();
+  return (c && c.length >= 2) ? c : name;
+};
+window.cleanSpotifyTrackTitle = title => {
+  if (!title) return title;
+  const c = title.replace(TRACK_SUFFIX_RE, '').trim();
+  return (c && c.length >= 2) ? c : title;
+};
 })();

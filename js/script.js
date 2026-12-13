@@ -2503,7 +2503,7 @@ function renderGenres(){
       html += `<div class="row genre-bucket${bucketSel ? " sel" : ""}" data-bucket="${esc(focusKey)}">
         <span class="rk">${focusRk}</span><span class="bucket-tog">▾</span>
         <span class="nm">${focusLabel}</span>
-        <span class="vl">${Math.round(focusCount)}<small>${pct(focusCount, withG)}</small></span>
+        <span class="vl">${focusCount < 0.5 ? '<1' : Math.round(focusCount)}<small>${pct(focusCount, withG)}</small></span>
         <div class="tr"><div class="fl" style="${gFlBg((focusCount/maxCount)*100, focusHue)}"></div></div></div>`;
       const subMax = focusSubs[0]?.value || 1;
       html += `<div class="genre-subs-grid">`;
@@ -2511,7 +2511,7 @@ function renderGenres(){
         const sel = state.genres.has(s.k);
         html += `<div class="row genre-sub${sel ? " sel" : ""}${hasSel && !sel ? " dim" : ""}" data-genre="${esc(s.k)}">
           <span class="nm">${esc(s.label || capFirst(s.k))}</span>
-          <span class="vl">${Math.round(s.value)}<small>${pct(s.value, withG)}</small></span>
+          <span class="vl">${s.value < 0.5 ? '<1' : Math.round(s.value)}<small>${pct(s.value, withG)}</small></span>
           <button class="hrt-btn${isFavGenre(s.k) ? " on" : ""}" type="button" data-fav-genre="${esc(s.k)}" aria-label="Favoritar ${esc(s.label || capFirst(s.k))}">${isFavGenre(s.k) ? "♥" : "♡"}</button>
           <div class="tr"><div class="fl" style="${gFlBg((s.value/subMax)*100, subHue)}"></div></div></div>`;
       });
@@ -2535,7 +2535,7 @@ function renderGenres(){
       html += `<div class="row genre-bucket${bucketSel ? " sel" : ""}${hasSel && !bucketSel ? " dim" : ""}" data-bucket="${esc(root)}">
         <span class="rk">${rk}</span><span class="bucket-tog">›</span>
         <span class="nm">${capFirst(root)} <small class="sub-ct">(${visibleSubs.length})</small></span>
-        <span class="vl">${Math.round(data.count)}<small>${pct(data.count, withG)}</small></span>
+        <span class="vl">${data.count < 0.5 ? '<1' : Math.round(data.count)}<small>${pct(data.count, withG)}</small></span>
         <div class="tr"><div class="fl" style="${gFlBg((data.count/maxCount)*100, hue)}"></div></div></div>`;
     } else {
       const s = visibleSubs[0];
@@ -2544,7 +2544,7 @@ function renderGenres(){
       html += `<div class="row genre-bucket${sel ? " sel" : ""}${hasSel && !sel ? " dim" : ""}" data-genre="${esc(gKey)}">
         <span class="rk">${rk}</span><span class="bucket-tog"></span>
         <span class="nm">${esc(gLabel)}</span>
-        <span class="vl">${Math.round(data.count)}<small>${pct(data.count, withG)}</small></span>
+        <span class="vl">${data.count < 0.5 ? '<1' : Math.round(data.count)}<small>${pct(data.count, withG)}</small></span>
         <button class="hrt-btn${isFavGenre(gKey) ? " on" : ""}" type="button" data-fav-genre="${esc(gKey)}" aria-label="Favoritar ${esc(gLabel)}">${isFavGenre(gKey) ? "♥" : "♡"}</button>
         <div class="tr"><div class="fl" style="${gFlBg((data.count/maxCount)*100, hue)}"></div></div></div>`;
     }
@@ -2558,7 +2558,7 @@ function renderGenres(){
     html += `<div class="genre-group"><div class="row genre-bucket${oBucketSel ? " sel" : ""}${hasSel && !oBucketSel ? " dim" : ""}" data-bucket="__outros__">
       <span class="rk">${rk}</span><span class="bucket-tog">›</span>
       <span class="nm">Outros (${sortedOrphans.length})</span>
-      <span class="vl">${Math.round(oW)}<small></small></span>
+      <span class="vl">${Math.round(oW)}<small>${pct(oW, withG)}</small></span>
       <div class="tr"><div class="fl" style="${gFlBg((oW/maxCount)*100, oHue)}"></div></div></div></div>`;
   }
   el.innerHTML = html;
@@ -3196,16 +3196,35 @@ const evoAbbr = k => EVO_ABBREVS[k.toLowerCase()] || null;
 function evoBuild(R){
   evo.phaseCache = null;
   const sorted = [...R].sort((a, b) => tPos(a) - tPos(b)), idx = new Map();
-  sorted.forEach((t, i) => {
-    const rawKeys = evo.mode === "band" ? (t.artist === NI ? [] : (splitArtistsRaw(t.artist).length ? splitArtistsRaw(t.artist) : [t.artist])) : getTrackGenreNames(t);
-    const keys = evo.mode === "genre" ? [...new Set(rawKeys.map(g => genreToRoot(g) || g))] : rawKeys;
-    for (const k of keys) (idx.get(k) || idx.set(k, []).get(k)).push(i);
-  });
-  evo.R = sorted; evo.N = sorted.length;
-  // com a máquina do tempo o eixo continua com o tamanho total (as linhas crescem da esquerda pra direita)
-  evo.full = state.upTo == null ? sorted : rows(true, true, true, false).sort((a, b) => tPos(a) - tPos(b));
-  evo.axisN = evo.full.length;
-  evo.list = [...idx].map(([k, ix]) => ({k, ix, c: ix.length})).sort((a, b) => b.c - a.c || coll.compare(a.k, b.k));
+  if (evo.mode === "genre"){
+    /* modo gênero: só categorias (metal/rock/…), ponderado por getTrackGenres */
+    sorted.forEach((t, posIdx) => {
+      const catW = new Map();
+      for (const [g, w] of getTrackGenres(t)){
+        const root = genreToRoot(g);
+        if (root) catW.set(root, (catW.get(root)||0) + w);
+      }
+      for (const [k, w] of catW){
+        if (!idx.has(k)) idx.set(k, {ix: [], wx: []});
+        idx.get(k).ix.push(posIdx); idx.get(k).wx.push(w);
+      }
+    });
+    evo.R = sorted; evo.N = sorted.length;
+    evo.full = state.upTo == null ? sorted : rows(true, true, true, false).sort((a, b) => tPos(a) - tPos(b));
+    evo.axisN = evo.full.length;
+    evo.list = [...idx].map(([k, {ix, wx}]) => ({k, ix, wx, c: wx.reduce((s,w)=>s+w,0)}))
+      .sort((a, b) => b.c - a.c || coll.compare(a.k, b.k));
+  } else {
+    sorted.forEach((t, i) => {
+      const keys = t.artist === NI ? [] : (splitArtistsRaw(t.artist).length ? splitArtistsRaw(t.artist) : [t.artist]);
+      for (const k of keys) (idx.get(k) || idx.set(k, {ix: [], wx: null}).get(k)).ix.push(i);
+    });
+    evo.R = sorted; evo.N = sorted.length;
+    evo.full = state.upTo == null ? sorted : rows(true, true, true, false).sort((a, b) => tPos(a) - tPos(b));
+    evo.axisN = evo.full.length;
+    evo.list = [...idx].map(([k, {ix}]) => ({k, ix, wx: null, c: ix.length}))
+      .sort((a, b) => b.c - a.c || coll.compare(a.k, b.k));
+  }
   evo.map = new Map(evo.list.map(s => [s.k, s]));
   evoSel(); evoApplyDyn();
 }
@@ -3333,7 +3352,18 @@ function drawEvo(){
   // durante a animação o eixo escala pro track atual (gráfico "estica"); fora dela mantém o tamanho total
   const NA = state.upTo == null ? Math.max(N, evo.axisN || N) : N;
   const X = i => L + (NA <= 1 ? 0 : i / (NA - 1)) * (W - L - Rm);
-  const cum = shown.map(k => { const ix = evo.map.get(k).ix, a = new Int32Array(N); let p = 0, c = 0; for (let i = 0; i < N; i++){ if (p < ix.length && ix[p] === i){ c++; p++; } a[i] = c; } return a; });
+  const cum = shown.map(k => {
+    const s = evo.map.get(k);
+    if (s.wx){
+      /* modo gênero: acumula pesos (Float32Array) */
+      const a = new Float32Array(N); let p = 0, c = 0;
+      for (let i = 0; i < N; i++){ while (p < s.ix.length && s.ix[p] === i){ c += s.wx[p]; p++; } a[i] = c; }
+      return a;
+    }
+    const ix = s.ix, a = new Int32Array(N); let p = 0, c = 0;
+    for (let i = 0; i < N; i++){ if (p < ix.length && ix[p] === i){ c++; p++; } a[i] = c; }
+    return a;
+  });
   const mx = Math.max(1, ...cum.map(a => a[N - 1]));
   const raw = mx / 4, pow = Math.pow(10, Math.floor(Math.log10(raw))), step = Math.max(1, [1, 2, 5, 10].map(m => m * pow).find(s => s >= raw));
   const top = Math.ceil(mx / step) * step;
@@ -8480,7 +8510,7 @@ function openExampleNotice(){
     const _T = npmPlOverrideT || T;
     // popula/atualiza dropdown de gêneros
     if (npmFiltGenre) {
-      const genres = [...new Set(_T.flatMap(t => t.ge || []))].sort((a, b) => a.localeCompare(b));
+      const genres = [...new Set(_T.flatMap(t => getTrackGenreNames(t)))].sort((a, b) => a.localeCompare(b));
       const cur = npmFiltGenre.value;
       npmFiltGenre.innerHTML = '<option value="">Todos os gêneros</option>';
       genres.forEach(g => { const o = document.createElement('option'); o.value = g; o.textContent = g; npmFiltGenre.appendChild(o); });
@@ -8490,7 +8520,7 @@ function openExampleNotice(){
     const selGenre = npmFiltGenre ? npmFiltGenre.value : '';
     let rows = _T.filter(t => {
       if (npmFilterArtist && !t.bands.some(b => b.toLowerCase() === npmFilterArtist.toLowerCase())) return false;
-      if (selGenre && !(t.ge && t.ge.some(g => g === selGenre))) return false;
+      if (selGenre && !getTrackGenreNames(t).includes(selGenre)) return false;
       if (q){
         const haystack = [t.title, t.bands.join(' '), t.album||''].join(' ').toLowerCase();
         if (!npmFuzzyMatch(q, haystack)) return false;
