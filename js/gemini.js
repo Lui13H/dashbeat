@@ -227,6 +227,27 @@ function _resetTimeStr(){
     timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit'
   }) + ' BRT';
 }
+/* label compacto para chip de chave diária:
+   > 30min → "⛔ HH:MM" (hora local BRT do reset)
+   ≤ 30min → "⏳ Xmin" ou "⏳" */
+function _chipResetLbl(retryAt){
+  if (!retryAt) return '⏳';
+  const ms = retryAt - Date.now();
+  if (ms > 30 * 60 * 1000)
+    return '⛔ ' + new Date(retryAt).toLocaleTimeString('pt-BR', {timeZone:'America/Sao_Paulo', hour:'2-digit', minute:'2-digit'});
+  const m = Math.max(0, Math.ceil(ms / 60000));
+  return m > 0 ? `⏳ ${m}min` : '⏳';
+}
+function _chipResetTip(retryAt){
+  if (!retryAt) return 'Sem cota';
+  const ms = retryAt - Date.now();
+  if (ms > 30 * 60 * 1000){
+    const t = new Date(retryAt).toLocaleTimeString('pt-BR', {timeZone:'America/Sao_Paulo', hour:'2-digit', minute:'2-digit'});
+    return `Sem cota · Reinicia às ${t} BRT`;
+  }
+  const m = Math.max(0, Math.ceil(ms / 60000));
+  return m > 0 ? `Sem cota · Tenta em ${m}min` : 'Sem cota';
+}
 /* persiste / restaura estado de limite diário por keyNum (não por slot/posição).
    Isso evita herdar o bloqueio da chave antiga quando uma nova chave vira slot 0. */
 let _pendingDailyState = null; // lido por _loadDailyState, aplicado por _applyDailyState
@@ -525,7 +546,7 @@ async function _processNext(w){
         || !!(err.geminiMsg && /\bday\b|daily|per_day/i.test(err.geminiMsg));
 
       if (isDaily){
-        const retryMs = 10 * 60 * 1000;
+        const retryMs = _msToReset(); /* cota diária → timer até meia-noite Pacífico */
         if (w.model === 'flash'){
           /* flash esgotado: troca para lite imediatamente */
           w.dailyFlash = true; w.dailyUntilFlash = Date.now() + _msToReset();
@@ -766,11 +787,14 @@ function _updateModalCountdowns(){
     if (!dynEl) continue;
     if (w.state === 'limit'){
       const s = w.limitUntil ? Math.max(0, Math.ceil((w.limitUntil - Date.now()) / 1000)) : 0;
-      dynEl.textContent = s > 0 ? `⏳ Aguardando ${s}s` : '⏳ Aguardando';
+      dynEl.textContent = s > 0 ? `⏳ ${s}s` : '⏳';
+      const chip = _modalBody.querySelector(`[data-slot="${w.keySlot}"]`);
+      if (chip) chip.title = `${chip.querySelector('.gm-key-name')?.textContent || ''} ${s > 0 ? `Aguardando ${s}s` : 'Aguardando'}`;
     } else if (w.state === 'daily'){
       const retryAt = w.nextRetryFlash || w.nextRetry;
-      const m = retryAt ? Math.max(0, Math.ceil((retryAt - Date.now()) / 60000)) : '?';
-      dynEl.textContent = `⏳ Sem cota · Flash tenta em ${m}min`;
+      dynEl.textContent = _chipResetLbl(retryAt);
+      const chip = _modalBody.querySelector(`[data-slot="${w.keySlot}"]`);
+      if (chip) chip.title = `${chip.querySelector('.gm-key-name')?.textContent || ''} ${_chipResetTip(retryAt)}`;
     }
   }
 
@@ -831,35 +855,35 @@ function _updateModalLive(){
     !w.daily && !w.noKey && w.state !== 'limit' && w.keySlot < _activeKeyCount
   ).length;
 
-  /* chips de estado por chave — só mostra workers que já foram ativados */
+  /* chips de estado por chave — formato compacto, texto completo no title */
   const _visibleW = _workers.filter(w => w.seen && !w.noKey);
   const keysHtml = _visibleW.length
     ? '<div class="gm-modal-keys">' + _visibleW.map(w => {
-        let lbl, cls;
+        let lbl, tip, cls;
         const isReserve = w.keySlot >= _activeKeyCount;
-        if (_donutState === 'done')    { lbl = '✅ Concluído';  cls = 'gm-key-done'; }
-        else if (isReserve)            { lbl = '📦 Reserva';    cls = 'gm-key-idle'; }
-        else if (!_running)            { lbl = '⏹ Parado';     cls = 'gm-key-idle'; }
-        else if (_paused)              { lbl = '⏸ Pausado';    cls = 'gm-key-paused'; }
-        else if (w.state === 'active') {
-          const mLabel = w.model === 'lite' ? ' · Lite' : ' · Flash';
-          lbl = `🟢 Buscando${w.batchCurrent > 1 ? ` (${w.batchCurrent})` : ''}${mLabel}`;
-          cls = 'gm-key-active';
-        }
-        else if (w.state === 'limit'){
+        const kl = w.keyNum ? `_${w.keyNum}` : w.keySlot + 1;
+        if (_donutState === 'done'){
+          lbl = '✅'; tip = 'Concluído'; cls = 'gm-key-done';
+        } else if (isReserve){
+          lbl = '📦'; tip = 'Reserva'; cls = 'gm-key-idle';
+        } else if (!_running){
+          lbl = '⏹'; tip = 'Parado'; cls = 'gm-key-idle';
+        } else if (_paused){
+          lbl = '⏸'; tip = 'Pausado'; cls = 'gm-key-paused';
+        } else if (w.state === 'active'){
+          const ml = w.model === 'lite' ? 'Lite' : 'Flash';
+          const bl = w.batchCurrent > 1 ? ` (${w.batchCurrent})` : '';
+          lbl = `🟢 ${ml}`; tip = `Buscando${bl} · ${ml}`; cls = 'gm-key-active';
+        } else if (w.state === 'limit'){
           const s = w.limitUntil ? Math.max(0, Math.ceil((w.limitUntil - Date.now()) / 1000)) : 0;
-          lbl = s > 0 ? `⏳ Aguardando ${s}s` : '⏳ Aguardando';
-          cls = 'gm-key-limit';
-        }
-        else if (w.state === 'daily'){
+          lbl = s > 0 ? `⏳ ${s}s` : '⏳'; tip = s > 0 ? `Aguardando ${s}s` : 'Aguardando'; cls = 'gm-key-limit';
+        } else if (w.state === 'daily'){
           const retryAt = w.nextRetryFlash || w.nextRetry;
-          const m = retryAt ? Math.max(0, Math.ceil((retryAt - Date.now()) / 60000)) : '?';
-          lbl = `⏳ Sem cota · Flash tenta em ${m}min`;
-          cls = 'gm-key-daily';
+          lbl = _chipResetLbl(retryAt); tip = _chipResetTip(retryAt); cls = 'gm-key-daily';
+        } else {
+          lbl = '⏸'; tip = 'Aguardando'; cls = 'gm-key-paused';
         }
-        else { lbl = '⏸ Aguardando'; cls = 'gm-key-paused'; }
-        const keyLabel = w.keyNum ? `_${w.keyNum}` : w.keySlot + 1;
-        return `<span class="gm-key-chip ${cls}" data-slot="${w.keySlot}"><span class="gm-key-name">Chave ${keyLabel}</span><span class="gm-chip-dyn">${lbl}</span></span>`;
+        return `<span class="gm-key-chip ${cls}" data-slot="${w.keySlot}" title="${kl} ${tip}"><span class="gm-key-name">${kl}</span> <span class="gm-chip-dyn">${lbl}</span></span>`;
       }).join('') + '</div>'
     : `<div class="gm-modal-status">${!_running ? 'Parado' : _paused ? 'Pausado' : 'Iniciando...'}</div>`;
 

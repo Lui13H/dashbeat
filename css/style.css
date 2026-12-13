@@ -1263,7 +1263,7 @@ body.npm-page-open header.top{position:relative;z-index:960}
 .gm-modal-pct{position:relative;font:700 13px var(--body);color:hsl(var(--h),65%,75%)}
 .gm-modal-info{display:flex;flex-direction:column;gap:4px}
 .gm-modal-status{font:600 12px var(--body);color:var(--ink-1)}
-.gm-modal-keys{display:flex;flex-wrap:wrap;gap:5px}
+.gm-modal-keys{display:flex;flex-wrap:nowrap;gap:4px;overflow-x:auto}
 .gm-key-chip{display:inline-flex;align-items:center;gap:5px;font:600 10px var(--body);padding:3px 8px;border-radius:999px;border:1px solid;line-height:1.5;white-space:nowrap}
 .gm-key-name{opacity:.6;font-weight:500}
 .gm-key-active{color:hsl(130,55%,52%);border-color:hsla(130,55%,52%,.3);background:hsla(130,55%,52%,.1)}
