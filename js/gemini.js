@@ -383,6 +383,7 @@ function _updateDonut(state){
    ================================================================ */
 let _modalOpen = false;
 let _modalBody = null;
+let _lastFlashId = null; /* id da última faixa que recebeu o flash */
 
 function openQueueModal(){
   if (_modalOpen) return;
@@ -449,10 +450,14 @@ function _updateModalLive(){
       }).join('') + '</div>'
     : `<div class="gm-modal-status">${!_running ? 'Parado' : _paused ? 'Pausado' : 'Iniciando...'}</div>`;
 
-  /* chips de um resultado */
+  /* chips de um resultado — formato "55% Thrash Metal" */
   const chipsHtml = pairs => (pairs || []).map(([g, p]) =>
-    `<span class="fl-genre-chip fl-genre-ai">${_e(g)}${p ? `<b> ${p}%</b>` : ''}</span>`
+    `<span class="fl-genre-chip fl-genre-ai">${p ? `<b>${p}%</b> ` : ''}${_e(g)}</span>`
   ).join('');
+
+  /* flash na faixa mais recente se acabou de ser classificada */
+  const _newDone = _done.length > 0 && _done[0].t !== _lastFlashId;
+  if (_newDone) _lastFlashId = _done[0]?.t ?? null;
 
 
   /* preserva scroll de cada coluna antes de substituir o HTML */
@@ -467,9 +472,9 @@ function _updateModalLive(){
     </div>`
   ).join('');
 
-  /* já classificadas — mostra todas (mais recentes primeiro) */
-  const allDoneItems = _done.map(({t, pairs}) =>
-    `<div class="gm-ml-row gm-ml-done">
+  /* já classificadas — mais recentes primeiro; primeira linha ganha flash se nova */
+  const allDoneItems = _done.map(({t, pairs}, i) =>
+    `<div class="gm-ml-row gm-ml-done${i === 0 && _newDone ? ' gm-ml-flash' : ''}">
       <span class="gm-ml-num">#${t.n}</span>
       <div class="gm-ml-info"><b>${_e(t.title)}</b> <span>${_e(t.artist)}</span>
         <div class="fl-genre-row" style="margin-top:4px">${chipsHtml(pairs)}</div>

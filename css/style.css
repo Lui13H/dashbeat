@@ -1263,6 +1263,8 @@ body.npm-page-open header.top{position:relative;z-index:960}
 .gm-key-daily{color:hsl(0,65%,58%);border-color:hsla(0,65%,58%,.3);background:hsla(0,65%,58%,.08)}
 .gm-key-done{color:hsl(var(--h),60%,55%);border-color:hsla(var(--h),60%,55%,.3);background:hsla(var(--h),60%,55%,.08)}
 .gm-key-idle,.gm-key-paused{color:var(--ink-3);border-color:var(--line-2);background:transparent}
+@keyframes gm-flash{0%{box-shadow:0 0 0 0 hsla(var(--h),65%,65%,.7)}60%{box-shadow:0 0 0 7px hsla(var(--h),65%,65%,.25)}100%{box-shadow:0 0 0 0 hsla(var(--h),65%,65%,0)}}
+.gm-ml-flash{animation:gm-flash .7s ease-out forwards}
 .gm-modal-counts{font:400 11px var(--body);color:var(--ink-3)}
 .gm-modal-eta{font:400 10px var(--body);color:var(--ink-3);opacity:.7}
 .gm-ml-section{font:600 10px var(--body);color:var(--ink-3);text-transform:uppercase;letter-spacing:.6px;padding:10px 0 5px;opacity:.7}
