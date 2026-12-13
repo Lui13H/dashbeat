@@ -515,6 +515,11 @@ async function _processNext(w){
           ? (window.T || []).find(t => t.artist === item.artist && t.title === item.title) || item
           : item;
         _applyResult(origTrack, pairs, usedModel);
+        /* faixa nova classificada pelo Lite → enfileira para refino pelo Flash */
+        if (usedModel === 'lite' && !item._reclassify){
+          const alreadyIn = _queue.some(q => q._reclassify && q.artist === origTrack.artist && q.title === origTrack.title);
+          if (!alreadyIn) _queue.push({...origTrack, _reclassify: true});
+        }
       } else {
         failed.push(item);
       }
