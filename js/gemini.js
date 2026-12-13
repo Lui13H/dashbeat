@@ -31,16 +31,25 @@ const _isLocalEnv = () => {
 
 /* ---- cache ---- */
 let _cache = {};
-try { _cache = JSON.parse(localStorage.getItem(CACHE_STORE) || '{}'); } catch(e) {}
+/* migração: entradas antigas são [[g,pct],...]; novas são {genres,model,at} */
+(function(){
+  try {
+    const raw = JSON.parse(localStorage.getItem(CACHE_STORE) || '{}');
+    for (const [k, v] of Object.entries(raw))
+      _cache[k] = Array.isArray(v) ? { genres: v, model: 'flash', at: 0 } : v;
+  } catch(e) {}
+})();
 function _ck(artist, title){ return (artist + '|' + title).toLowerCase(); }
 function _saveCache(){ try { localStorage.setItem(CACHE_STORE, JSON.stringify(_cache)); } catch(e){} }
+function _getCacheEntry(artist, title){ return _cache[_ck(artist, title)] || null; }
+function _getCacheModel(artist, title){ const e = _getCacheEntry(artist, title); return e ? (e.model || 'flash') : null; }
 
 /* ---- key ---- */
 function getKey(){ return localStorage.getItem(KEY_STORE) || ''; }
 function saveKey(k){ try { localStorage.setItem(KEY_STORE, (k||'').trim()); } catch(e){} }
 
 /* ---- cache read ---- */
-function getCached(artist, title){ return _cache[_ck(artist, title)] || null; }
+function getCached(artist, title){ const e = _getCacheEntry(artist, title); return e ? e.genres : null; }
 
 /* ---- hydrate: aplica cache nos objetos de track globais ----
    t.gai     = string[] de nomes (usado em rows() e gráfico de gêneros)
@@ -52,8 +61,8 @@ function hydrate(){
   for (const pool of pools){
     for (const t of pool){
       const pairs = getCached(t.artist, t.title);
-      if (pairs){ t.gai = _pairsToNames(pairs); t.gai_pct = pairs; }
-      else { delete t.gai; delete t.gai_pct; }
+      if (pairs){ t.gai = _pairsToNames(pairs); t.gai_pct = pairs; t.gaiModel = _getCacheModel(t.artist, t.title) || 'flash'; }
+      else { delete t.gai; delete t.gai_pct; delete t.gaiModel; }
     }
   }
 }
@@ -62,10 +71,10 @@ function hydrate(){
 /* batchInput: [{id, artist, title}] com id = 't0','t1',…
    Retorna {id: [[genre, pct|null],...]} para os ids classificados.
    Tracks sem resposta válida são omitidas (worker devolve à fila). */
-async function classifyApiBatch(batchInput, keySlot){
+async function classifyApiBatch(batchInput, keySlot, model = 'flash'){
   let res;
   if (_useProxy()){
-    const payload = { tracks: batchInput };
+    const payload = { tracks: batchInput, model };
     if (typeof keySlot === 'number') payload.keySlot = keySlot;
     /* inclui token do Spotify para verificação de usuário no proxy */
     if (typeof window.spotifyUserToken === 'function') {
@@ -124,6 +133,7 @@ async function classifyApiBatch(batchInput, keySlot){
   const data = await res.json();
   const _thinkTokens   = _useProxy() ? (data.thinkTokens   ?? 0) : (data?.usageMetadata?.thoughtsTokenCount ?? 0);
   const _serverElapsed = _useProxy() ? (data.serverElapsed ?? 0) : 0;
+  const _respModel     = _useProxy() ? (data.model || model) : model;
   const rawText = (_useProxy()
     ? (data.text || '')
     : (data.candidates?.[0]?.content?.parts?.[0]?.text || '')
@@ -146,7 +156,7 @@ async function classifyApiBatch(batchInput, keySlot){
     if (!pairs.length) continue;
     resultsMap[item.id] = pairs;
     const orig = batchInput.find(t => t.id === item.id);
-    if (orig) _cache[_ck(orig.artist, orig.title)] = pairs;
+    if (orig) _cache[_ck(orig.artist, orig.title)] = { genres: pairs, model: _respModel, at: Date.now() };
   }
   _saveCache();
 
@@ -160,14 +170,14 @@ async function classifyApiBatch(batchInput, keySlot){
     ` rawLen=${rawText.length}chars`
   );
 
-  return { resultsMap, thinkTokens: _thinkTokens, serverElapsed: _serverElapsed };
+  return { resultsMap, thinkTokens: _thinkTokens, serverElapsed: _serverElapsed, respModel: _respModel };
 }
 
 /* wrapper single-track — retrocompatibilidade com window.geminiClassify */
-async function classifyApi(artist, title, keySlot){
+async function classifyApi(artist, title, keySlot, model = 'flash'){
   const cached = getCached(artist, title);
   if (cached) return cached;
-  const { resultsMap: map } = await classifyApiBatch([{id:'t0', artist, title}], keySlot);
+  const { resultsMap: map } = await classifyApiBatch([{id:'t0', artist, title}], keySlot, model);
   if (!map['t0']) throw Object.assign(new Error('parse'), {code:'parse'});
   return map['t0'];
 }
@@ -222,9 +232,18 @@ function _applyDailyState(){
   if (!_pendingDailyState) return;
   const now = Date.now();
   for (const w of _workers){
-    if (!w.keyNum) continue; // keyNum ainda desconhecido → aguarda _prefetchKeyCount
+    if (!w.keyNum) continue;
     const entry = _pendingDailyState[w.keyNum];
-    if (entry && entry.dailyUntil > now){ w.daily = true; w.dailyUntil = entry.dailyUntil; }
+    if (!entry) continue;
+    /* novo formato: { flash: {dailyUntil}, lite: {dailyUntil} } */
+    if (entry.flash?.dailyUntil > now){ w.dailyFlash = true; w.dailyUntilFlash = entry.flash.dailyUntil; }
+    if (entry.lite?.dailyUntil  > now){ w.dailyLite  = true; w.dailyUntilLite  = entry.lite.dailyUntil; }
+    /* legado: { dailyUntil } → trata como flash */
+    if (!entry.flash && entry.dailyUntil > now){ w.dailyFlash = true; w.dailyUntilFlash = entry.dailyUntil; }
+    /* estado computado */
+    w.daily = w.dailyFlash && w.dailyLite;
+    if (w.dailyFlash && !w.dailyLite) w.model = 'lite';
+    if (w.daily) w.dailyUntil = Math.max(w.dailyUntilFlash, w.dailyUntilLite);
   }
   _pendingDailyState = null;
 }
@@ -232,21 +251,34 @@ function _saveDailyState(){
   try {
     const state = {};
     for (const w of _workers){
-      if (!w.noKey && w.daily && w.dailyUntil && w.keyNum)
-        state[w.keyNum] = { dailyUntil: w.dailyUntil };
+      if (w.noKey || !w.keyNum) continue;
+      const entry = {};
+      if (w.dailyFlash && w.dailyUntilFlash) entry.flash = { dailyUntil: w.dailyUntilFlash };
+      if (w.dailyLite  && w.dailyUntilLite)  entry.lite  = { dailyUntil: w.dailyUntilLite  };
+      if (Object.keys(entry).length) state[w.keyNum] = entry;
     }
     localStorage.setItem(DAILY_STORE, JSON.stringify(state));
   } catch(e) {}
 }
 /* após reload com daily persistido, reagenda tentativas a cada 15 min */
 function _rescheduleDailyTimers(){
+  const retryMs = 15 * 60 * 1000;
   for (const w of _workers){
-    if (w.daily && w.dailyUntil && !w.noKey){
-      clearTimeout(w.timer);
-      const retryMs = 15 * 60 * 1000;
+    if (w.noKey) continue;
+    if (w.dailyFlash && !w.dailyLite){
+      /* flash daily, lite disponível: agenda retry do flash em background */
+      w.nextRetryFlash = Date.now() + retryMs;
+      clearTimeout(w.flashTimer);
+      w.flashTimer = setTimeout(() => {
+        w.dailyFlash = false; w.retries = 0; w.model = 'flash';
+        if (_running && !_paused) _processNext(w);
+      }, retryMs);
+    } else if (w.daily){
+      /* ambos daily: agenda retry principal */
       w.nextRetry = Date.now() + retryMs;
+      clearTimeout(w.timer);
       w.timer = setTimeout(() => {
-        w.daily = false; w.retries = 0;
+        w.daily = false; w.dailyFlash = false; w.dailyLite = false; w.retries = 0; w.model = 'flash';
         if (_running && !_paused) _processNext(w);
       }, retryMs);
     }
@@ -255,7 +287,14 @@ function _rescheduleDailyTimers(){
 /* limpa daily de todas as chaves e retesta imediatamente */
 function _retestKeys(){
   for (const w of _workers){
-    if (!w.noKey){ clearTimeout(w.timer); w.timer = null; w.daily = false; w.dailyUntil = 0; w.state = 'idle'; }
+    if (!w.noKey){
+      clearTimeout(w.timer); w.timer = null;
+      clearTimeout(w.flashTimer); w.flashTimer = null;
+      w.daily = false; w.dailyUntil = 0;
+      w.dailyFlash = false; w.dailyUntilFlash = 0; w.nextRetryFlash = 0;
+      w.dailyLite  = false; w.dailyUntilLite  = 0;
+      w.model = 'flash'; w.state = 'idle';
+    }
   }
   _saveDailyState();
   if (_running && !_paused){
@@ -286,8 +325,11 @@ let _avgBatchMs = 15000; // média móvel por lote (elapsed + RATE_MS)
 
 const MAX_WORKERS = 10;
 const _workers = Array.from({length: MAX_WORKERS}, (_, i) =>
-  ({ keySlot: i, keyNum: 0, current: null, retries: 0, timer: null,
+  ({ keySlot: i, keyNum: 0, current: null, retries: 0, timer: null, flashTimer: null,
      daily: false, dailyUntil: 0, nextRetry: 0,
+     model: 'flash',
+     dailyFlash: false, dailyUntilFlash: 0, nextRetryFlash: 0,
+     dailyLite:  false, dailyUntilLite:  0,
      batchSize: BATCH_SIZE, batchCurrent: 0, batchTracks: null, limitUntil: 0,
      reqStart: 0, state: 'idle', noKey: false, seen: false }));
 
@@ -299,29 +341,59 @@ function _allDaily(){ return _workers.filter(w => !w.noKey).every(w => w.daily |
 function _buildQueue(){
   const all = window.T || [];
   const plIds = window.state && window.state.playlistIds;
-  const plFirst = plIds ? all.filter(t => !t.gai && t.m && plIds.has(t.m.id)) : [];
-  const rest    = all.filter(t => !t.gai && !plFirst.includes(t));
-  _queue = [...plFirst, ...rest];
+
+  /* tier 1: ainda sem classificação IA */
+  const freshAll = all.filter(t => !t.gai);
+  const plFirst  = plIds ? freshAll.filter(t => t.m && plIds.has(t.m.id)) : [];
+  const restFresh = freshAll.filter(t => !plFirst.includes(t));
+
+  /* tier 2: classificadas pelo lite → aguardam refinamento pelo flash */
+  const reclassify = all
+    .filter(t => t.gai && t.gaiModel === 'lite')
+    .map(t => ({ ...t, _reclassify: true }));
+
+  _queue = [...plFirst, ...restFresh, ...reclassify];
 
   const doneSet = new Set(_done.map(d => d.t));
-  /* cached invertido: tracks mais recentes do catálogo aparecem primeiro na coluna */
   const cached  = all.filter(t => t.gai_pct && t.gai_pct.length && !doneSet.has(t)).reverse();
-  _done = [..._done, ...cached.map(t => ({t, pairs: t.gai_pct}))];
+  _done = [..._done, ...cached.map(t => ({t, pairs: t.gai_pct, model: t.gaiModel || 'flash'}))];
 }
 
-function _applyResult(t, pairs){
-  t.gai     = _pairsToNames(pairs);
-  t.gai_pct = typeof pairs[0] === 'string' ? pairs.map(g => [g, null]) : pairs;
-  _done.unshift({t, pairs: t.gai_pct});
+function _applyResult(t, pairs, model = 'flash'){
+  t.gai      = _pairsToNames(pairs);
+  t.gai_pct  = typeof pairs[0] === 'string' ? pairs.map(g => [g, null]) : pairs;
+  t.gaiModel = model;
+  _done.unshift({t, pairs: t.gai_pct, model});
   if (_done.length > 300) _done.length = 300;
 }
 
 async function _processNext(w){
-  if (_paused || !_running || w.daily) return;
+  if (_paused || !_running) return;
 
-  while (_queue.length && _queue[0].gai) _queue.shift();
+  /* determina modelo: flash → lite quando flash esgotado; ambos esgotados → para */
+  if (w.dailyFlash && !w.dailyLite) w.model = 'lite';
+  else if (!w.dailyFlash)           w.model = 'flash';
+  else { w.daily = true; w.state = 'daily'; return; } // ambos esgotados
 
   const activeW = () => _workers.filter(x => x.keySlot < MAX_ACTIVE_WORKERS && !x.noKey);
+
+  /* limpa itens da fila que já não precisam ser processados */
+  while (_queue.length) {
+    const item = _queue[0];
+    if (item._reclassify) {
+      if (_getCacheModel(item.artist, item.title) !== 'lite') { _queue.shift(); continue; }
+    } else {
+      if (item.gai) { _queue.shift(); continue; }
+    }
+    break;
+  }
+
+  /* lite só processa itens frescos — para quando encontra reclassify */
+  if (w.model === 'lite' && _queue.length && _queue[0]._reclassify){
+    w.current = null; w.state = 'idle';
+    if (activeW().every(x => !x.current)) _finish();
+    return;
+  }
 
   if (!_queue.length){
     w.current = null; w.state = 'idle';
@@ -329,11 +401,14 @@ async function _processNext(w){
     return;
   }
 
-  /* monta lote de até w.batchSize tracks */
+  /* monta lote respeitando modelo atual */
   const batch = [];
   while (batch.length < w.batchSize && _queue.length){
-    const t = _queue.shift();
-    if (!t.gai) batch.push(t);
+    const item = _queue[0];
+    if (item._reclassify && w.model !== 'flash') break; // lite não reclassifica
+    _queue.shift();
+    if (!item._reclassify && item.gai) continue; // fresh já classificada entre-tempo
+    batch.push(item);
   }
   if (!batch.length){
     w.current = null; w.state = 'idle';
@@ -351,20 +426,30 @@ async function _processNext(w){
 
   try {
     const batchInput = batch.map((t, i) => ({id:`t${i}`, artist:t.artist, title:t.title}));
-    const { resultsMap, thinkTokens, serverElapsed } = await classifyApiBatch(batchInput, _useProxy() ? w.keySlot : undefined);
+    const { resultsMap, thinkTokens, serverElapsed, respModel } =
+      await classifyApiBatch(batchInput, _useProxy() ? w.keySlot : undefined, w.model);
 
     const elapsed = Date.now() - w.reqStart;
     _avgBatchMs = Math.round(_avgBatchMs * 0.75 + (elapsed + RATE_MS) * 0.25);
 
+    const usedModel = respModel || w.model;
     const failed = [];
     for (let i = 0; i < batch.length; i++){
+      const item  = batch[i];
       const pairs = resultsMap[`t${i}`];
-      if (pairs && pairs.length) _applyResult(batch[i], pairs);
-      else                       failed.push(batch[i]);
+      if (pairs && pairs.length){
+        /* para reclassify: atualiza o track original em window.T */
+        const origTrack = item._reclassify
+          ? (window.T || []).find(t => t.artist === item.artist && t.title === item.title) || item
+          : item;
+        _applyResult(origTrack, pairs, usedModel);
+      } else {
+        failed.push(item);
+      }
     }
     if (failed.length) _queue.unshift(...failed);
     console.log(
-      `[gemini batch] slot=${w.keySlot} sent=${batch.length} ok=${batch.length - failed.length}` +
+      `[gemini batch] slot=${w.keySlot} model=${usedModel} sent=${batch.length} ok=${batch.length - failed.length}` +
       (failed.length ? ` back=${failed.length}` : '') +
       ` elapsed=${elapsed}ms serverMs=${serverElapsed} thinkTokens=${thinkTokens} queueLeft=${_queue.length}`
     );
@@ -378,30 +463,52 @@ async function _processNext(w){
   } catch(err){
     _queue.unshift(...batch);
     w.current = null; w.batchTracks = null;
-    console.warn(`[gemini fail] slot=${w.keySlot} code=${err.code||err.name||'?'} elapsed=${Date.now()-w.reqStart}ms back=${batch.length} queueLeft=${_queue.length}`);
+    console.warn(`[gemini fail] slot=${w.keySlot} model=${w.model} code=${err.code||err.name||'?'} elapsed=${Date.now()-w.reqStart}ms back=${batch.length} queueLeft=${_queue.length}`);
 
     if (err.code === 'rate-limit'){
       w.seen = true;
       w.retries++;
-      /* isDaily: campo estruturado do proxy > retryDelay > 15 min > regex na msg */
       const isDaily = err.isDaily
         || (typeof err.retryDelay === 'number' && err.retryDelay > 15 * 60)
         || !!(err.geminiMsg && /\bday\b|daily|per_day/i.test(err.geminiMsg));
 
       if (isDaily){
-        w.daily = true; w.state = 'daily';
-        w.dailyUntil = Date.now() + _msToReset();
-        _saveDailyState();
-        /* tenta novamente a cada 15 min em vez de dormir até meia-noite */
         const retryMs = 15 * 60 * 1000;
-        w.nextRetry = Date.now() + retryMs;
-        clearTimeout(w.timer);
-        w.timer = setTimeout(() => {
-          w.daily = false; w.retries = 0;
-          if (_running && !_paused) _processNext(w);
-        }, retryMs);
-        _updateDonut(activeW().every(x => x.daily) ? 'daily' : 'limit');
-        _updateModalLive();
+        if (w.model === 'flash'){
+          /* flash esgotado: troca para lite imediatamente */
+          w.dailyFlash = true; w.dailyUntilFlash = Date.now() + _msToReset();
+          w.nextRetryFlash = Date.now() + retryMs;
+          clearTimeout(w.flashTimer);
+          w.flashTimer = setTimeout(() => {
+            w.dailyFlash = false; w.retries = 0; w.model = 'flash';
+            if (_running && !_paused) _processNext(w);
+          }, retryMs);
+          _saveDailyState();
+          w.model = 'lite'; w.state = 'idle';
+          _updateDonut(); _updateModalLive();
+          setTimeout(() => { if (_running && !_paused) _processNext(w); }, 500);
+        } else {
+          /* lite esgotado */
+          w.dailyLite = true; w.dailyUntilLite = Date.now() + _msToReset();
+          if (w.dailyFlash){
+            /* ambos esgotados: worker para */
+            w.daily = true; w.state = 'daily';
+            w.dailyUntil = Date.now() + _msToReset();
+            w.nextRetry  = Date.now() + retryMs;
+            clearTimeout(w.timer);
+            w.timer = setTimeout(() => {
+              w.daily = false; w.dailyFlash = false; w.dailyLite = false; w.retries = 0; w.model = 'flash';
+              if (_running && !_paused) _processNext(w);
+            }, retryMs);
+          } else {
+            /* flash ainda disponível: volta para flash */
+            w.model = 'flash'; w.state = 'idle';
+            setTimeout(() => { if (_running && !_paused) _processNext(w); }, 500);
+          }
+          _saveDailyState();
+          _updateDonut(activeW().every(x => x.daily) ? 'daily' : 'limit');
+          _updateModalLive();
+        }
 
       } else {
         const wait = err.retryDelay
@@ -414,12 +521,10 @@ async function _processNext(w){
       }
 
     } else if (err.code === 'timeout' || err.name === 'AbortError'){
-      /* timeout na requisição — batch devolvido, agenda novo lote após RATE_MS */
       w.state = 'idle';
       w.timer = setTimeout(() => _processNext(w), RATE_MS);
 
     } else if (err.code === 'parse' && batch.length > 1){
-      /* resposta truncada — reduz lote e agenda nova tentativa */
       w.batchSize = Math.max(1, Math.floor(w.batchSize / 2));
       w.retries   = 0;
       w.timer     = setTimeout(() => _processNext(w), RATE_MS);
@@ -450,6 +555,7 @@ function _stopQueue(){
   _workers.forEach(w => {
     w.current = null;
     if (w.timer){ clearTimeout(w.timer); w.timer = null; }
+    if (w.flashTimer){ clearTimeout(w.flashTimer); w.flashTimer = null; }
   });
   _updateDonut();
   _updateModalLive();
@@ -474,16 +580,21 @@ function startQueue(){
   _running = true; _paused = false;
   _workers.forEach(w => {
     w.retries = 0;
-    if (!w.noKey){
-      if (w.daily && w.dailyUntil && Date.now() < w.dailyUntil) return; // limite ainda válido
-      w.daily = false; w.dailyUntil = 0; w.state = 'idle';
-    }
+    if (w.noKey) return;
+    /* ambos daily e ainda válidos: mantém bloqueado */
+    if (w.daily && w.dailyUntil && Date.now() < w.dailyUntil) return;
+    /* flash daily mas lite disponível: mantém modelo lite */
+    if (w.dailyFlash && !w.dailyLite){ w.model = 'lite'; return; }
+    w.daily = false; w.dailyUntil = 0; w.state = 'idle'; w.model = 'flash';
   });
   _showDonut();
   _updateToolbarBtn();
   /* só inicia workers com keySlot < MAX_ACTIVE_WORKERS; os demais são reserva */
   let off = 0;
   _workers.filter(w => !w.noKey && !w.daily && w.keySlot < MAX_ACTIVE_WORKERS)
+    .forEach(w => { w.timer = setTimeout(() => _processNext(w), off); off += 300; });
+  /* workers flash-daily: já em modo lite, inicia também */
+  _workers.filter(w => !w.noKey && w.dailyFlash && !w.dailyLite && w.keySlot < MAX_ACTIVE_WORKERS)
     .forEach(w => { w.timer = setTimeout(() => _processNext(w), off); off += 300; });
 }
 
@@ -702,7 +813,8 @@ function _updateModalLive(){
         else if (!_running)            { lbl = '⏹ Parado';     cls = 'gm-key-idle'; }
         else if (_paused)              { lbl = '⏸ Pausado';    cls = 'gm-key-paused'; }
         else if (w.state === 'active') {
-          lbl = `🟢 Buscando${w.batchCurrent > 1 ? ` (${w.batchCurrent})` : ''}`;
+          const mLabel = w.model === 'lite' ? ' · Lite' : ' · Flash';
+          lbl = `🟢 Buscando${w.batchCurrent > 1 ? ` (${w.batchCurrent})` : ''}${mLabel}`;
           cls = 'gm-key-active';
         }
         else if (w.state === 'limit'){
@@ -752,10 +864,10 @@ function _updateModalLive(){
   const allNextItems = batchItems + queueItems;
 
   /* já classificadas — mais recentes primeiro; primeira linha ganha flash se nova */
-  const allDoneItems = _done.map(({t, pairs}, i) =>
+  const allDoneItems = _done.map(({t, pairs, model: dModel}, i) =>
     `<div class="gm-ml-row gm-ml-done${i === 0 && _newDone ? ' gm-ml-flash' : ''}">
       <span class="gm-ml-num">#${t.n}</span>
-      <div class="gm-ml-info"><b>${_e(t.title)}</b> <span>${_e(t.artist)}</span>
+      <div class="gm-ml-info"><b>${_e(t.title)}</b> <span>${_e(t.artist)}</span>${(dModel || t.gaiModel) === 'lite' ? ' <span class="gm-lite-badge">lite</span>' : ''}
         <div class="fl-genre-row" style="margin-top:4px">${chipsHtml(pairs)}</div>
       </div>
     </div>`
@@ -776,6 +888,7 @@ function _updateModalLive(){
       <div class="gm-modal-info">
         ${keysHtml}
         <div class="gm-modal-counts">${doneN} de ${all} faixas classificadas</div>
+        ${(()=>{ const liteN = (window.T||[]).filter(t => t.gaiModel === 'lite').length; return liteN > 0 ? `<div class="gm-modal-lite-info">${liteN} pelo Lite · serão refinadas pelo Flash</div>` : ''; })()}
         ${all - doneN > 0
           ? _workers.filter(w => !w.noKey && w.keySlot < MAX_ACTIVE_WORKERS).every(w => w.daily)
             ? `<div class="gm-modal-eta gm-modal-eta-daily">⏳ Sem cota — tentando de novo em ${_workers.find(w => w.nextRetry) ? Math.max(0, Math.ceil((_workers.find(w => w.nextRetry).nextRetry - Date.now()) / 60000)) + 'min' : _resetTimeStr()} (zera de vez às ${_resetTimeStr()})</div>`
@@ -828,9 +941,6 @@ function _updateModalLive(){
 
   _syncPauseBtn();
 }
-
-/* atualiza modal se aberto (chamado a cada tick da fila) */
-function _tickModal(){ if (_modalOpen) _updateModalLive(); }
 
 /* ================================================================
    TOOLBAR BUTTON

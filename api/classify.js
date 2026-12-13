@@ -3,8 +3,24 @@
    (tracks:[{id,artist,title}]) ou modo legado single-track (artist+title).
    As chaves ficam em variáveis de ambiente do Vercel, nunca expostas ao browser. */
 
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
-const GEMINI_URL   = `https://generativelanguage.googleapis.com/v1/models/${GEMINI_MODEL}:generateContent`;
+const GEMINI_FLASH = process.env.GEMINI_MODEL      || 'gemini-3.8-flash';
+const GEMINI_LITE  = process.env.GEMINI_LITE_MODEL || 'gemini-3.5-flash-lite';
+const MODEL_MAP    = { flash: GEMINI_FLASH, lite: GEMINI_LITE };
+const BASE_URL     = 'https://generativelanguage.googleapis.com/v1/models';
+
+/* prompts separados por modelo — iguais por enquanto, fácil de divergir */
+const PROMPT = {
+  flash: (tracks) =>
+    `Classify each song below. For each, identify 2-5 specific music subgenres ordered by prominence. ` +
+    `Prefer 3 or more, including at least one more specific subgenre when it genuinely applies; use only 2 when the track clearly fits just two. ` +
+    `Percentages must be integers and sum to 100. ` +
+    `Songs: ${JSON.stringify(tracks.map(t => ({ id: t.id, title: t.title, artist: t.artist })))}`,
+  lite: (tracks) =>
+    `Classify each song below. For each, identify 2-5 specific music subgenres ordered by prominence. ` +
+    `Prefer 3 or more, including at least one more specific subgenre when it genuinely applies; use only 2 when the track clearly fits just two. ` +
+    `Percentages must be integers and sum to 100. ` +
+    `Songs: ${JSON.stringify(tracks.map(t => ({ id: t.id, title: t.title, artist: t.artist })))}`,
+};
 
 const ALLOWED_ORIGINS = [
   'https://lui13h.github.io',
@@ -101,6 +117,9 @@ module.exports = async function handler(req, res) {
   const rawTitle     = req.body?.title;
   const keySlot      = typeof req.body?.keySlot === 'number' ? req.body.keySlot : null;
   const spotifyToken = typeof req.body?.spotifyToken === 'string' ? req.body.spotifyToken : null;
+  const modelKey     = req.body?.model === 'lite' ? 'lite' : 'flash'; // "flash" é o padrão
+  const modelId      = MODEL_MAP[modelKey];
+  const geminiUrl    = `${BASE_URL}/${modelId}:generateContent`;
 
   let tracks;
   if (Array.isArray(rawTracks) && rawTracks.length > 0) {
@@ -143,41 +162,41 @@ module.exports = async function handler(req, res) {
     }]
   };
 
-  const userPrompt =
-    `Classify each song below. For each, identify 2-5 specific music subgenres ordered by prominence. ` +
-    `Percentages must be integers and sum to 100. ` +
-    `Songs: ${JSON.stringify(tracks.map(t => ({ id: t.id, title: t.title, artist: t.artist })))}`;
+  const userPrompt = PROMPT[modelKey](tracks);
 
-  const body = JSON.stringify({
-    systemInstruction,
-    contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-    generationConfig: {
-      temperature: 0.1,
-      maxOutputTokens: Math.max(512, tracks.length * 80),
-      thinkingConfig: { thinkingBudget: 0 },
-      responseMimeType: 'application/json',
-      responseSchema: {
-        type: 'ARRAY',
-        items: {
-          type: 'OBJECT',
-          required: ['id', 'genres'],
-          properties: {
-            id:     { type: 'STRING' },
-            genres: {
-              type: 'ARRAY',
-              items: {
-                type: 'OBJECT',
-                required: ['name', 'pct'],
-                properties: {
-                  name: { type: 'STRING' },
-                  pct:  { type: 'INTEGER' }
-                }
+  const generationConfig = {
+    temperature: 0.1,
+    maxOutputTokens: Math.max(512, tracks.length * 80),
+    responseMimeType: 'application/json',
+    responseSchema: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        required: ['id', 'genres'],
+        properties: {
+          id:     { type: 'STRING' },
+          genres: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              required: ['name', 'pct'],
+              properties: {
+                name: { type: 'STRING' },
+                pct:  { type: 'INTEGER' }
               }
             }
           }
         }
       }
     }
+  };
+  /* thinkingConfig só para flash — lite não suporta */
+  if (modelKey === 'flash') generationConfig.thinkingConfig = { thinkingBudget: 0 };
+
+  const body = JSON.stringify({
+    systemInstruction,
+    contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
+    generationConfig,
   });
 
   let lastStatus     = 429;
@@ -189,7 +208,7 @@ module.exports = async function handler(req, res) {
   for (const key of keys) {
     const reqStart = Date.now();
     try {
-      const upstream = await fetch(`${GEMINI_URL}?key=${key}`, {
+      const upstream = await fetch(`${geminiUrl}?key=${key}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body,
@@ -203,8 +222,8 @@ module.exports = async function handler(req, res) {
       const text = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? null;
       if (upstream.ok && text !== null) {
         const thinking = data?.usageMetadata?.thoughtsTokenCount ?? 0;
-        console.log(`[classify ok] batch=${tracks.length} elapsed=${reqMs}ms thinkTokens=${thinking}`);
-        return res.status(200).json({ text, thinkTokens: thinking, serverElapsed: reqMs });
+        console.log(`[classify ok] model=${modelKey} batch=${tracks.length} elapsed=${reqMs}ms thinkTokens=${thinking}`);
+        return res.status(200).json({ text, thinkTokens: thinking, serverElapsed: reqMs, model: modelKey });
       }
 
       lastStatus = upstream.status;
