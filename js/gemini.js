@@ -162,8 +162,8 @@ const _workers = Array.from({length: MAX_WORKERS}, (_, i) =>
 
 /* track em processo por qualquer worker (para o modal) */
 function _anyCurrent(){ return _workers.map(w => w.current).filter(Boolean); }
-/* todos os workers parados por limite diário */
-function _allDaily(){ return _workers.every(w => w.daily || !_running); }
+/* todos os workers parados por limite diário (exclui slots sem chave) */
+function _allDaily(){ return _workers.filter(w => !w.noKey).every(w => w.daily || !_running); }
 
 function _buildQueue(){
   const all = window.T || [];
@@ -228,11 +228,11 @@ async function _processNext(w){
       const isDaily = w.retries >= 4 || (err.geminiMsg && /day|daily|quota/i.test(err.geminiMsg));
       if (isDaily){
         w.daily = true; w.state = 'daily';
-        if (_workers.every(x => x.daily)){
+        if (_workers.filter(x => !x.noKey).every(x => x.daily)){
           _updateDonut('daily');
-          /* agenda retry de ambos após reset */
+          /* agenda retry apenas dos workers com chave após reset */
           const ms = Math.min(_msToReset(), 23 * 3_600_000);
-          _workers.forEach(x => {
+          _workers.filter(x => !x.noKey).forEach(x => {
             x.daily = false; x.retries = 0;
             x.timer = setTimeout(() => _processNext(x), ms);
           });
@@ -430,7 +430,7 @@ function _updateModalLive(){
   const pct  = all ? Math.round((doneN / all) * 100) : 0;
 
   const currents = _anyCurrent();
-  const activeWorkers = _workers.filter(w => !w.daily).length;
+  const activeWorkers = _workers.filter(w => !w.daily && !w.noKey).length;
 
   /* chips de estado por chave — só mostra workers que já foram ativados */
   const _visibleW = _workers.filter(w => w.seen && !w.noKey);
