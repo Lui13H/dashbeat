@@ -1249,6 +1249,7 @@ body.npm-page-open header.top{position:relative;z-index:960}
 .gm-modal-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:8px;flex:1;min-height:0}
 .gm-modal-col{display:flex;flex-direction:column;min-height:0}
 .gm-modal-col-scroll-queue,.gm-modal-col-scroll-done{flex:1;min-height:0;overflow-y:scroll;padding-right:4px}
+.gm-modal-local-warn{font-size:.78rem;padding:5px 10px;margin-bottom:10px;border-radius:6px;background:hsl(40,80%,55%,.15);color:hsl(40,70%,45%);border:1px solid hsl(40,70%,55%,.3)}
 .gm-modal-stats{display:flex;align-items:center;gap:14px;padding:0 0 14px;border-bottom:1px solid var(--line);margin-bottom:12px}
 .gm-modal-donut-wrap{position:relative;flex-shrink:0;width:64px;height:64px;display:flex;align-items:center;justify-content:center}
 .gm-modal-donut-wrap svg{position:absolute}

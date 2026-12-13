@@ -12,8 +12,22 @@ const DIRECT_URL  = 'https://generativelanguage.googleapis.com/v1beta/models/gem
 /* URL do proxy Vercel — quando definido, a chave NUNCA sai do servidor.
    Atualizar para a URL do projeto após fazer deploy no Vercel. */
 const PROXY_URL   = 'https://dashbeat-smoky.vercel.app/api/classify';
-/* usa proxy se disponível (produção), chamada direta só em dev local */
-const _useProxy   = () => !!PROXY_URL && !location.hostname.includes('localhost') && !location.hostname.includes('127.0');
+/* usa proxy só em ambientes públicos — bloqueia localhost E redes privadas (Live Server, etc.) */
+const _useProxy = () => {
+  if (!PROXY_URL) return false;
+  const h = location.hostname;
+  if (h === 'localhost' || h === '127.0.0.1') return false;
+  if (/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h)) return false;
+  if (!h.includes('.')) return false; // hostname sem ponto (mDNS local, etc.)
+  return true;
+};
+/* detecta ambiente local/dev (exibe aviso no modal e bloqueia auto-start) */
+const _isLocalEnv = () => {
+  const h = location.hostname;
+  return h === 'localhost' || h === '127.0.0.1' ||
+         /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h) ||
+         !h.includes('.');
+};
 
 /* ---- cache ---- */
 let _cache = {};
@@ -746,6 +760,7 @@ function _updateModalLive(){
   ).join('');
 
   _modalBody.innerHTML = `
+    ${_isLocalEnv() ? `<div class="gm-modal-local-warn">⚠️ Ambiente local — usa as mesmas chaves do site publicado.</div>` : ''}
     <div class="gm-modal-stats">
       <div class="gm-modal-donut-wrap">
         <svg viewBox="0 0 36 36" width="64" height="64">
@@ -904,12 +919,14 @@ async function _init(){
     });
   }
 
-  /* inicia automaticamente se: usa proxy (produção) OU tem chave local (dev).
-     Faz poll até window.T estar carregado (fetch assíncrono pode demorar). */
+  /* hidrata + restaura estado em qualquer ambiente que tenha chave/proxy */
   if (_useProxy() || getKey()){
-    _loadDailyState();          // lê localStorage → _pendingDailyState (não aplica ainda)
-    await _prefetchKeyCount();  // define keyNum, aplica daily state, reagenda timers
-    _waitCatalogThenStart(20);  // tenta por até 20s
+    _loadDailyState();         // lê localStorage → _pendingDailyState (não aplica ainda)
+    await _prefetchKeyCount(); // define keyNum, aplica daily state, reagenda timers
+  }
+  /* auto-start só em produção — em dev/Live Server o usuário clica manualmente */
+  if (_useProxy()){
+    _waitCatalogThenStart(20);
   }
 }
 
