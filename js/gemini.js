@@ -7,6 +7,7 @@
 
 const KEY_STORE   = 'catalogo-musical:gemini-key';
 const CACHE_STORE = 'catalogo-musical:gemini-genres';
+const DAILY_STORE = 'catalogo-musical:gemini-daily';
 const DIRECT_URL  = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent';
 /* URL do proxy Vercel — quando definido, a chave NUNCA sai do servidor.
    Atualizar para a URL do projeto após fazer deploy no Vercel. */
@@ -84,9 +85,14 @@ async function classifyApi(artist, title, keySlot){
     throw Object.assign(new Error(code), {code});
   }
   if (res.status === 429){
-    let geminiMsg = '';
-    try { const d = await res.json(); geminiMsg = d.geminiMsg || d.error || ''; } catch(e){}
-    throw Object.assign(new Error('rate-limit'), {code:'rate-limit', geminiMsg});
+    let geminiMsg = '', isDaily = false, retryDelay = null;
+    try {
+      const d = await res.json();
+      geminiMsg  = d.geminiMsg || d.error || '';
+      isDaily    = !!d.isDaily;
+      retryDelay = typeof d.retryDelay === 'number' ? d.retryDelay : null;
+    } catch(e){}
+    throw Object.assign(new Error('rate-limit'), {code:'rate-limit', geminiMsg, isDaily, retryDelay});
   }
   if (res.status === 400) throw Object.assign(new Error('invalid-key'), {code:'invalid-key'});
   if (!res.ok)            throw Object.assign(new Error('api-error'),   {code:'api-error'});
@@ -126,19 +132,54 @@ function _pairsToNames(pairs){
 /* ================================================================
    HELPERS
    ================================================================ */
-/* tempo restante até o reset diário do Gemini (04:00 BRT = 07:00 UTC) */
+/* próxima meia-noite no horário do Pacífico (PST=UTC-8 / PDT=UTC-7, respeita DST) */
 function _msToReset(){
-  const now   = new Date();
-  const reset = new Date();
-  reset.setUTCHours(7, 0, 0, 0);
-  if (reset <= now) reset.setUTCDate(reset.getUTCDate() + 1);
-  return reset - now;
+  const now = new Date();
+  const f = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Los_Angeles',
+    year:'numeric', month:'2-digit', day:'2-digit',
+    hour:'2-digit', minute:'2-digit', second:'2-digit', hour12: false
+  });
+  const parts = f.formatToParts(now);
+  const get = type => parseInt(parts.find(p => p.type === type).value);
+  const yr = get('year'), mo = get('month'), dy = get('day');
+  const hr = get('hour') % 24, mi = get('minute'), se = get('second');
+  /* diferença entre LA-time-como-UTC e UTC real = offset negativo */
+  const offsetMs = Date.UTC(yr, mo - 1, dy, hr, mi, se) - now.getTime();
+  /* amanhã meia-noite LA em UTC */
+  return Date.UTC(yr, mo - 1, dy + 1, 0, 0, 0) - offsetMs - now.getTime();
 }
 function _timeToReset(){
   const diff = _msToReset();
   const h = Math.floor(diff / 3_600_000);
   const m = Math.floor((diff % 3_600_000) / 60_000);
   return h > 0 ? `${h}h ${m}min` : `${m}min`;
+}
+/* hora do reset em horário de Brasília (varia conforme PST/PDT) */
+function _resetTimeStr(){
+  return new Date(Date.now() + _msToReset()).toLocaleTimeString('pt-BR', {
+    timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit'
+  }) + ' BRT';
+}
+/* persiste / restaura estado de limite diário por keySlot no localStorage */
+function _loadDailyState(){
+  try {
+    const stored = JSON.parse(localStorage.getItem(DAILY_STORE) || '{}');
+    const now = Date.now();
+    for (const w of _workers){
+      const entry = stored[w.keySlot];
+      if (entry && entry.dailyUntil > now){ w.daily = true; w.dailyUntil = entry.dailyUntil; }
+    }
+  } catch(e) {}
+}
+function _saveDailyState(){
+  try {
+    const state = {};
+    for (const w of _workers){
+      if (!w.noKey && w.daily && w.dailyUntil) state[w.keySlot] = { dailyUntil: w.dailyUntil };
+    }
+    localStorage.setItem(DAILY_STORE, JSON.stringify(state));
+  } catch(e) {}
 }
 function _e(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function trackGenres(t){ return t.gai || t.ge || null; }
@@ -158,7 +199,7 @@ const RATE_MS = 5000; // delay mínimo por worker (12 req/min por chave < 15 RPM
    se desativam sozinhos na primeira requisição (erro no-key-slot). */
 const MAX_WORKERS = 10;
 const _workers = Array.from({length: MAX_WORKERS}, (_, i) =>
-  ({ keySlot: i, current: null, retries: 0, timer: null, daily: false, reqStart: 0, state: 'idle', noKey: false, seen: false }));
+  ({ keySlot: i, current: null, retries: 0, timer: null, daily: false, dailyUntil: 0, reqStart: 0, state: 'idle', noKey: false, seen: false }));
 
 /* track em processo por qualquer worker (para o modal) */
 function _anyCurrent(){ return _workers.map(w => w.current).filter(Boolean); }
@@ -227,26 +268,31 @@ async function _processNext(w){
       _queue.unshift(failed);
       w.seen = true; /* 429 prova que a chave existe — chip aparece mesmo sem sucesso ainda */
       w.retries++;
-      /* isDaily só quando a mensagem da API menciona dia — "quota" sozinho é RPM */
-      const isDaily = !!(err.geminiMsg && /\bday\b|daily|per_day/i.test(err.geminiMsg));
+      /* isDaily: preferência ao campo estruturado do proxy; fallback para regex na msg */
+      const isDaily = err.isDaily || !!(err.geminiMsg && /\bday\b|daily|per_day/i.test(err.geminiMsg));
       if (isDaily){
         w.daily = true; w.state = 'daily';
+        w.dailyUntil = Date.now() + _msToReset();
+        _saveDailyState();
         if (_workers.filter(x => !x.noKey).every(x => x.daily)){
           _updateDonut('daily');
           /* agenda retry apenas dos workers com chave após reset */
           const ms = Math.min(_msToReset(), 23 * 3_600_000);
           _workers.filter(x => !x.noKey).forEach(x => {
-            x.daily = false; x.retries = 0;
+            x.daily = false; x.retries = 0; x.dailyUntil = 0;
             x.timer = setTimeout(() => _processNext(x), ms);
           });
+          _saveDailyState(); // limpa após reset
         } else {
           /* o outro worker ainda está ativo — continua sem mostrar daily */
           _updateDonut('limit');
         }
         _updateModalLive();
       } else {
-        /* backoff exponencial: 15s, 30s, 60s, 120s — teto de 2 min */
-        const wait = Math.min(15000 * Math.pow(2, w.retries - 1), 120000);
+        /* RPM: usa retryDelay da API se disponível; fallback exponencial: 15s→30s→60s→120s */
+        const wait = err.retryDelay
+          ? err.retryDelay * 1000 + 1000
+          : Math.min(15000 * Math.pow(2, w.retries - 1), 120000);
         w.state = 'limit';
         _updateDonut('limit');
         w.timer = setTimeout(() => _processNext(w), wait);
@@ -297,7 +343,13 @@ function startQueue(){
   _buildQueue();
   if (!_queue.length){ toast('Todas as faixas já estão classificadas'); return; }
   _running = true; _paused = false;
-  _workers.forEach(w => { w.retries = 0; if (!w.noKey){ w.daily = false; w.state = 'idle'; } });
+  _workers.forEach(w => {
+    w.retries = 0;
+    if (!w.noKey){
+      if (w.daily && w.dailyUntil && Date.now() < w.dailyUntil) return; // limite ainda válido
+      w.daily = false; w.dailyUntil = 0; w.state = 'idle';
+    }
+  });
   _showDonut();
   _updateToolbarBtn();
   /* workers iniciam escalonados (300ms entre cada) — workers sem chave
@@ -501,7 +553,7 @@ function _updateModalLive(){
         <div class="gm-modal-counts">${doneN} de ${all} faixas classificadas</div>
         ${all - doneN > 0
           ? _workers.filter(w => !w.noKey).every(w => w.daily)
-            ? `<div class="gm-modal-eta">🚫 Limite diário — retoma às 04:00 BRT (${_timeToReset()})</div>`
+            ? `<div class="gm-modal-eta">🚫 Limite diário — retoma às ${_resetTimeStr()} (${_timeToReset()})</div>`
             : _running && !_paused && activeWorkers > 0
               ? `<div class="gm-modal-eta">Estimativa: ~${Math.ceil((all - doneN) * _avgMs / activeWorkers / 60000)} min restantes${activeWorkers > 1 ? ` (${activeWorkers} chave${activeWorkers !== 1 ? 's' : ''} ativas)` : ''}</div>`
               : ''
@@ -621,6 +673,7 @@ function _init(){
   /* inicia automaticamente se: usa proxy (produção) OU tem chave local (dev).
      Faz poll até window.T estar carregado (fetch assíncrono pode demorar). */
   if (_useProxy() || getKey()){
+    _loadDailyState();         // restaura limites diários persistidos antes do prefetch
     _prefetchKeyCount();       // descobre quantas chaves tem — chips aparecem de imediato
     _waitCatalogThenStart(20); // tenta por até 20s
   }

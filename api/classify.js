@@ -93,8 +93,10 @@ module.exports = async function handler(req, res) {
     generationConfig: { temperature: 0.1, maxOutputTokens: 256, thinkingConfig: { thinkingBudget: 0 } }
   });
 
-  let lastStatus = 429;
-  let lastMsg    = '';
+  let lastStatus     = 429;
+  let lastMsg        = '';
+  let lastIsDaily    = false;
+  let lastRetryDelay = null;  // segundos
 
   for (const key of keys) {
     try {
@@ -120,11 +122,34 @@ module.exports = async function handler(req, res) {
         const code = data?.error?.code || upstream.status;
         return res.status(upstream.status).json({ error: `Upstream error ${code}`, geminiMsg: lastMsg });
       }
+
+      /* extrai quota_id e retryDelay dos detalhes estruturados do erro 429 */
+      lastIsDaily    = false;
+      lastRetryDelay = null;
+      if (Array.isArray(data?.error?.details)) {
+        for (const detail of data.error.details) {
+          const type = detail['@type'] || '';
+          if (type.includes('ErrorInfo') && detail.metadata?.quota_id) {
+            /* "PerDay" → limite diário; qualquer outro 429 é temporário (RPM/TPM) */
+            lastIsDaily = detail.metadata.quota_id.includes('PerDay');
+          }
+          if (type.includes('RetryInfo') && detail.retryDelay) {
+            /* retryDelay vem como "30s" ou "60s" */
+            const m = String(detail.retryDelay).match(/(\d+)/);
+            if (m) lastRetryDelay = parseInt(m[1], 10);
+          }
+        }
+      }
     } catch (err) {
       return res.status(502).json({ error: 'Upstream request failed' });
     }
   }
 
   /* todas as chaves bateram o limite */
-  return res.status(429).json({ error: 'All keys rate-limited', geminiMsg: lastMsg });
+  return res.status(429).json({
+    error:      'All keys rate-limited',
+    geminiMsg:  lastMsg,
+    isDaily:    lastIsDaily,
+    retryDelay: lastRetryDelay,
+  });
 };
