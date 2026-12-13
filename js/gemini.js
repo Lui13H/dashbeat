@@ -201,7 +201,7 @@ async function _processNext(w){
   /* pega a próxima faixa imediatamente (evita que o outro worker pegue a mesma) */
   w.current  = _queue.shift();
   w.reqStart = Date.now();
-  w.state = 'active'; w.seen = true;
+  w.state = 'active';
   _updateDonut();
   _updateModalLive();
 
@@ -212,7 +212,7 @@ async function _processNext(w){
     _applyResult(w.current, pairs);
     w.current = null;
     w.retries = 0;
-    w.state = 'idle';
+    w.state = 'idle'; w.seen = true;
     _updateDonut();
     _updateModalLive();
     if (typeof render === 'function') render();
