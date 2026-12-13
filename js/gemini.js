@@ -127,6 +127,17 @@ async function classifyApiBatch(batchInput, keySlot){
     if (orig) _cache[_ck(orig.artist, orig.title)] = pairs;
   }
   _saveCache();
+
+  const sent    = batchInput.length;
+  const returned = parsed.length;
+  const valid   = Object.keys(resultsMap).length;
+  const truncated = returned < sent;
+  console.log(
+    `[gemini resp] sent=${sent} parsed=${returned} valid=${valid}` +
+    (truncated ? ` ⚠️ truncated(${returned}/${sent})` : '') +
+    ` rawLen=${rawText.length}chars`
+  );
+
   return resultsMap;
 }
 
@@ -322,6 +333,11 @@ async function _processNext(w){
       else                       failed.push(batch[i]);
     }
     if (failed.length) _queue.unshift(...failed);
+    console.log(
+      `[gemini batch] slot=${w.keySlot} sent=${batch.length} ok=${batch.length - failed.length}` +
+      (failed.length ? ` back=${failed.length}` : '') +
+      ` elapsed=${elapsed}ms queueLeft=${_queue.length}`
+    );
 
     w.current = null; w.retries = 0; w.state = 'idle'; w.seen = true;
     _updateDonut();

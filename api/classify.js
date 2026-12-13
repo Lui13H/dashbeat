@@ -3,8 +3,8 @@
    (tracks:[{id,artist,title}]) ou modo legado single-track (artist+title).
    As chaves ficam em variáveis de ambiente do Vercel, nunca expostas ao browser. */
 
-const GEMINI_URL =
-  'https://generativelanguage.googleapis.com/v1/models/gemini-3.8-flash:generateContent';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
+const GEMINI_URL   = `https://generativelanguage.googleapis.com/v1/models/${GEMINI_MODEL}:generateContent`;
 
 const ALLOWED_ORIGINS = [
   'https://lui13h.github.io',
@@ -35,18 +35,23 @@ function _checkIpLimit(ip) {
   return e.count <= IP_LIMIT;
 }
 
-/* ---- verificação do usuário Spotify ---- */
-async function _verifySpotifyUser(token) {
-  const myId = process.env.MY_SPOTIFY_ID;
-  if (!myId) return true; // env var não configurada → permite (dev/sem restrição)
+/* ---- verificação de token Spotify (qualquer usuário válido) ---- */
+const _tokenCache = new Map(); // prefixo → { valid, until }
+const TOKEN_CACHE_MS = 5 * 60 * 1000;
+async function _isValidSpotifyToken(token) {
   if (!token) return false;
+  /* chave de cache = prefixo do token (nunca o token completo é logado/armazenado) */
+  const cacheKey = token.slice(0, 8) + ':' + token.length;
+  const now = Date.now();
+  const cached = _tokenCache.get(cacheKey);
+  if (cached && now < cached.until) return cached.valid;
   try {
     const r = await fetch('https://api.spotify.com/v1/me', {
       headers: { Authorization: `Bearer ${token}` }
     });
-    if (!r.ok) return false;
-    const d = await r.json();
-    return d.id === myId;
+    const valid = r.ok;
+    _tokenCache.set(cacheKey, { valid, until: now + TOKEN_CACHE_MS });
+    return valid;
   } catch { return false; }
 }
 
@@ -97,9 +102,9 @@ module.exports = async function handler(req, res) {
   }
   if (!tracks.length) return res.status(400).json({ error: 'No valid tracks' });
 
-  /* ---- verificação do usuário Spotify ---- */
-  if (!(await _verifySpotifyUser(spotifyToken)))
-    return res.status(403).json({ error: 'Unauthorized user' });
+  /* ---- verificação de token Spotify ---- */
+  if (!(await _isValidSpotifyToken(spotifyToken)))
+    return res.status(403).json({ error: 'Valid Spotify login required' });
 
   /* ---- chaves configuradas: GEMINI_API_KEY, GEMINI_API_KEY_2, _3, ... ---- */
   const allKeys = [];
