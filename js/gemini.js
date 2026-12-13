@@ -91,6 +91,7 @@ async function classifyApi(artist, title, keySlot){
       geminiMsg  = d.geminiMsg || d.error || '';
       isDaily    = !!d.isDaily;
       retryDelay = typeof d.retryDelay === 'number' ? d.retryDelay : null;
+      if (d.details) console.log('[gemini 429] details:', JSON.stringify(d.details), '→ isDaily:', isDaily, 'retryDelay:', retryDelay);
     } catch(e){}
     throw Object.assign(new Error('rate-limit'), {code:'rate-limit', geminiMsg, isDaily, retryDelay});
   }
@@ -180,6 +181,36 @@ function _saveDailyState(){
     }
     localStorage.setItem(DAILY_STORE, JSON.stringify(state));
   } catch(e) {}
+}
+/* após reload com daily persistido, reagenda os timers de reset para cada worker */
+function _rescheduleDailyTimers(){
+  const now = Date.now();
+  for (const w of _workers){
+    if (w.daily && w.dailyUntil && !w.noKey){
+      const ms = Math.max(0, w.dailyUntil - now);
+      clearTimeout(w.timer);
+      w.timer = setTimeout(() => {
+        w.daily = false; w.retries = 0; w.dailyUntil = 0;
+        _saveDailyState();
+        if (_running) _processNext(w);
+      }, ms);
+    }
+  }
+}
+/* limpa daily de todas as chaves e retesta imediatamente */
+function _retestKeys(){
+  for (const w of _workers){
+    if (!w.noKey){ clearTimeout(w.timer); w.timer = null; w.daily = false; w.dailyUntil = 0; w.state = 'idle'; }
+  }
+  _saveDailyState();
+  if (_running && !_paused){
+    let off = 0;
+    _workers.forEach(w => { if (!w.noKey && !w.daily){ w.timer = setTimeout(() => _processNext(w), off); off += 300; } });
+  } else {
+    startQueue();
+  }
+  _updateDonut('running');
+  _updateModalLive();
 }
 function _e(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function trackGenres(t){ return t.gai || t.ge || null; }
@@ -276,13 +307,17 @@ async function _processNext(w){
         _saveDailyState();
         if (_workers.filter(x => !x.noKey).every(x => x.daily)){
           _updateDonut('daily');
-          /* agenda retry apenas dos workers com chave após reset */
+          /* agenda retry mantendo daily=true em memória/localStorage até o timer disparar */
           const ms = Math.min(_msToReset(), 23 * 3_600_000);
           _workers.filter(x => !x.noKey).forEach(x => {
-            x.daily = false; x.retries = 0; x.dailyUntil = 0;
-            x.timer = setTimeout(() => _processNext(x), ms);
+            clearTimeout(x.timer);
+            x.timer = setTimeout(() => {
+              x.daily = false; x.retries = 0; x.dailyUntil = 0;
+              _saveDailyState(); // limpa do localStorage quando reset real acontecer
+              _processNext(x);
+            }, ms);
           });
-          _saveDailyState(); // limpa após reset
+          /* NÃO chama _saveDailyState() aqui — daily=true fica gravado até meia-noite */
         } else {
           /* o outro worker ainda está ativo — continua sem mostrar daily */
           _updateDonut('limit');
@@ -447,6 +482,7 @@ function openQueueModal(){
   const foot = document.createElement('div'); foot.className = 'mfrow';
   foot.innerHTML =
     `<button class="gbtn" id="gm-modal-pause" type="button"></button>` +
+    `<button class="gbtn" id="gm-modal-retest" type="button" title="Limpa o limite diário salvo e testa cada chave de verdade">🔄 Retestar chaves</button>` +
     `<span class="sp"></span>` +
     `<button class="pbtn" type="button" data-close>Fechar</button>`;
 
@@ -470,6 +506,10 @@ function openQueueModal(){
     _syncPauseBtn(pauseBtn);
   });
   _syncPauseBtn(pauseBtn);
+  foot.querySelector('#gm-modal-retest').addEventListener('click', ()=>{
+    _retestKeys();
+    _syncPauseBtn(pauseBtn);
+  });
 }
 
 function _syncPauseBtn(btn){
@@ -487,7 +527,7 @@ function _updateModalLive(){
   const pct  = all ? Math.round((doneN / all) * 100) : 0;
 
   const currents = _anyCurrent();
-  const activeWorkers = _workers.filter(w => !w.daily && !w.noKey).length;
+  const activeWorkers = _workers.filter(w => !w.daily && !w.noKey && w.state !== 'limit').length;
 
   /* chips de estado por chave — só mostra workers que já foram ativados */
   const _visibleW = _workers.filter(w => w.seen && !w.noKey);
@@ -673,7 +713,8 @@ function _init(){
   /* inicia automaticamente se: usa proxy (produção) OU tem chave local (dev).
      Faz poll até window.T estar carregado (fetch assíncrono pode demorar). */
   if (_useProxy() || getKey()){
-    _loadDailyState();         // restaura limites diários persistidos antes do prefetch
+    _loadDailyState();         // restaura limites diários persistidos
+    _rescheduleDailyTimers();  // reagenda timers de reset para workers daily já carregados
     _prefetchKeyCount();       // descobre quantas chaves tem — chips aparecem de imediato
     _waitCatalogThenStart(20); // tenta por até 20s
   }

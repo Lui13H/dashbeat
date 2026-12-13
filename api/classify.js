@@ -97,6 +97,7 @@ module.exports = async function handler(req, res) {
   let lastMsg        = '';
   let lastIsDaily    = false;
   let lastRetryDelay = null;  // segundos
+  let lastDetails    = null;  // array bruto para debug no browser
 
   for (const key of keys) {
     try {
@@ -126,12 +127,16 @@ module.exports = async function handler(req, res) {
       /* extrai quota_id e retryDelay dos detalhes estruturados do erro 429 */
       lastIsDaily    = false;
       lastRetryDelay = null;
-      if (Array.isArray(data?.error?.details)) {
-        for (const detail of data.error.details) {
+      lastDetails    = data?.error?.details ?? null;
+      console.log(`[classify 429] keySlot=${keySlot ?? 'auto'} msg="${lastMsg}" details:`, JSON.stringify(lastDetails));
+      if (Array.isArray(lastDetails)) {
+        let hasPerDay = false, hasPerMinute = false;
+        for (const detail of lastDetails) {
           const type = detail['@type'] || '';
           if (type.includes('ErrorInfo') && detail.metadata?.quota_id) {
-            /* "PerDay" → limite diário; qualquer outro 429 é temporário (RPM/TPM) */
-            lastIsDaily = detail.metadata.quota_id.includes('PerDay');
+            const qid = detail.metadata.quota_id;
+            if (qid.includes('PerDay'))    hasPerDay    = true;
+            else                           hasPerMinute = true; // PerMinute, TPM, etc.
           }
           if (type.includes('RetryInfo') && detail.retryDelay) {
             /* retryDelay vem como "30s" ou "60s" */
@@ -139,6 +144,8 @@ module.exports = async function handler(req, res) {
             if (m) lastRetryDelay = parseInt(m[1], 10);
           }
         }
+        /* só é diário se há violação PerDay sem violação de minuto simultânea */
+        lastIsDaily = hasPerDay && !hasPerMinute;
       }
     } catch (err) {
       return res.status(502).json({ error: 'Upstream request failed' });
@@ -151,5 +158,6 @@ module.exports = async function handler(req, res) {
     geminiMsg:  lastMsg,
     isDaily:    lastIsDaily,
     retryDelay: lastRetryDelay,
+    details:    lastDetails,
   });
 };
