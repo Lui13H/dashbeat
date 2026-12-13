@@ -5154,7 +5154,7 @@ function openModal({title, sub = "", body, foot, size = "", headerExtra = "", on
   const mb = m.querySelector(".mb");
   if (mb) bg.addEventListener("wheel", e => {
     // Se o evento vem de um elemento interno com scroll próprio e ainda tem conteúdo para rolar, não interceptar
-    const inner = e.target.closest('.ptab, .list, .tbscroll, .cd-side, .cov-singles-modal, .ti-wrap');
+    const inner = e.target.closest('.ptab, .list, .tbscroll, .cd-side, .cov-singles-modal, .ti-wrap, .gm-modal-col-scroll-queue, .gm-modal-col-scroll-done');
     if (inner && inner.scrollHeight > inner.clientHeight) {
       const atTop = inner.scrollTop <= 0 && e.deltaY < 0;
       const atBottom = inner.scrollTop + inner.clientHeight >= inner.scrollHeight - 1 && e.deltaY > 0;

@@ -158,7 +158,7 @@ const RATE_MS = 5000; // delay mínimo por worker (12 req/min por chave < 15 RPM
    se desativam sozinhos na primeira requisição (erro no-key-slot). */
 const MAX_WORKERS = 10;
 const _workers = Array.from({length: MAX_WORKERS}, (_, i) =>
-  ({ keySlot: i, current: null, retries: 0, timer: null, daily: false, reqStart: 0 }));
+  ({ keySlot: i, current: null, retries: 0, timer: null, daily: false, reqStart: 0, state: 'idle', noKey: false, seen: false }));
 
 /* track em processo por qualquer worker (para o modal) */
 function _anyCurrent(){ return _workers.map(w => w.current).filter(Boolean); }
@@ -193,6 +193,7 @@ async function _processNext(w){
   /* fila vazia: se o outro worker também acabou, termina */
   if (!_queue.length){
     w.current = null;
+    w.state = 'idle';
     if (_workers.every(x => !x.current)) _finish();
     return;
   }
@@ -200,6 +201,7 @@ async function _processNext(w){
   /* pega a próxima faixa imediatamente (evita que o outro worker pegue a mesma) */
   w.current  = _queue.shift();
   w.reqStart = Date.now();
+  w.state = 'active'; w.seen = true;
   _updateDonut();
   _updateModalLive();
 
@@ -210,6 +212,7 @@ async function _processNext(w){
     _applyResult(w.current, pairs);
     w.current = null;
     w.retries = 0;
+    w.state = 'idle';
     _updateDonut();
     _updateModalLive();
     if (typeof render === 'function') render();
@@ -224,7 +227,7 @@ async function _processNext(w){
       w.retries++;
       const isDaily = w.retries >= 4 || (err.geminiMsg && /day|daily|quota/i.test(err.geminiMsg));
       if (isDaily){
-        w.daily = true;
+        w.daily = true; w.state = 'daily';
         if (_workers.every(x => x.daily)){
           _updateDonut('daily');
           /* agenda retry de ambos após reset */
@@ -240,12 +243,14 @@ async function _processNext(w){
         _updateModalLive();
       } else {
         const wait = Math.min(20000 * w.retries, 90000);
+        w.state = 'limit';
         _updateDonut('limit');
         w.timer = setTimeout(() => _processNext(w), wait);
       }
     } else if (err.code === 'no-key-slot'){
       /* slot sem chave — devolve a faixa à fila e desativa o worker */
       _queue.unshift(failed);
+      w.noKey = true; w.state = 'no-key';
       w.daily = true;
     } else if (err.code === 'invalid-key'){
       _stopQueue();
@@ -288,7 +293,7 @@ function startQueue(){
   _buildQueue();
   if (!_queue.length){ toast('Todas as faixas já estão classificadas'); return; }
   _running = true; _paused = false;
-  _workers.forEach(w => { w.retries = 0; w.daily = false; });
+  _workers.forEach(w => { w.retries = 0; if (!w.noKey){ w.daily = false; w.state = 'idle'; } });
   _showDonut();
   _updateToolbarBtn();
   /* workers iniciam escalonados (300ms entre cada) — workers sem chave
@@ -390,6 +395,10 @@ function openQueueModal(){
 
   _modalBody = document.createElement('div');
   _modalBody.className = 'gm-modal-body';
+  /* impede que scrollfx.js e o handler do modal capturem wheel das colunas */
+  _modalBody.addEventListener('wheel', e => {
+    if (e.target.closest('.gm-modal-col-scroll-queue,.gm-modal-col-scroll-done')) e.stopPropagation();
+  }, { passive: true });
   _updateModalLive();
 
   const md = openModal({title:'✦ Classificação por IA', body: _modalBody, foot, size:'lg', onClose:()=>{ _modalOpen = false; _modalBody = null; }});
@@ -422,12 +431,22 @@ function _updateModalLive(){
 
   const currents = _anyCurrent();
   const activeWorkers = _workers.filter(w => !w.daily).length;
-  const statusTxt = !_running ? 'Parado'
-    : _paused ? 'Pausado'
-    : _donutState === 'daily' ? `🚫 Limite diário atingido — volta em ${_timeToReset()} (04:00 BRT)`
-    : _donutState === 'limit' ? '⏳ Aguardando limite de requisições...'
-    : currents.length ? currents.map(t => `${_e(t.title)} — ${_e(t.artist)}`).join(' · ')
-    : 'Iniciando...';
+
+  /* chips de estado por chave — só mostra workers que já foram ativados */
+  const _visibleW = _workers.filter(w => w.seen && !w.noKey);
+  const keysHtml = _visibleW.length
+    ? '<div class="gm-modal-keys">' + _visibleW.map(w => {
+        let lbl, cls;
+        if (_donutState === 'done')   { lbl = '✅ Concluído';  cls = 'gm-key-done'; }
+        else if (!_running)           { lbl = '⏹ Parado';     cls = 'gm-key-idle'; }
+        else if (_paused)             { lbl = '⏸ Pausado';    cls = 'gm-key-paused'; }
+        else if (w.state==='active')  { lbl = '🟢 Buscando';  cls = 'gm-key-active'; }
+        else if (w.state==='limit')   { lbl = '⏳ Aguardando'; cls = 'gm-key-limit'; }
+        else if (w.state==='daily')   { lbl = '🚫 Limite';    cls = 'gm-key-daily'; }
+        else                          { lbl = '⏸ Aguardando'; cls = 'gm-key-paused'; }
+        return `<span class="gm-key-chip ${cls}"><span class="gm-key-name">Chave ${w.keySlot+1}</span>${lbl}</span>`;
+      }).join('') + '</div>'
+    : `<div class="gm-modal-status">${!_running ? 'Parado' : _paused ? 'Pausado' : 'Iniciando...'}</div>`;
 
   /* chips de um resultado */
   const chipsHtml = pairs => (pairs || []).map(([g, p]) =>
@@ -469,7 +488,7 @@ function _updateModalLive(){
         <span class="gm-modal-pct">${pct}%</span>
       </div>
       <div class="gm-modal-info">
-        <div class="gm-modal-status">${statusTxt}</div>
+        ${keysHtml}
         <div class="gm-modal-counts">${doneN} de ${all} faixas classificadas</div>
         ${all - doneN > 0 && _running && !_paused && activeWorkers > 0
           ? `<div class="gm-modal-eta">Estimativa: ~${Math.ceil((all - doneN) * _avgMs / activeWorkers / 60000)} min restantes${activeWorkers > 1 ? ` (${activeWorkers} chaves)` : ''}</div>`

@@ -2,7 +2,7 @@
    o scroll da página. Intercepta wheel events e passa para window quando o container
    não tem conteúdo para rolar ou chegou ao seu limite. */
 (function(){
-  const SELS = '.opts,.list,.mb,.prof,.tbscroll,.cd-side,.cd-wrap,.warns ul,.ptab';
+  const SELS = '.opts,.list,.mb,.prof,.tbscroll,.cd-side,.cd-wrap,.warns ul,.ptab,.gm-modal-col-scroll-queue,.gm-modal-col-scroll-done';
   document.addEventListener('wheel', function(e){
     const el = e.target.closest(SELS);
     if (!el) return;

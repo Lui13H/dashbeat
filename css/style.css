@@ -1255,6 +1255,14 @@ body.npm-page-open header.top{position:relative;z-index:960}
 .gm-modal-pct{position:relative;font:700 13px var(--body);color:hsl(var(--h),65%,75%)}
 .gm-modal-info{display:flex;flex-direction:column;gap:4px}
 .gm-modal-status{font:600 12px var(--body);color:var(--ink-1)}
+.gm-modal-keys{display:flex;flex-wrap:wrap;gap:5px}
+.gm-key-chip{display:inline-flex;align-items:center;gap:5px;font:600 10px var(--body);padding:3px 8px;border-radius:999px;border:1px solid;line-height:1.5;white-space:nowrap}
+.gm-key-name{opacity:.6;font-weight:500}
+.gm-key-active{color:hsl(130,55%,52%);border-color:hsla(130,55%,52%,.3);background:hsla(130,55%,52%,.1)}
+.gm-key-limit{color:hsl(38,85%,55%);border-color:hsla(38,85%,55%,.3);background:hsla(38,85%,55%,.08)}
+.gm-key-daily{color:hsl(0,65%,58%);border-color:hsla(0,65%,58%,.3);background:hsla(0,65%,58%,.08)}
+.gm-key-done{color:hsl(var(--h),60%,55%);border-color:hsla(var(--h),60%,55%,.3);background:hsla(var(--h),60%,55%,.08)}
+.gm-key-idle,.gm-key-paused{color:var(--ink-3);border-color:var(--line-2);background:transparent}
 .gm-modal-counts{font:400 11px var(--body);color:var(--ink-3)}
 .gm-modal-eta{font:400 10px var(--body);color:var(--ink-3);opacity:.7}
 .gm-ml-section{font:600 10px var(--body);color:var(--ink-3);text-transform:uppercase;letter-spacing:.6px;padding:10px 0 5px;opacity:.7}
