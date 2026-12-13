@@ -437,6 +437,17 @@ function showKeyModal(onSave){
 /* ================================================================
    INICIALIZAÇÃO
    ================================================================ */
+function _waitCatalogThenStart(attempts){
+  const T = window.T || [];
+  if (T.length === 0){
+    if (attempts > 0) setTimeout(() => _waitCatalogThenStart(attempts - 1), 1000);
+    return;
+  }
+  hydrate(); // re-hidrata agora que T está populado
+  const pending = T.filter(t => !t.gai).length;
+  if (pending > 0) startQueue();
+}
+
 function _init(){
   hydrate();
 
@@ -451,14 +462,10 @@ function _init(){
     });
   }
 
-  /* inicia automaticamente se: usa proxy (produção) OU tem chave local (dev) */
+  /* inicia automaticamente se: usa proxy (produção) OU tem chave local (dev).
+     Faz poll até window.T estar carregado (fetch assíncrono pode demorar). */
   if (_useProxy() || getKey()){
-    const pending = (window.T || []).filter(t => !t.gai).length;
-    if (pending > 0){
-      setTimeout(()=>{
-        startQueue();
-      }, 2000);
-    }
+    _waitCatalogThenStart(20); // tenta por até 20s
   }
 }
 
