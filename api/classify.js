@@ -52,17 +52,24 @@ module.exports = async function handler(req, res) {
   const title  = sanitize(rawTitle);
   if (!artist || !title) return res.status(400).json({ error: 'Invalid artist or title' });
 
-  /* keySlot: se especificado, usa só aquela chave (sem fallback) */
+  /* lê todas as chaves configuradas: GEMINI_API_KEY, GEMINI_API_KEY_2, _3, ... */
+  const allKeys = [];
+  for (let i = 0; i < 20; i++) {
+    const k = process.env[i === 0 ? 'GEMINI_API_KEY' : `GEMINI_API_KEY_${i + 1}`];
+    if (!k) break;
+    allKeys.push(k);
+  }
+  if (!allKeys.length) return res.status(500).json({ error: 'API key not configured on server' });
+
+  /* keySlot: se especificado, usa só aquela chave (sem fallback entre chaves) */
   const keySlot = typeof req.body?.keySlot === 'number' ? req.body.keySlot : null;
   let keys;
   if (keySlot !== null) {
-    const k = keySlot === 0 ? process.env.GEMINI_API_KEY : process.env.GEMINI_API_KEY_2;
-    if (!k) return res.status(503).json({ error: 'Key slot not configured', code: 'no-key-slot' });
-    keys = [k];
+    if (keySlot >= allKeys.length) return res.status(503).json({ error: 'Key slot not configured', code: 'no-key-slot' });
+    keys = [allKeys[keySlot]];
   } else {
-    keys = [process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_2].filter(Boolean);
+    keys = allKeys;
   }
-  if (!keys.length) return res.status(500).json({ error: 'API key not configured on server' });
 
   /* instrução de sistema separada do conteúdo do usuário — dificulta injection */
   const systemInstruction = {

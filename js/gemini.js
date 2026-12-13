@@ -153,11 +153,12 @@ let _paused  = false;
 let _avgMs   = 8000; // média móvel do tempo real por faixa
 const RATE_MS = 5000; // delay mínimo por worker (12 req/min por chave < 15 RPM)
 
-/* worker: { keySlot, current, retries, timer, daily, reqStart } */
-const _workers = [
-  { keySlot: 0, current: null, retries: 0, timer: null, daily: false, reqStart: 0 },
-  { keySlot: 1, current: null, retries: 0, timer: null, daily: false, reqStart: 0 },
-];
+/* worker: { keySlot, current, retries, timer, daily, reqStart }
+   Suporta até MAX_WORKERS chaves — workers sem chave configurada no servidor
+   se desativam sozinhos na primeira requisição (erro no-key-slot). */
+const MAX_WORKERS = 10;
+const _workers = Array.from({length: MAX_WORKERS}, (_, i) =>
+  ({ keySlot: i, current: null, retries: 0, timer: null, daily: false, reqStart: 0 }));
 
 /* track em processo por qualquer worker (para o modal) */
 function _anyCurrent(){ return _workers.map(w => w.current).filter(Boolean); }
@@ -289,10 +290,9 @@ function startQueue(){
   _workers.forEach(w => { w.retries = 0; w.daily = false; });
   _showDonut();
   _updateToolbarBtn();
-  /* worker 0 inicia imediatamente, worker 1 com meio ciclo de offset
-     → requisições intercaladas: req a cada ~2.5s no total */
-  _processNext(_workers[0]);
-  if (_useProxy()) setTimeout(() => _processNext(_workers[1]), RATE_MS / 2);
+  /* workers iniciam escalonados (300ms entre cada) — workers sem chave
+     configurada se desativam sozinhos na primeira requisição */
+  _workers.forEach((w, i) => setTimeout(() => _processNext(w), i * 300));
 }
 
 function pauseQueue(){
@@ -309,10 +309,10 @@ function resumeQueue(){
   _paused = false;
   _workers.forEach(w => { w.retries = 0; });
   _updateToolbarBtn();
-  /* reinicia workers com offset para não disparar ao mesmo tempo */
+  /* reinicia só workers ativos, escalonados */
   let offset = 0;
   _workers.forEach(w => {
-    if (!w.daily){ setTimeout(() => _processNext(w), offset); offset += RATE_MS / 2; }
+    if (!w.daily){ setTimeout(() => _processNext(w), offset); offset += 300; }
   });
 }
 
