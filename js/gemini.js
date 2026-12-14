@@ -565,11 +565,6 @@ async function _processNext(w){
         /* modelo por faixa: cache do servidor pode retornar Flash para request Lite */
         const usedModel = (trackModels && trackModels[id]) || respModel || w.model;
         _applyResult(origTrack, pairs, usedModel);
-        /* faixa nova classificada pelo Lite → enfileira para refino pelo Flash */
-        if (usedModel === 'lite' && !item._reclassify){
-          const alreadyIn = _queue.some(q => q._reclassify && q.artist === origTrack.artist && q.title === origTrack.title);
-          if (!alreadyIn) _queue.push({...origTrack, _reclassify: true});
-        }
       } else {
         failed.push(item);
       }
@@ -996,6 +991,10 @@ function _updateModalLive(){
 
   /* tracks do lote em andamento (de todos os workers ativos) */
   const activeBatchTracks = _workers.flatMap(w => w.batchTracks || []);
+  /* para display: só faixas sem gênero (reclassify fica oculto na UI) */
+  const displayBatchTracks = activeBatchTracks.filter(t => !t._reclassify);
+  const displayQueue       = _queue.filter(t => !t._reclassify);
+  const hasQueueDisplay    = displayBatchTracks.length > 0 || displayQueue.length > 0;
   /* só conta workers ativos (_activeKeyCount) não em daily/limit/noKey */
   const activeWorkers = _workers.filter(w =>
     !w.daily && !w.noKey && w.state !== 'limit' && w.keySlot < _activeKeyCount
@@ -1047,17 +1046,17 @@ function _updateModalLive(){
   const _qSc = _modalBody.querySelector('.gm-modal-col-scroll-queue')?.scrollTop || 0;
   const _dSc = _modalBody.querySelector('.gm-modal-col-scroll-done')?.scrollTop  || 0;
 
-  /* lote em andamento aparece no topo da fila com spinner */
-  const batchItems = activeBatchTracks.map(t =>
+  /* lote em andamento aparece no topo da fila com spinner (só faixas sem gênero) */
+  const batchItems = displayBatchTracks.map(t =>
     `<div class="gm-ml-row gm-ml-pending gm-ml-in-batch">
       <span class="gm-ml-spinner"></span>
       <span class="gm-ml-info"><b>${_e(t.title)}</b> <span>${_e(t.artist)}</span></span>
     </div>`
   ).join('');
-  /* tracks ainda na fila (numeradas após o lote) */
-  const queueItems = _queue.map((t, i) =>
+  /* tracks ainda na fila (numeradas após o lote, só faixas sem gênero) */
+  const queueItems = displayQueue.map((t, i) =>
     `<div class="gm-ml-row gm-ml-pending">
-      <span class="gm-ml-num">${activeBatchTracks.length + i + 1}</span>
+      <span class="gm-ml-num">${displayBatchTracks.length + i + 1}</span>
       <span class="gm-ml-info"><b>${_e(t.title)}</b> <span>${_e(t.artist)}</span></span>
     </div>`
   ).join('');
@@ -1095,9 +1094,26 @@ function _updateModalLive(){
       </div>
       <div class="gm-modal-info">
         ${keysHtml}
-        ${_phase > 0 ? `<div class="gm-modal-lite-info">${['','Buscando no banco…','Classificando novas…','Refinando com Flash…'][_phase]||''}</div>` : ''}
+        ${_phase > 0 && _phase < 3 ? `<div class="gm-modal-lite-info">${['','Buscando no banco…','Classificando novas…'][_phase]||''}</div>` : ''}
         <div class="gm-modal-counts">${doneN} de ${all} faixas classificadas</div>
-        ${(()=>{ const liteN = (window.T||[]).filter(t => t.gaiModel === 'lite').length; return liteN > 0 ? `<div class="gm-modal-lite-info">${liteN} pelo Lite · serão refinadas pelo Flash</div>` : ''; })()}
+        ${(()=>{
+          const liteN = (window.T||[]).filter(t => t.gaiModel === 'lite').length;
+          if (!liteN) return '';
+          if (_phase === 3){
+            const activeWs = _workers.filter(w => !w.noKey && w.keySlot < _activeKeyCount);
+            const allFlashBlocked = activeWs.length > 0 && activeWs.every(w => w.dailyFlash || w.daily);
+            if (allFlashBlocked) {
+              const times = activeWs.map(w => w.dailyUntilFlash || w.dailyUntil || 0).filter(t => t > Date.now());
+              const nextReset = times.length ? Math.min(...times) : 0;
+              const hhmm = nextReset > Date.now()
+                ? new Date(nextReset).toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'})
+                : _resetTimeStr().replace(' BRT','');
+              return `<div class="gm-modal-lite-info">${liteN} pelo Lite · Refino aguardando cota do Flash (volta às ${hhmm})</div>`;
+            }
+            return `<div class="gm-modal-lite-info">${liteN} pelo Lite · Refinando com Flash…</div>`;
+          }
+          return `<div class="gm-modal-lite-info">${liteN} pelo Lite · serão refinadas pelo Flash</div>`;
+        })()}
         ${all - doneN > 0
           ? _workers.filter(w => !w.noKey && w.keySlot < _activeKeyCount).every(w => w.daily)
             ? `<div class="gm-modal-eta gm-modal-eta-daily">⏳ Sem cota — tentando de novo em ${_workers.find(w => w.nextRetry) ? Math.max(0, Math.ceil((_workers.find(w => w.nextRetry).nextRetry - Date.now()) / 60000)) + 'min' : _resetTimeStr()} (zera de vez às ${_resetTimeStr()})</div>`
@@ -1108,16 +1124,17 @@ function _updateModalLive(){
           : ''}
       </div>
     </div>
-    ${_running && !_paused && activeBatchTracks.length > 0
-      ? `<div class="gm-ml-row gm-ml-current-hint"><span class="gm-ml-spinner"></span><span>Buscando lote de ${activeBatchTracks.length}</span></div>`
+    ${_running && !_paused && displayBatchTracks.length > 0
+      ? `<div class="gm-ml-row gm-ml-current-hint"><span class="gm-ml-spinner"></span><span>Buscando lote de ${displayBatchTracks.length}</span></div>`
       : ''}
-    <div class="gm-modal-cols">
+    <div class="gm-modal-cols${hasQueueDisplay ? '' : ' gm-modal-cols-single'}">
+      ${hasQueueDisplay ? `
       <div class="gm-modal-col">
-        <div class="gm-ml-section">Na fila (${activeBatchTracks.length + _queue.length})</div>
+        <div class="gm-ml-section">Na fila (${displayBatchTracks.length + displayQueue.length})</div>
         <div class="gm-modal-col-scroll-queue">
           ${allNextItems || '<div class="gm-ml-more">Fila vazia</div>'}
         </div>
-      </div>
+      </div>` : ''}
       <div class="gm-modal-col">
         <div class="gm-ml-section-row">
           <span>Classificadas (${doneN})</span>
