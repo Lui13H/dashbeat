@@ -1074,8 +1074,9 @@ function _updateModalLive(){
   const allDoneItems = _filteredDone.map((t, i) =>
     `<div class="gm-ml-row gm-ml-done${i === 0 && _newDone ? ' gm-ml-flash' : ''}">
       <span class="gm-ml-num">#${t.n}</span>
-      <div class="gm-ml-info"><b>${_e(t.title)}</b> <span>${_e(t.artist)}</span>${t.gaiModel === 'lite' ? ' <span class="gm-lite-badge">lite</span>' : ''}
-        <div class="fl-genre-row" style="margin-top:4px">${chipsHtml(t.gai_pct)}</div>
+      <div class="gm-ml-row-content">
+        <div class="gm-ml-info"><b title="${_e(t.title)}">${_e(t.title)}</b><span>${_e(t.artist)}</span>${t.gaiModel === 'lite' ? ' <span class="gm-lite-badge">lite</span>' : ''}</div>
+        <div class="fl-genre-row">${chipsHtml(t.gai_pct)}</div>
       </div>
     </div>`
   ).join('');
