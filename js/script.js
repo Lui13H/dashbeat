@@ -3189,6 +3189,17 @@ function getThemePaletteIdx(){
 }
 const EVO_DEFAULT = 10, EVO_TOPS = [1, 3, 5, 10, 25, 50, 100, 250, 500, 750, 1000];
 const evoCol = s => { const pal = EVO_PALETTES[getThemePaletteIdx()]; return s < pal.length ? pal[s] : `hsl(${Math.round(((s - pal.length) * 137.5 + 20) % 360)}, 62%, 62%)`; };
+/* cores baseadas na família da categoria pai — cada subgênero dentro da mesma família tem matiz ligeiramente diferente */
+const EVO_ROOT_HUES = {metal:5, rock:28, "hip-hop":75, jazz:290, classical:260, electronic:185, country:55, folk:130, "r&b":315, punk:15, blues:215, pop:340};
+function evoGenreColor(k){
+  const root = genreToRoot(k) || '';
+  const h0 = Object.prototype.hasOwnProperty.call(EVO_ROOT_HUES, root) ? EVO_ROOT_HUES[root] : 170;
+  const hash = [...k].reduce((n, c) => ((n << 5) - n + c.charCodeAt(0)) | 0, 0);
+  const h = ((h0 + (Math.abs(hash) % 30) - 15 + 360) % 360);
+  const s = 52 + (Math.abs(hash >> 4) % 18);
+  const l = 54 + (Math.abs(hash >> 8) % 14);
+  return `hsl(${h},${s}%,${l}%)`;
+}
 const evo = {mode: "band", dyn: {band: null, genre: null}, sel: {band: null, genre: null}, slot: {band: new Map(), genre: new Map()}, list: [], map: new Map(), R: [], N: 0, showPhases: false, phaseCache: null, phaseCfg: {minPct: 0.63, spanLg: 0.0225, spanSm: 0.065, floor: 6}};
 const evoName = k => evo.mode === "genre" ? capFirst(k) : k;
 const EVO_ABBREVS = {"avenged sevenfold": "A7X"};
@@ -3197,30 +3208,11 @@ function evoBuild(R){
   evo.phaseCache = null;
   const sorted = [...R].sort((a, b) => tPos(a) - tPos(b)), idx = new Map();
   if (evo.mode === "genre"){
-    /* modo gênero: mesma lógica de agrupamento do card 06 (BUCKET_FALLBACK + MIN_BUCKET) */
-    /* 1. pré-computa totais brutos para decidir merge/outros */
-    const rawTotals = new Map(); let withG = 0;
-    for (const t of sorted){ const gs = getTrackGenres(t); if (gs.length) withG++; for (const [g, w] of gs){ const r = genreToRoot(g); if (r) rawTotals.set(r, (rawTotals.get(r)||0) + w); } }
-    const EVO_FALLBACK = {punk: "rock", blues: "rock", folk: "country", classical: null};
-    const MIN_B = Math.max(3, Math.ceil(withG * 0.01));
-    /* catRemap: root → categoria final (ou null = outros) */
-    const catRemap = new Map();
-    for (const [root, w] of rawTotals){
-      if (w >= MIN_B){ catRemap.set(root, root); continue; }
-      const fb = Object.prototype.hasOwnProperty.call(EVO_FALLBACK, root) ? EVO_FALLBACK[root] : null;
-      catRemap.set(root, fb && rawTotals.get(fb) >= MIN_B ? fb : null);
-    }
-    /* 2. por faixa, acumula na categoria final */
+    /* modo subgênero: acumula pelo nome exato do subgênero, sem categorias pai */
     sorted.forEach((t, posIdx) => {
-      const catW = new Map();
       for (const [g, w] of getTrackGenres(t)){
-        const root = genreToRoot(g);
-        const cat = root ? catRemap.get(root) : null;
-        catW.set(cat || "outros", (catW.get(cat || "outros")||0) + w);
-      }
-      for (const [k, w] of catW){
-        if (!idx.has(k)) idx.set(k, {ix: [], wx: []});
-        idx.get(k).ix.push(posIdx); idx.get(k).wx.push(w);
+        if (!idx.has(g)) idx.set(g, {ix: [], wx: []});
+        idx.get(g).ix.push(posIdx); idx.get(g).wx.push(w);
       }
     });
     evo.R = sorted; evo.N = sorted.length;
@@ -3260,14 +3252,14 @@ function evoDel(k){ evo.sel[evo.mode].delete(k); evo.slot[evo.mode].delete(k); }
 function evoTop(n){ const m = evo.mode; evo.sel[m] = new Set(); evo.slot[m] = new Map(); evo.dyn[m] = n; evo.list.slice(0, n).forEach(s => evoAdd(s.k)); }
 function evoReset(){ evoTop(EVO_DEFAULT); }
 function evoSel(){ if (!evo.sel[evo.mode]) evoReset(); return evo.sel[evo.mode]; }
-const evoColor = k => evoCol(evo.slot[evo.mode].get(k));
+const evoColor = k => evo.mode === "genre" ? evoGenreColor(k) : evoCol(evo.slot[evo.mode].get(k));
 const EVO_SPLIT = 25;
 const evoOptHtml = s => { const on = evoSel().has(s.k); const cnt = s.wx ? Math.round(s.c) : s.c; return `<button type="button" class="evo-opt${on ? " on" : ""}" data-k="${esc(s.k)}" aria-pressed="${on}"${on ? ` style="--sc:${evoColor(s.k)}"` : ""}>${on ? "<i></i>" : ""}${esc(evoName(s.k))}<em>${cnt}</em></button>`; };
 let _evoHidden = []; // itens cortados pelas 2 linhas + singles — atualizado em evoPanels
 let _panelInsTopics = new Set(); // panelCard topics que existem em alguma regra — atualizado em buildCards
 let _panelScrollY = 0; // scroll do painel salvo ao sair para insights
 function openEvoSingles(){
-  const word = evo.mode === "band" ? "Artistas" : "Gêneros";
+  const word = evo.mode === "band" ? "Artistas" : "Subgêneros";
   const body = document.createElement("div");
   body.innerHTML = `<p class="mdesc">${word} que ficaram fora da lista principal — os que não couberam nas primeiras linhas e os com só 1 faixa. Clique para ligar ou desligar a linha no gráfico.</p>
     <input type="search" id="evs-q" placeholder="Buscar…" aria-label="Buscar" style="width:100%;max-width:340px;border:1px solid var(--line-2);background:hsla(var(--h),55%,9%,.8);color:var(--ink);font:500 13px var(--body);padding:9px 12px;border-radius:12px;outline:none">
@@ -3293,7 +3285,7 @@ function evoPanels(){
   const optsEl = $("#evo-opts"), sb = $("#evo-singles"), row = $("#evo-singles-row");
   requestAnimationFrame(() => {
     const allBtns = [...optsEl.querySelectorAll(".evo-opt")];
-    if (!allBtns.length){ _evoHidden = [...singles]; const total = _evoHidden.length; row.style.display = total ? "" : "none"; $("#evo-singles-x").style.display = "none"; const word2 = evo.mode === "band" ? "artistas" : "gêneros"; sb.textContent = `Ver os ${total} ${word2} ocultos`; return; }
+    if (!allBtns.length){ _evoHidden = [...singles]; const total = _evoHidden.length; row.style.display = total ? "" : "none"; $("#evo-singles-x").style.display = "none"; const word2 = evo.mode === "band" ? "artistas" : "subgêneros"; sb.textContent = `Ver os ${total} ${word2} ocultos`; return; }
     const firstH = allBtns[0].offsetHeight;
     const twoRowCut = (firstH + 6) * 2; // offsetTop onde começa a 3ª linha
     const overflowBtns = allBtns.filter(b => b.offsetTop >= twoRowCut);
@@ -3304,11 +3296,11 @@ function evoPanels(){
     const on1 = _evoHidden.filter(s => sel.has(s.k)).length;
     row.style.display = total ? "" : "none";
     $("#evo-singles-x").style.display = on1 ? "inline-flex" : "none";
-    const word = evo.mode === "band" ? "artistas" : "gêneros";
+    const word = evo.mode === "band" ? "artistas" : "subgêneros";
     sb.textContent = `Ver os ${total} ${word} ocultos${on1 ? ` · ${on1} no gráfico` : ""}`;
   });
-  $("#evo-what").textContent = evo.mode === "band" ? "banda" : "gênero";
-  $("#evo-hint").textContent = `${evo.list.length} ${evo.mode === "band" ? "bandas/artistas" : "gêneros"} · acumulado de faixas pela ${_plFilterName && !_plOrderByAdded ? "ordem da playlist" : "ordem de adição"}`;
+  $("#evo-what").textContent = evo.mode === "band" ? "banda" : "subgênero";
+  $("#evo-hint").textContent = `${evo.list.length} ${evo.mode === "band" ? "bandas/artistas" : "subgêneros"} · acumulado de faixas pela ${_plFilterName && !_plOrderByAdded ? "ordem da playlist" : "ordem de adição"}`;
   document.querySelectorAll("#evo-mode button").forEach(b => b.setAttribute("aria-pressed", b.dataset.m === evo.mode));
   // atalhos "Top N": só os que cabem nesta playlist (N menor que o total de bandas/gêneros); "Todas" mostra o total.
   // O atalho fica marcado quando as linhas escolhidas são exatamente as N maiores
@@ -3359,7 +3351,7 @@ function drawEvo(){
     evoPin.setAttribute("aria-pressed", "false"); evoPin.textContent = "Fixar top"; evoPin._savedDyn = null;
   }
   const W = box.clientWidth, N = evo.N;
-  if (!evo.list.length){ box.innerHTML = `<p class="none">${evo.mode === "genre" ? "Ainda não há gêneros para mostrar. Use \"Atualizar dados\" para buscá-los." : "Sem dados para este recorte."}</p>`; return; }
+  if (!evo.list.length){ box.innerHTML = `<p class="none">${evo.mode === "genre" ? "Ainda não há subgêneros. Use o botão Gênero IA para classificar as faixas." : "Sem dados para este recorte."}</p>`; return; }
   if (!W) return;
   const shown = [...evoSel()].filter(k => evo.map.has(k)).sort((a, b) => evo.slot[evo.mode].get(a) - evo.slot[evo.mode].get(b));
   const H = 420, L = 38, Rm = Math.round(Math.min(160, Math.max(60, W * 0.22))), Tp = 14, Bt = 26;   // margem da direita comporta os rótulos empurrados
@@ -3382,7 +3374,7 @@ function drawEvo(){
   const raw = mx / 4, pow = Math.pow(10, Math.floor(Math.log10(raw))), step = Math.max(1, [1, 2, 5, 10].map(m => m * pow).find(s => s >= raw));
   const top = Math.ceil(mx / step) * step;
   const Y = v => Tp + (1 - v / top) * (H - Tp - Bt);
-  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Evolução acumulada de faixas por ${evo.mode === "band" ? "banda" : "gênero"}, pela ${_plFilterName && !_plOrderByAdded ? "ordem da playlist" : "ordem de adição"}">`;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Evolução acumulada de faixas por ${evo.mode === "band" ? "banda" : "subgênero"}, pela ${_plFilterName && !_plOrderByAdded ? "ordem da playlist" : "ordem de adição"}">`;
   // Phase stripes — only when the toggle is on
   if (evo.showPhases) {
     const PHASE_MIN_PCT = evo.phaseCfg.minPct;
@@ -3610,7 +3602,7 @@ function drawEvo(){
   // pré-computa pontos e cores para os dois passes
   const lineData = cum.map((a, j) => {
     const pts = []; for (let i = 0; i < N; i += every) pts.push(i); if (pts[pts.length - 1] !== N - 1) pts.push(N - 1);
-    return {a, pts, col: evoCol(evo.slot[evo.mode].get(shown[j])), final: a[N - 1]};
+    return {a, pts, col: evoColor(shown[j]), final: a[N - 1]};
   });
   // 1º passo — linhas: maior count por último (em cima) → banda dominante sempre sobrepõe
   const pathOrd = lineData.map((_, j) => j).sort((a, b) => lineData[a].final - lineData[b].final);
@@ -3633,7 +3625,7 @@ function drawEvo(){
     const abbr = evoAbbr(k);
     let txt = abbr ? abbr : (first.length > maxCh ? first.slice(0, Math.max(1, maxCh - 1)) + "…" : first);
     const count = cum[j][N - 1];
-    return {txt, nm, rawY: Y(count), col: evoCol(evo.slot[evo.mode].get(k)), count, k};
+    return {txt, nm, rawY: Y(count), col: evoColor(k), count, k};
   });
   ends.sort((a, b) => a.rawY - b.rawY);
   const endsVis = ends.filter(e => e.count > 1);
@@ -3703,7 +3695,7 @@ function drawEvo(){
     if (lines.length === 1) { svg += `<text class="evo-end" x="${x}" y="${y}" style="fill:${e.col}">${esc(lines[0])}</text>`; }
     else { svg += `<text class="evo-end" x="${x}" y="${y}" style="fill:${e.col}"><tspan x="${x}" dy="0">${esc(lines[0])}</tspan><tspan x="${x}" dy="13">${esc(lines[1])}</tspan></text>`; }
   });
-  svg += `<g id="evo-hot" style="display:none"><line y1="${Tp}" y2="${H - Bt}" stroke="hsla(var(--h),80%,98%,.35)" stroke-dasharray="3 3"/>${cum.map((a, j) => `<circle r="4.5" fill="${evoCol(evo.slot[evo.mode].get(shown[j]))}" stroke="hsl(var(--h),55%,9%)" stroke-width="2"/>`).join("")}</g>`;
+  svg += `<g id="evo-hot" style="display:none"><line y1="${Tp}" y2="${H - Bt}" stroke="hsla(var(--h),80%,98%,.35)" stroke-dasharray="3 3"/>${cum.map((a, j) => `<circle r="4.5" fill="${evoColor(shown[j])}" stroke="hsl(var(--h),55%,9%)" stroke-width="2"/>`).join("")}</g>`;
   svg += `<rect id="evo-hit" x="${L}" y="0" width="${W - L - Rm}" height="${H - Bt}" fill="transparent"/></svg>`;
   box.innerHTML = svg;
   const s = box.querySelector("svg"), hot = s.querySelector("#evo-hot"), line = hot.querySelector("line"), dots = [...hot.querySelectorAll("circle")];
