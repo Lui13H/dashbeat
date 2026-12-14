@@ -8,6 +8,8 @@
 const KEY_STORE   = 'catalogo-musical:gemini-key';
 const CACHE_STORE = 'catalogo-musical:gemini-genres';
 const DAILY_STORE = 'catalogo-musical:gemini-daily';
+const SEED_STORE  = 'catalogo-musical:gemini-seeded-v1';
+const PROXY_SEED  = 'https://dashbeat-smoky.vercel.app/api/seed';
 const DIRECT_URL  = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent';
 /* URL do proxy Vercel — quando definido, a chave NUNCA sai do servidor.
    Atualizar para a URL do projeto após fazer deploy no Vercel. */
@@ -71,11 +73,12 @@ function hydrate(){
 /* batchInput: [{id, artist, title}] com id = 't0','t1',…
    Retorna {id: [[genre, pct|null],...]} para os ids classificados.
    Tracks sem resposta válida são omitidas (worker devolve à fila). */
-async function classifyApiBatch(batchInput, keySlot, model = 'flash'){
+async function classifyApiBatch(batchInput, keySlot, model = 'flash', cacheOnly = false){
   let res;
   if (_useProxy()){
     const payload = { tracks: batchInput, model };
     if (typeof keySlot === 'number') payload.keySlot = keySlot;
+    if (cacheOnly) payload.cacheOnly = true;
     /* inclui token do Spotify para verificação de usuário no proxy */
     if (typeof window.spotifyUserToken === 'function') {
       try { const tk = await window.spotifyUserToken(); if (tk) payload.spotifyToken = tk; } catch(e){}
@@ -400,6 +403,7 @@ function trackGenres(t){ return t.gai || t.ge || null; }
 let _queue   = [];   // tracks ainda não classificadas (compartilhada)
 let _done    = [];   // {t, pairs} últimas classificadas (recency/animação)
 let _doneFilter = 'all'; // 'all' | 'flash' | 'lite'
+let _phase   = 0;    // 0=inativo 1=banco 2=classificando 3=refinando
 let _running = false;
 let _paused  = false;
 let _avgMs   = 8000; // média móvel por faixa individual
@@ -423,29 +427,46 @@ function _anyCurrent(){ return _workers.map(w => w.current).filter(Boolean); }
 /* todos os workers parados por limite diário (exclui slots sem chave) */
 function _allDaily(){ return _workers.filter(w => !w.noKey).every(w => w.daily || !_running); }
 
-function _buildQueue(){
+/* popula _done com faixas já classificadas (animação do modal) */
+function _buildDoneFromCache(){
   const all = window.T || [];
-  const plIds = window.state && window.state.playlistIds;
-
-  /* tier 1: ainda sem classificação IA */
-  const freshAll = all.filter(t => !t.gai);
-  const plFirst  = plIds ? freshAll.filter(t => t.m && plIds.has(t.m.id)) : [];
-  const restFresh = freshAll.filter(t => !plFirst.includes(t));
-
-  /* tier 2: classificadas pelo lite → aguardam refinamento pelo flash */
-  const reclassify = all
-    .filter(t => t.gai && t.gaiModel === 'lite')
-    .map(t => ({ ...t, _reclassify: true }));
-
-  _queue = [...plFirst, ...restFresh, ...reclassify];
-
-  /* _done serve apenas para detectar a faixa mais recente (animação) — 20 itens */
   const doneSet = new Set(_done.map(d => d.t));
   const recent = all
     .filter(t => t.gai_pct && t.gai_pct.length && !doneSet.has(t))
     .sort((a, b) => (b.gaiAt || 0) - (a.gaiAt || 0))
     .slice(0, 20);
   _done = [..._done, ...recent.map(t => ({t, pairs: t.gai_pct, model: t.gaiModel || 'flash'}))];
+}
+
+/* fila completa (compat. com modo local) */
+function _buildQueue(){
+  const all = window.T || [];
+  const plIds = window.state && window.state.playlistIds;
+  const freshAll = all.filter(t => !t.gai);
+  const plFirst  = plIds ? freshAll.filter(t => t.m && plIds.has(t.m.id)) : [];
+  const restFresh = freshAll.filter(t => !plFirst.includes(t));
+  const reclassify = all
+    .filter(t => t.gai && t.gaiModel === 'lite')
+    .map(t => ({ ...t, _reclassify: true }));
+  _queue = [...plFirst, ...restFresh, ...reclassify];
+  _buildDoneFromCache();
+}
+
+/* fila fase 2: faixas sem nenhum gênero */
+function _buildQueuePhase2(){
+  const all = window.T || [];
+  const plIds = window.state && window.state.playlistIds;
+  const freshAll  = all.filter(t => !t.gai);
+  const plFirst   = plIds ? freshAll.filter(t => t.m && plIds.has(t.m.id)) : [];
+  const restFresh = freshAll.filter(t => !plFirst.includes(t));
+  _queue = [...plFirst, ...restFresh];
+}
+
+/* fila fase 3: faixas Lite → refinamento Flash */
+function _buildQueuePhase3(){
+  _queue = (window.T || [])
+    .filter(t => t.gai && t.gaiModel === 'lite')
+    .map(t => ({ ...t, _reclassify: true }));
 }
 
 function _applyResult(t, pairs, model = 'flash'){
@@ -693,8 +714,27 @@ function _stopQueue(){
   _updateToolbarBtn();
 }
 
-function _finish(){
+function _resumeWorkers(){
+  _running = true; _paused = false;
+  _showDonut();
+  _updateToolbarBtn();
+  _updateModalLive();
+  let off = 0;
+  _workers
+    .filter(w => !w.noKey && w.keySlot < _activeKeyCount && !(w.dailyFlash && w.dailyLite))
+    .forEach(w => {
+      w.retries = 0;
+      if (w.daily && w.dailyUntil && Date.now() < w.dailyUntil) return;
+      if (w.dailyFlash && !w.dailyLite) w.model = 'lite';
+      else { w.daily = false; w.dailyUntil = 0; w.state = 'idle'; w.model = 'flash'; }
+      w.timer = setTimeout(() => _processNext(w), off);
+      off += 300;
+    });
+}
+
+function _doFinish(){
   _running = false; _paused = false;
+  _phase = 0;
   _workers.forEach(w => { w.current = null; });
   _updateDonut('done');
   _updateModalLive();
@@ -703,11 +743,118 @@ function _finish(){
   setTimeout(()=>{ if (!_modalOpen) _hideDonut(); }, 6000);
 }
 
+function _finish(){
+  _workers.forEach(w => { w.current = null; });
+  /* fase 2 → fase 3: refina Lite se houver */
+  if (_phase === 2){
+    _buildQueuePhase3();
+    if (_queue.length > 0){
+      _phase = 3;
+      _updateModalLive();
+      _resumeWorkers();
+      return;
+    }
+  }
+  _doFinish();
+}
+
+/* ---- Fase 1: busca no banco (cacheOnly) ---- */
+async function _runPhase1(){
+  if (!_useProxy()) return;
+  const T = window.T || [];
+  const needsCheck = T.filter(t => !t.gai || t.gaiModel === 'lite');
+  if (!needsCheck.length) return;
+
+  _phase = 1;
+  _showDonut();
+  _updateModalLive();
+
+  const BATCH = 100;
+  let totalFlash = 0, totalLite = 0, totalNone = 0;
+  for (let i = 0; i < needsCheck.length; i += BATCH){
+    const chunk = needsCheck.slice(i, i + BATCH);
+    const batchInput = chunk.map((t, j) => ({id:`t${j}`, artist:t.artist, title:t.title}));
+    try {
+      const { resultsMap, trackModels } = await classifyApiBatch(batchInput, undefined, 'flash', true);
+      for (let j = 0; j < chunk.length; j++){
+        const t = chunk[j];
+        const id = `t${j}`;
+        const pairs = resultsMap[id];
+        if (!pairs || !pairs.length){ totalNone++; continue; }
+        const model = (trackModels && trackModels[id]) || 'flash';
+        if (model === 'flash'){
+          _applyResult(t, pairs, 'flash');
+          totalFlash++;
+        } else if (!t.gai){  // Lite: só entra se não havia gênero
+          _applyResult(t, pairs, 'lite');
+          totalLite++;
+        } else {
+          totalNone++;
+        }
+      }
+    } catch(e){
+      if (e.code === 'restricted' || e.code === 'unauthorized') return;
+      console.warn('[gemini fase1] lote error:', e.code || e.message);
+    }
+  }
+  _saveCache();
+  console.log(`[gemini fase1] flash=${totalFlash} lite=${totalLite} nada=${totalNone}`);
+}
+
+/* ---- Seed: envia classificações locais pro banco (uma vez por navegador) ---- */
+async function _seedToServer(){
+  if (!_useProxy()) return;
+  if (localStorage.getItem(SEED_STORE)) return;
+  if (typeof window.spotifyUserToken !== 'function') return;
+  let token;
+  try { token = await window.spotifyUserToken(); } catch(e) { return; }
+  if (!token) return;
+
+  const T = window.T || [];
+  const withGenre = T.filter(t => t.gai && t.gai_pct && t.gai_pct.length);
+  if (!withGenre.length) return;
+
+  const BATCH = 100;
+  let totalSaved = 0, totalSkipped = 0, totalInvalid = 0;
+  let success = true;
+  for (let i = 0; i < withGenre.length; i += BATCH){
+    const chunk = withGenre.slice(i, i + BATCH);
+    const items = chunk.map(t => ({
+      artist: t.artist, title: t.title,
+      genres: t.gai_pct, model: t.gaiModel || 'flash',
+    }));
+    try {
+      const r = await fetch(PROXY_SEED, {
+        method: 'POST',
+        headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ items, spotifyToken: token }),
+      });
+      if (r.status === 403){ success = false; return; }
+      if (!r.ok){ success = false; break; }
+      const d = await r.json();
+      totalSaved   += d.saved   || 0;
+      totalSkipped += d.skipped || 0;
+      totalInvalid += d.invalid || 0;
+    } catch(e){ success = false; break; }
+  }
+  if (success){
+    localStorage.setItem(SEED_STORE, '1');
+    console.log(`[gemini seed] saved=${totalSaved} skipped=${totalSkipped} invalid=${totalInvalid}`);
+  }
+}
+
 function startQueue(){
   if (_running && !_paused) return;
   if (!_useProxy() && !getKey()){ showKeyModal(()=>startQueue()); return; }
-  _buildQueue();
-  if (!_queue.length){ toast('Todas as faixas já estão classificadas'); return; }
+  _phase = 2;
+  _buildQueuePhase2();
+  _buildDoneFromCache();
+  if (!_queue.length){
+    /* nenhuma faixa nova — tenta refino se houver Lite */
+    _buildQueuePhase3();
+    if (!_queue.length){ toast('Todas as faixas já estão classificadas'); return; }
+    _phase = 3;
+  }
   _running = true; _paused = false;
   _workers.forEach(w => {
     w.retries = 0;
@@ -720,6 +867,7 @@ function startQueue(){
   });
   _showDonut();
   _updateToolbarBtn();
+  _updateModalLive();
   /* inicia workers ativos (_activeKeyCount) que não estejam com AMBOS os modelos esgotados */
   let off = 0;
   _workers
@@ -815,7 +963,7 @@ function _modalSnap(){
   return [
     (window.T||[]).filter(t=>t.gai).length, _queue.length,
     _workers.reduce((s, w) => s + (w.batchTracks?.length || 0), 0),
-    _donutState, _running ? 1 : 0, _paused ? 1 : 0,
+    _donutState, _running ? 1 : 0, _paused ? 1 : 0, _phase,
     _workers.map(w => `${w.keySlot}:${w.state}`).join(',')
   ].join('|');
 }
@@ -991,6 +1139,7 @@ function _updateModalLive(){
       </div>
       <div class="gm-modal-info">
         ${keysHtml}
+        ${_phase > 0 ? `<div class="gm-modal-lite-info">${['','Buscando no banco…','Classificando novas…','Refinando com Flash…'][_phase]||''}</div>` : ''}
         <div class="gm-modal-counts">${doneN} de ${all} faixas classificadas</div>
         ${(()=>{ const liteN = (window.T||[]).filter(t => t.gaiModel === 'lite').length; return liteN > 0 ? `<div class="gm-modal-lite-info">${liteN} pelo Lite · serão refinadas pelo Flash</div>` : ''; })()}
         ${all - doneN > 0
@@ -1114,19 +1263,37 @@ function _scheduleStatsRefresh(){
   }, 2000);
 }
 
-function _waitCatalogThenStart(attempts){
+async function _waitCatalogThenStart(attempts){
   const T = window.T || [];
   if (T.length === 0){
     if (attempts > 0) setTimeout(() => _waitCatalogThenStart(attempts - 1), 1000);
     return;
   }
-  hydrate(); // re-hidrata agora que T está populado
-  _buildQueue(); // popula _done do cache independente de haver fila
-  /* atualiza stats/insights imediatamente com os dados já cacheados */
+  hydrate();
+  _buildDoneFromCache();
   _scheduleStatsRefresh();
-  const pending    = T.filter(t => !t.gai).length;
-  const reclassify = T.filter(t => t.gai && t.gaiModel === 'lite').length;
-  if (pending > 0 || reclassify > 0) startQueue();
+  /* Parte A: seed das classificações locais pro banco */
+  try { await _seedToServer(); } catch(e) {}
+  /* Fase 1: busca no banco (cacheOnly, sem chamar Gemini) */
+  try { await _runPhase1(); } catch(e) { console.warn('[gemini fase1] erro:', e); }
+  _scheduleStatsRefresh();
+  /* Fase 2: classifica faixas sem gênero */
+  _phase = 2;
+  _buildQueuePhase2();
+  if (_queue.length === 0){
+    /* nenhuma faixa nova → tenta fase 3 diretamente */
+    _buildQueuePhase3();
+    if (_queue.length > 0){
+      _phase = 3;
+      _resumeWorkers();
+    } else {
+      _phase = 0;
+      _updateDonut('done');
+      _updateModalLive();
+    }
+    return;
+  }
+  _resumeWorkers();
 }
 
 async function _init(){

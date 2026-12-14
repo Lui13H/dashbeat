@@ -184,6 +184,7 @@ module.exports = async function handler(req, res) {
   const keySlot      = typeof req.body?.keySlot === 'number' ? req.body.keySlot : null;
   const spotifyToken = typeof req.body?.spotifyToken === 'string' ? req.body.spotifyToken : null;
   const modelKey     = req.body?.model === 'lite' ? 'lite' : 'flash'; // "flash" é o padrão
+  const cacheOnly    = req.body?.cacheOnly === true;
   const modelId      = MODEL_MAP[modelKey];
   const geminiUrl    = `${BASE_URL}/${modelId}:generateContent`;
 
@@ -247,6 +248,16 @@ module.exports = async function handler(req, res) {
 
   /* só as misses vão ao Gemini */
   const missTracks = _missIndices.map(i => tracks[i]);
+
+  /* modo cacheOnly: retorna só os hits sem chamar Gemini */
+  if (cacheOnly) {
+    return res.status(200).json({
+      text: '', thinkTokens: 0, serverElapsed: 0, model: modelKey,
+      cached:      _cacheHits > 0 ? _cachedById    : undefined,
+      cacheModels: _cacheHits > 0 ? _cacheModelById : undefined,
+      cacheStats:  { hits: _cacheHits, misses: _cacheMisses },
+    });
+  }
 
   /* ---- chaves: auto-descoberta de GEMINI_API_KEY*, ordem decrescente por número ---- */
   const allKeys = _loadKeys();
