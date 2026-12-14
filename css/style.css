@@ -1251,12 +1251,12 @@ body.npm-page-open header.top{position:relative;z-index:960}
 .gm-modal-cols-single .gm-modal-col-scroll-done{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;align-content:start}
 .gm-modal-cols-single .gm-modal-col-scroll-done .gm-ml-row{min-width:0}
 .gm-ml-row-content{flex:1;min-width:0;display:flex;align-items:flex-start;flex-wrap:wrap;gap:3px 8px}
-.gm-ml-row-content .gm-ml-info{flex:0 1 auto;min-width:60px;max-width:55%;overflow:hidden}
-.gm-ml-row-content .fl-genre-row{flex:1 0 auto;min-width:40px;margin-top:0;align-items:center}
+.gm-ml-row-content .gm-ml-info{flex:0 1 auto;min-width:0;max-width:55%;overflow:hidden;align-self:flex-start}
+.gm-ml-row-content .fl-genre-row{flex:1 1 0;min-width:0;margin-top:0;align-items:flex-start;gap:3px}
 .gm-modal-local-warn{font-size:.78rem;padding:5px 10px;margin-bottom:10px;border-radius:6px;background:hsl(40,80%,55%,.15);color:hsl(40,70%,45%);border:1px solid hsl(40,70%,55%,.3)}
 .gm-lite-badge{display:inline-block;font-size:.65rem;font-weight:600;padding:1px 5px;border-radius:3px;background:hsl(220,60%,50%,.15);color:hsl(220,60%,55%);border:1px solid hsl(220,60%,55%,.3);vertical-align:middle;margin-left:4px;letter-spacing:.03em}
 .gm-modal-lite-info{font-size:.75rem;color:hsl(220,50%,60%);margin-top:3px}
-.gm-ml-section-row{display:flex;align-items:center;justify-content:space-between;font:600 10px var(--body);color:var(--ink-3);text-transform:uppercase;letter-spacing:.6px;padding:10px 0 5px;opacity:.7}
+.gm-ml-section-row{display:flex;align-items:center;justify-content:flex-start;gap:8px;font:600 10px var(--body);color:var(--ink-3);text-transform:uppercase;letter-spacing:.6px;padding:10px 0 5px;opacity:.7}
 .gm-done-filter{display:flex;gap:3px;opacity:1}
 .gm-done-filter-btn{display:inline-flex;align-items:center;font:600 10px var(--body);padding:2px 8px;border-radius:999px;border:1px solid var(--line-2);background:transparent;color:var(--ink-3);cursor:pointer;text-transform:none;letter-spacing:0;line-height:1.5;transition:background .15s,color .15s,border-color .15s}
 .gm-done-filter-btn.active{color:hsl(var(--h),65%,65%);border-color:hsla(var(--h),60%,55%,.5);background:hsla(var(--h),60%,55%,.12)}
