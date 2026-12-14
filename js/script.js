@@ -2525,6 +2525,38 @@ function renderGenres(){
 
   // modo lista: todos os buckets, 1 coluna sempre
   el.classList.remove("genres-focus", "genres-multicol");
+
+  // ≤4 categorias (incluindo Outros): achata direto em subgêneros
+  if (totalBuckets <= 4){
+    const flatSubs = [];
+    sortedBuckets.forEach(([root, data], bi) => {
+      const visibleSubs = data.subs.filter(s => s.k.toLowerCase() !== root);
+      if (visibleSubs.length >= 2){
+        visibleSubs.forEach(s => flatSubs.push({...s, hue: gHue(bi)}));
+      } else {
+        const s = visibleSubs[0];
+        flatSubs.push({ k: s ? s.k : root, label: s ? (s.label || capFirst(s.k)) : capFirst(root), value: data.count, hue: gHue(bi) });
+      }
+    });
+    sortedOrphans.forEach(o => flatSubs.push({...o, hue: gHue(sortedBuckets.length)}));
+    flatSubs.sort((a, b) => b.value - a.value);
+    flatSubs.forEach((s, i) => {
+      const rk = String(i + 1).padStart(2, "0");
+      const sel = state.genres.has(s.k);
+      const gLabel = s.label || capFirst(s.k);
+      html += `<div class="genre-group"><div class="row genre-bucket${sel ? " sel" : ""}${hasSel && !sel ? " dim" : ""}" data-genre="${esc(s.k)}">
+        <span class="rk">${rk}</span><span class="bucket-tog"></span>
+        <span class="nm">${esc(gLabel)}</span>
+        <span class="vl">${s.value < 0.5 ? '<1' : Math.round(s.value)}<small>${pct(s.value, withG)}</small></span>
+        <button class="hrt-btn${isFavGenre(s.k) ? " on" : ""}" type="button" data-fav-genre="${esc(s.k)}" aria-label="Favoritar ${esc(gLabel)}">${isFavGenre(s.k) ? "♥" : "♡"}</button>
+        <div class="tr"><div class="fl" style="${gFlBg((s.value/maxCount)*100, s.hue)}"></div></div></div></div>`;
+    });
+    el.innerHTML = html;
+    el.querySelectorAll(".row[data-genre]").forEach(r => bindTip(r, () => genreTip(r.dataset.genre)));
+    $("#gen-hint").innerHTML = `${flatSubs.length} subgêneros${upd}`;
+    return;
+  }
+
   sortedBuckets.forEach(([root, data], bi) => {
     const hue = gHue(bi);
     const visibleSubs = data.subs.filter(s => s.k.toLowerCase() !== root);
