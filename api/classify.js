@@ -51,24 +51,24 @@ function _checkIpLimit(ip) {
   return e.count <= IP_LIMIT;
 }
 
-/* ---- verificação de token Spotify (qualquer usuário válido) ---- */
-const _tokenCache = new Map(); // prefixo → { valid, until }
+/* ---- verificação de token Spotify ---- */
+const _tokenCache = new Map(); // prefixo → { valid, userId, until }
 const TOKEN_CACHE_MS = 5 * 60 * 1000;
 async function _isValidSpotifyToken(token) {
-  if (!token) return false;
-  /* chave de cache = prefixo do token (nunca o token completo é logado/armazenado) */
+  if (!token) return { valid: false, userId: null };
   const cacheKey = token.slice(0, 8) + ':' + token.length;
   const now = Date.now();
   const cached = _tokenCache.get(cacheKey);
-  if (cached && now < cached.until) return cached.valid;
+  if (cached && now < cached.until) return { valid: cached.valid, userId: cached.userId };
   try {
     const r = await fetch('https://api.spotify.com/v1/me', {
       headers: { Authorization: `Bearer ${token}` }
     });
     const valid = r.ok;
-    _tokenCache.set(cacheKey, { valid, until: now + TOKEN_CACHE_MS });
-    return valid;
-  } catch { return false; }
+    const userId = valid ? (await r.json()).id ?? null : null;
+    _tokenCache.set(cacheKey, { valid, userId, until: now + TOKEN_CACHE_MS });
+    return { valid, userId };
+  } catch { return { valid: false, userId: null }; }
 }
 
 /* descobre GEMINI_API_KEY, _2, _3 … em qualquer ordem do ambiente e retorna
@@ -138,8 +138,12 @@ module.exports = async function handler(req, res) {
 
   /* ---- verificação de token Spotify (pular se REQUIRE_SPOTIFY_LOGIN=false) ---- */
   if (process.env.REQUIRE_SPOTIFY_LOGIN !== 'false') {
-    if (!(await _isValidSpotifyToken(spotifyToken)))
+    const { valid, userId } = await _isValidSpotifyToken(spotifyToken);
+    if (!valid)
       return res.status(403).json({ error: 'Valid Spotify login required' });
+    const allowedId = process.env.SPOTIFY_ALLOWED_USER_ID;
+    if (allowedId && userId !== allowedId)
+      return res.status(403).json({ error: 'Spotify account not authorized' });
   }
 
   /* ---- chaves: auto-descoberta de GEMINI_API_KEY*, ordem decrescente por número ---- */
