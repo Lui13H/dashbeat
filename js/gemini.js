@@ -125,8 +125,13 @@ async function classifyApiBatch(batchInput, keySlot, model = 'flash'){
     } catch(e){}
     throw Object.assign(new Error('rate-limit'), {code:'rate-limit', geminiMsg, isDaily, retryDelay});
   }
-  if (res.status === 504) throw Object.assign(new Error('timeout'),     {code:'timeout'});
-  if (res.status === 403) throw Object.assign(new Error('unauthorized'), {code:'unauthorized'});
+  if (res.status === 504) throw Object.assign(new Error('timeout'), {code:'timeout'});
+  if (res.status === 403) {
+    let errMsg = '';
+    try { const d = await res.json(); errMsg = d.error || ''; } catch(e){}
+    const code = errMsg === 'Spotify account not authorized' ? 'restricted' : 'unauthorized';
+    throw Object.assign(new Error(code), {code});
+  }
   if (res.status === 400) throw Object.assign(new Error('invalid-key'), {code:'invalid-key'});
   if (!res.ok)            throw Object.assign(new Error('api-error'),   {code:'api-error'});
 
@@ -624,6 +629,11 @@ async function _processNext(w){
     } else if (err.code === 'no-key-slot'){
       w.noKey = true; w.state = 'no-key'; w.daily = true; w.inProgress = false;
 
+    } else if (err.code === 'restricted'){
+      w.inProgress = false;
+      _stopQueue();
+      toast('A classificação por IA está restrita no momento');
+      _updateDonut('error');
     } else if (err.code === 'unauthorized'){
       w.inProgress = false;
       _stopQueue();

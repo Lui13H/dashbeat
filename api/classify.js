@@ -26,6 +26,10 @@ const ALLOWED_ORIGINS = [
   'https://lui13h.github.io',
   'https://dashbeat-smoky.vercel.app',
 ];
+
+/* display_name do Spotify autorizado — não é segredo, é só um bloqueio básico.
+   Se a env var SPOTIFY_ALLOWED_USER_ID existir, ela substitui essa lista. */
+const ALLOWED_SPOTIFY_USERS = ['Luis.tv'];
 function isAllowedOrigin(origin) {
   if (!origin) return false;
   if (ALLOWED_ORIGINS.includes(origin)) return true;
@@ -52,23 +56,23 @@ function _checkIpLimit(ip) {
 }
 
 /* ---- verificação de token Spotify ---- */
-const _tokenCache = new Map(); // prefixo → { valid, userId, until }
+const _tokenCache = new Map(); // prefixo → { valid, displayName, until }
 const TOKEN_CACHE_MS = 5 * 60 * 1000;
 async function _isValidSpotifyToken(token) {
-  if (!token) return { valid: false, userId: null };
+  if (!token) return { valid: false, displayName: null };
   const cacheKey = token.slice(0, 8) + ':' + token.length;
   const now = Date.now();
   const cached = _tokenCache.get(cacheKey);
-  if (cached && now < cached.until) return { valid: cached.valid, userId: cached.userId };
+  if (cached && now < cached.until) return { valid: cached.valid, displayName: cached.displayName };
   try {
     const r = await fetch('https://api.spotify.com/v1/me', {
       headers: { Authorization: `Bearer ${token}` }
     });
     const valid = r.ok;
-    const userId = valid ? (await r.json()).id ?? null : null;
-    _tokenCache.set(cacheKey, { valid, userId, until: now + TOKEN_CACHE_MS });
-    return { valid, userId };
-  } catch { return { valid: false, userId: null }; }
+    const displayName = valid ? ((await r.json()).display_name ?? null) : null;
+    _tokenCache.set(cacheKey, { valid, displayName, until: now + TOKEN_CACHE_MS });
+    return { valid, displayName };
+  } catch { return { valid: false, displayName: null }; }
 }
 
 /* descobre GEMINI_API_KEY, _2, _3 … em qualquer ordem do ambiente e retorna
@@ -136,15 +140,15 @@ module.exports = async function handler(req, res) {
   }
   if (!tracks.length) return res.status(400).json({ error: 'No valid tracks' });
 
-  /* ---- verificação de token Spotify (pular se REQUIRE_SPOTIFY_LOGIN=false) ---- */
-  if (process.env.REQUIRE_SPOTIFY_LOGIN !== 'false') {
-    const { valid, userId } = await _isValidSpotifyToken(spotifyToken);
-    if (!valid)
-      return res.status(403).json({ error: 'Valid Spotify login required' });
-    const allowedId = process.env.SPOTIFY_ALLOWED_USER_ID;
-    if (allowedId && userId !== allowedId)
-      return res.status(403).json({ error: 'Spotify account not authorized' });
-  }
+  /* ---- verificação de token Spotify ---- */
+  const { valid, displayName } = await _isValidSpotifyToken(spotifyToken);
+  if (!valid)
+    return res.status(403).json({ error: 'Valid Spotify login required' });
+  const allowedUsers = process.env.SPOTIFY_ALLOWED_USER_ID
+    ? [process.env.SPOTIFY_ALLOWED_USER_ID]
+    : ALLOWED_SPOTIFY_USERS;
+  if (!allowedUsers.includes(displayName))
+    return res.status(403).json({ error: 'Spotify account not authorized' });
 
   /* ---- chaves: auto-descoberta de GEMINI_API_KEY*, ordem decrescente por número ---- */
   const allKeys = _loadKeys();
