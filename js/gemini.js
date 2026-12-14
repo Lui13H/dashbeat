@@ -770,7 +770,7 @@ async function _runPhase1(){
   _updateModalLive();
 
   const BATCH = 100;
-  let totalFlash = 0, totalLite = 0, totalNone = 0;
+  let totalFlash = 0, totalLiteNovo = 0, totalLiteJaTinha = 0, totalNone = 0;
   for (let i = 0; i < needsCheck.length; i += BATCH){
     const chunk = needsCheck.slice(i, i + BATCH);
     const batchInput = chunk.map((t, j) => ({id:`t${j}`, artist:t.artist, title:t.title}));
@@ -785,11 +785,11 @@ async function _runPhase1(){
         if (model === 'flash'){
           _applyResult(t, pairs, 'flash');
           totalFlash++;
-        } else if (!t.gai){  // Lite: só entra se não havia gênero
+        } else if (!t.gai){  // Lite novo: faixa não tinha gênero antes
           _applyResult(t, pairs, 'lite');
-          totalLite++;
-        } else {
-          totalNone++;
+          totalLiteNovo++;
+        } else {              // Lite já tinha: mantém o que já existe localmente
+          totalLiteJaTinha++;
         }
       }
     } catch(e){
@@ -798,7 +798,7 @@ async function _runPhase1(){
     }
   }
   _saveCache();
-  console.log(`[gemini fase1] flash=${totalFlash} lite=${totalLite} nada=${totalNone}`);
+  console.log(`[gemini fase1] flash=${totalFlash} lite_novo=${totalLiteNovo} lite_ja_tinha=${totalLiteJaTinha} nada=${totalNone}`);
 }
 
 /* ---- Seed: envia classificações locais pro banco (uma vez por navegador) ---- */

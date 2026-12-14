@@ -190,7 +190,7 @@ module.exports = async function handler(req, res) {
 
   let tracks;
   if (Array.isArray(rawTracks) && rawTracks.length > 0) {
-    tracks = rawTracks.slice(0, 50).map(t => ({
+    tracks = rawTracks.slice(0, cacheOnly ? 100 : 50).map(t => ({
       id:     sanitize(String(t.id || '')).slice(0, 20),
       artist: sanitize(t.artist),
       title:  sanitize(t.title),
@@ -224,8 +224,9 @@ module.exports = async function handler(req, res) {
   let _cacheHits = 0;
   for (let i = 0; i < tracks.length; i++) {
     const entry = _kvRes ? _kvRes[i] : null;
-    /* flash request: Lite cache = miss (precisa revalidar com Flash) */
-    const isHit = _validateKvEntry(entry) && !(modelKey === 'flash' && entry.model === 'lite');
+    /* cacheOnly: serve o melhor disponível (Flash se tiver, senão Lite) — ignora modelo pedido.
+       Pedido normal: Flash + só Lite no cache = miss (vai para a Gemini). */
+    const isHit = _validateKvEntry(entry) && (cacheOnly || !(modelKey === 'flash' && entry.model === 'lite'));
     if (isHit) {
       _cachedById[tracks[i].id]      = entry.genres;
       _cacheModelById[tracks[i].id]  = entry.model;
