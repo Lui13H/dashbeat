@@ -3189,17 +3189,6 @@ function getThemePaletteIdx(){
 }
 const EVO_DEFAULT = 10, EVO_TOPS = [1, 3, 5, 10, 25, 50, 100, 250, 500, 750, 1000];
 const evoCol = s => { const pal = EVO_PALETTES[getThemePaletteIdx()]; return s < pal.length ? pal[s] : `hsl(${Math.round(((s - pal.length) * 137.5 + 20) % 360)}, 62%, 62%)`; };
-/* cores baseadas na família da categoria pai — cada subgênero dentro da mesma família tem matiz ligeiramente diferente */
-const EVO_ROOT_HUES = {metal:5, rock:28, "hip-hop":75, jazz:290, classical:260, electronic:185, country:55, folk:130, "r&b":315, punk:15, blues:215, pop:340};
-function evoGenreColor(k){
-  const root = genreToRoot(k) || '';
-  const h0 = Object.prototype.hasOwnProperty.call(EVO_ROOT_HUES, root) ? EVO_ROOT_HUES[root] : 170;
-  const hash = [...k].reduce((n, c) => ((n << 5) - n + c.charCodeAt(0)) | 0, 0);
-  const h = ((h0 + (Math.abs(hash) % 30) - 15 + 360) % 360);
-  const s = 52 + (Math.abs(hash >> 4) % 18);
-  const l = 54 + (Math.abs(hash >> 8) % 14);
-  return `hsl(${h},${s}%,${l}%)`;
-}
 const evo = {mode: "band", dyn: {band: null, genre: null}, sel: {band: null, genre: null}, slot: {band: new Map(), genre: new Map()}, list: [], map: new Map(), R: [], N: 0, showPhases: false, phaseCache: null, phaseCfg: {minPct: 0.63, spanLg: 0.0225, spanSm: 0.065, floor: 6}};
 const evoName = k => evo.mode === "genre" ? capFirst(k) : k;
 const EVO_ABBREVS = {"avenged sevenfold": "A7X"};
@@ -3252,7 +3241,7 @@ function evoDel(k){ evo.sel[evo.mode].delete(k); evo.slot[evo.mode].delete(k); }
 function evoTop(n){ const m = evo.mode; evo.sel[m] = new Set(); evo.slot[m] = new Map(); evo.dyn[m] = n; evo.list.slice(0, n).forEach(s => evoAdd(s.k)); }
 function evoReset(){ evoTop(EVO_DEFAULT); }
 function evoSel(){ if (!evo.sel[evo.mode]) evoReset(); return evo.sel[evo.mode]; }
-const evoColor = k => evo.mode === "genre" ? evoGenreColor(k) : evoCol(evo.slot[evo.mode].get(k));
+const evoColor = k => evoCol(evo.slot[evo.mode].get(k));
 const EVO_SPLIT = 25;
 const evoOptHtml = s => { const on = evoSel().has(s.k); const cnt = s.wx ? Math.round(s.c) : s.c; return `<button type="button" class="evo-opt${on ? " on" : ""}" data-k="${esc(s.k)}" aria-pressed="${on}"${on ? ` style="--sc:${evoColor(s.k)}"` : ""}>${on ? "<i></i>" : ""}${esc(evoName(s.k))}<em>${cnt}</em></button>`; };
 let _evoHidden = []; // itens cortados pelas 2 linhas + singles — atualizado em evoPanels
