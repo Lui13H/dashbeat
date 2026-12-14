@@ -8,8 +8,6 @@
 const KEY_STORE   = 'catalogo-musical:gemini-key';
 const CACHE_STORE = 'catalogo-musical:gemini-genres';
 const DAILY_STORE = 'catalogo-musical:gemini-daily';
-const SEED_STORE  = 'catalogo-musical:gemini-seeded-v1';
-const PROXY_SEED  = 'https://dashbeat-smoky.vercel.app/api/seed';
 const DIRECT_URL  = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent';
 /* URL do proxy Vercel — quando definido, a chave NUNCA sai do servidor.
    Atualizar para a URL do projeto após fazer deploy no Vercel. */
@@ -801,48 +799,6 @@ async function _runPhase1(){
   console.log(`[gemini fase1] flash=${totalFlash} lite_novo=${totalLiteNovo} lite_ja_tinha=${totalLiteJaTinha} nada=${totalNone}`);
 }
 
-/* ---- Seed: envia classificações locais pro banco (uma vez por navegador) ---- */
-async function _seedToServer(){
-  if (!_useProxy()) return;
-  if (localStorage.getItem(SEED_STORE)) return;
-  if (typeof window.spotifyUserToken !== 'function') return;
-  let token;
-  try { token = await window.spotifyUserToken(); } catch(e) { return; }
-  if (!token) return;
-
-  const T = window.T || [];
-  const withGenre = T.filter(t => t.gai && t.gai_pct && t.gai_pct.length);
-  if (!withGenre.length) return;
-
-  const BATCH = 100;
-  let totalSaved = 0, totalSkipped = 0, totalInvalid = 0;
-  let success = true;
-  for (let i = 0; i < withGenre.length; i += BATCH){
-    const chunk = withGenre.slice(i, i + BATCH);
-    const items = chunk.map(t => ({
-      artist: t.artist, title: t.title,
-      genres: t.gai_pct, model: t.gaiModel || 'flash',
-    }));
-    try {
-      const r = await fetch(PROXY_SEED, {
-        method: 'POST',
-        headers: {'Content-Type':'application/json'},
-        body: JSON.stringify({ items, spotifyToken: token }),
-      });
-      if (r.status === 403){ success = false; return; }
-      if (!r.ok){ success = false; break; }
-      const d = await r.json();
-      totalSaved   += d.saved   || 0;
-      totalSkipped += d.skipped || 0;
-      totalInvalid += d.invalid || 0;
-    } catch(e){ success = false; break; }
-  }
-  if (success){
-    localStorage.setItem(SEED_STORE, '1');
-    console.log(`[gemini seed] saved=${totalSaved} skipped=${totalSkipped} invalid=${totalInvalid}`);
-  }
-}
-
 function startQueue(){
   if (_running && !_paused) return;
   if (!_useProxy() && !getKey()){ showKeyModal(()=>startQueue()); return; }
@@ -1272,8 +1228,6 @@ async function _waitCatalogThenStart(attempts){
   hydrate();
   _buildDoneFromCache();
   _scheduleStatsRefresh();
-  /* Parte A: seed das classificações locais pro banco */
-  try { await _seedToServer(); } catch(e) {}
   /* Fase 1: busca no banco (cacheOnly, sem chamar Gemini) */
   try { await _runPhase1(); } catch(e) { console.warn('[gemini fase1] erro:', e); }
   _scheduleStatsRefresh();

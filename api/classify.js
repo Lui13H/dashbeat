@@ -203,15 +203,23 @@ module.exports = async function handler(req, res) {
   }
   if (!tracks.length) return res.status(400).json({ error: 'No valid tracks' });
 
-  /* ---- verificação de token Spotify ---- */
-  const { valid, displayName } = await _isValidSpotifyToken(spotifyToken);
-  if (!valid)
-    return res.status(403).json({ error: 'Valid Spotify login required' });
-  const allowedUsers = process.env.SPOTIFY_ALLOWED_USER_ID
-    ? [process.env.SPOTIFY_ALLOWED_USER_ID]
-    : ALLOWED_SPOTIFY_USERS;
-  if (!allowedUsers.includes(displayName))
-    return res.status(403).json({ error: 'Spotify account not authorized' });
+  /* ---- controle de acesso (ACCESS_MODE env var) ----
+     "open"  : sem verificação de token (padrão)
+     "login" : qualquer conta Spotify válida
+     "owner" : só contas em ALLOWED_SPOTIFY_USERS              */
+  const accessMode = process.env.ACCESS_MODE || 'open';
+  if (accessMode !== 'open') {
+    const { valid, displayName } = await _isValidSpotifyToken(spotifyToken);
+    if (!valid)
+      return res.status(403).json({ error: 'Valid Spotify login required' });
+    if (accessMode === 'owner') {
+      const allowedUsers = process.env.SPOTIFY_ALLOWED_USER_ID
+        ? [process.env.SPOTIFY_ALLOWED_USER_ID]
+        : ALLOWED_SPOTIFY_USERS;
+      if (!allowedUsers.includes(displayName))
+        return res.status(403).json({ error: 'Spotify account not authorized' });
+    }
+  }
 
   /* ---- KV: consulta cache compartilhado ---- */
   const _cacheKeys = tracks.map(t => _cacheKey(t.artist, t.title));
