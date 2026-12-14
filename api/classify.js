@@ -136,9 +136,11 @@ module.exports = async function handler(req, res) {
   }
   if (!tracks.length) return res.status(400).json({ error: 'No valid tracks' });
 
-  /* ---- verificação de token Spotify ---- */
-  if (!(await _isValidSpotifyToken(spotifyToken)))
-    return res.status(403).json({ error: 'Valid Spotify login required' });
+  /* ---- verificação de token Spotify (pular se REQUIRE_SPOTIFY_LOGIN=false) ---- */
+  if (process.env.REQUIRE_SPOTIFY_LOGIN !== 'false') {
+    if (!(await _isValidSpotifyToken(spotifyToken)))
+      return res.status(403).json({ error: 'Valid Spotify login required' });
+  }
 
   /* ---- chaves: auto-descoberta de GEMINI_API_KEY*, ordem decrescente por número ---- */
   const allKeys = _loadKeys();
