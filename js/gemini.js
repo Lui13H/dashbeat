@@ -144,21 +144,29 @@ async function classifyApiBatch(batchInput, keySlot, model = 'flash'){
     : (data.candidates?.[0]?.content?.parts?.[0]?.text || '')
   ).trim();
 
-  let parsed;
-  try {
-    /* com responseSchema o texto já é JSON puro; sem schema pode ter backticks */
-    const match = rawText.match(/\[[\s\S]*\]/);
-    parsed = JSON.parse(match ? match[0] : rawText);
-  } catch(e){
-    console.warn('[gemini parse] rawText preview:', rawText.slice(0, 600));
-    throw Object.assign(new Error('parse'), {code:'parse'});
-  }
-  if (!Array.isArray(parsed)){
-    console.warn('[gemini parse] not array, type:', typeof parsed, 'preview:', rawText.slice(0, 200));
-    throw Object.assign(new Error('parse'), {code:'parse'});
+  let parsed = [];
+  if (rawText) {
+    try {
+      /* com responseSchema o texto já é JSON puro; sem schema pode ter backticks */
+      const match = rawText.match(/\[[\s\S]*\]/);
+      parsed = JSON.parse(match ? match[0] : rawText);
+    } catch(e){
+      if (!data.cached || !Object.keys(data.cached || {}).length) {
+        console.warn('[gemini parse] rawText preview:', rawText.slice(0, 600));
+        throw Object.assign(new Error('parse'), {code:'parse'});
+      }
+    }
+    if (!Array.isArray(parsed)){
+      if (!data.cached || !Object.keys(data.cached || {}).length) {
+        console.warn('[gemini parse] not array, type:', typeof parsed, 'preview:', rawText.slice(0, 200));
+        throw Object.assign(new Error('parse'), {code:'parse'});
+      }
+      parsed = [];
+    }
   }
 
-  const resultsMap = {};
+  const resultsMap  = {};
+  const trackModels = {}; // id → model (faixas vindas do cache do servidor)
   for (const item of parsed){
     if (!item?.id || !Array.isArray(item.genres)) continue;
     const pairs = item.genres.slice(0, 5)
@@ -169,11 +177,27 @@ async function classifyApiBatch(batchInput, keySlot, model = 'flash'){
     const orig = batchInput.find(t => t.id === item.id);
     if (orig) _cache[_ck(orig.artist, orig.title)] = { genres: pairs, model: _respModel, at: Date.now() };
   }
+
+  /* mescla faixas vindas do cache compartilhado (servidor) */
+  if (data.cached && typeof data.cached === 'object') {
+    for (const [id, pairs] of Object.entries(data.cached)) {
+      if (!resultsMap[id] && Array.isArray(pairs) && pairs.length) {
+        resultsMap[id] = pairs;
+        const cm = data.cacheModels?.[id] || 'flash';
+        trackModels[id] = cm;
+        const orig = batchInput.find(t => t.id === id);
+        if (orig) _cache[_ck(orig.artist, orig.title)] = { genres: pairs, model: cm, at: Date.now() };
+      }
+    }
+  }
   _saveCache();
 
-  const sent    = batchInput.length;
-  const returned = parsed.length;
-  const valid   = Object.keys(resultsMap).length;
+  if (data.cacheStats)
+    console.log(`[gemini cache] hits=${data.cacheStats.hits} misses=${data.cacheStats.misses}`);
+
+  const sent      = batchInput.length;
+  const returned  = parsed.length;
+  const valid     = Object.keys(resultsMap).length;
   const truncated = returned < sent;
   console.log(
     `[gemini resp] sent=${sent} parsed=${returned} valid=${valid}` +
@@ -181,7 +205,7 @@ async function classifyApiBatch(batchInput, keySlot, model = 'flash'){
     ` rawLen=${rawText.length}chars`
   );
 
-  return { resultsMap, thinkTokens: _thinkTokens, serverElapsed: _serverElapsed, respModel: _respModel };
+  return { resultsMap, thinkTokens: _thinkTokens, serverElapsed: _serverElapsed, respModel: _respModel, trackModels };
 }
 
 /* wrapper single-track — retrocompatibilidade com window.geminiClassify */
@@ -503,22 +527,24 @@ async function _processNext(w){
 
   try {
     const batchInput = batch.map((t, i) => ({id:`t${i}`, artist:t.artist, title:t.title}));
-    const { resultsMap, thinkTokens, serverElapsed, respModel } =
+    const { resultsMap, thinkTokens, serverElapsed, respModel, trackModels } =
       await classifyApiBatch(batchInput, _useProxy() ? w.keySlot : undefined, w.model);
 
     const elapsed = Date.now() - w.reqStart;
     _avgBatchMs = Math.round(_avgBatchMs * 0.75 + (elapsed + RATE_MS) * 0.25);
 
-    const usedModel = respModel || w.model;
     const failed = [];
     for (let i = 0; i < batch.length; i++){
       const item  = batch[i];
-      const pairs = resultsMap[`t${i}`];
+      const id    = `t${i}`;
+      const pairs = resultsMap[id];
       if (pairs && pairs.length){
         /* para reclassify: atualiza o track original em window.T */
         const origTrack = item._reclassify
           ? (window.T || []).find(t => t.artist === item.artist && t.title === item.title) || item
           : item;
+        /* modelo por faixa: cache do servidor pode retornar Flash para request Lite */
+        const usedModel = (trackModels && trackModels[id]) || respModel || w.model;
         _applyResult(origTrack, pairs, usedModel);
         /* faixa nova classificada pelo Lite → enfileira para refino pelo Flash */
         if (usedModel === 'lite' && !item._reclassify){
@@ -531,7 +557,7 @@ async function _processNext(w){
     }
     if (failed.length) _queue.unshift(...failed);
     console.log(
-      `[gemini batch] slot=${w.keySlot} model=${usedModel} sent=${batch.length} ok=${batch.length - failed.length}` +
+      `[gemini batch] slot=${w.keySlot} model=${respModel || w.model} sent=${batch.length} ok=${batch.length - failed.length}` +
       (failed.length ? ` back=${failed.length}` : '') +
       ` elapsed=${elapsed}ms serverMs=${serverElapsed} thinkTokens=${thinkTokens} queueLeft=${_queue.length}`
     );

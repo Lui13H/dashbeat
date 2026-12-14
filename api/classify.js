@@ -98,6 +98,68 @@ function sanitize(str) {
     .trim();
 }
 
+/* ---- Upstash KV: cache compartilhado de classificações ---- */
+const KV_URL   = process.env.KV_REST_API_URL;
+const KV_TOKEN = process.env.KV_REST_API_TOKEN;
+
+function _normStr(s) {
+  return String(s).toLowerCase()
+    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/\s+/g, ' ').trim();
+}
+function _cacheKey(artist, title) {
+  return 'gai:v1:' + _normStr(artist) + '|' + _normStr(title);
+}
+
+async function _kvMget(keys) {
+  if (!KV_URL || !KV_TOKEN || !keys.length) return null;
+  try {
+    const r = await fetch(`${KV_URL}/pipeline`, {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${KV_TOKEN}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify([['MGET', ...keys]]),
+      signal: AbortSignal.timeout ? AbortSignal.timeout(3000) : undefined,
+    });
+    if (!r.ok) { console.error('[kv] MGET HTTP', r.status); return null; }
+    const data = await r.json();
+    const vals = data?.[0]?.result;
+    if (!Array.isArray(vals)) { console.error('[kv] MGET unexpected', JSON.stringify(data).slice(0, 200)); return null; }
+    return vals.map(v => {
+      if (v === null || v === undefined) return null;
+      try { return JSON.parse(v); } catch { return null; }
+    });
+  } catch (e) {
+    console.error('[kv] MGET failed:', e.message);
+    return null;
+  }
+}
+
+async function _kvPipelineSet(pairs) {
+  if (!KV_URL || !KV_TOKEN || !pairs.length) return;
+  try {
+    const cmds = pairs.map(({ key, value }) => ['SET', key, JSON.stringify(value)]);
+    const r = await fetch(`${KV_URL}/pipeline`, {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${KV_TOKEN}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(cmds),
+      signal: AbortSignal.timeout ? AbortSignal.timeout(3000) : undefined,
+    });
+    if (!r.ok) console.error('[kv] SET HTTP', r.status);
+  } catch (e) {
+    console.error('[kv] pipeline SET failed:', e.message);
+  }
+}
+
+function _validateKvEntry(v) {
+  return v && typeof v === 'object' && Array.isArray(v.genres) && v.genres.length > 0 && typeof v.model === 'string';
+}
+
+function _genrePairs(genres) {
+  return (genres || []).slice(0, 5)
+    .map(g => [String(g.name || g.genre || '').trim(), Number.isFinite(+g.pct) ? +g.pct : null])
+    .filter(([n]) => n);
+}
+
 module.exports = async function handler(req, res) {
   const origin    = req.headers.origin || '';
   const corsOrigin = isAllowedOrigin(origin) ? origin : ALLOWED_ORIGINS[0];
@@ -150,6 +212,42 @@ module.exports = async function handler(req, res) {
   if (!allowedUsers.includes(displayName))
     return res.status(403).json({ error: 'Spotify account not authorized' });
 
+  /* ---- KV: consulta cache compartilhado ---- */
+  const _cacheKeys = tracks.map(t => _cacheKey(t.artist, t.title));
+  let _kvRes = null;
+  try { _kvRes = await _kvMget(_cacheKeys); } catch(e) { console.error('[kv] MGET error:', e.message); }
+
+  const _cachedById    = {};  // id → [[genre, pct], ...]
+  const _cacheModelById = {}; // id → 'flash'|'lite'
+  const _missIndices   = [];
+  let _cacheHits = 0;
+  for (let i = 0; i < tracks.length; i++) {
+    const entry = _kvRes ? _kvRes[i] : null;
+    /* flash request: Lite cache = miss (precisa revalidar com Flash) */
+    const isHit = _validateKvEntry(entry) && !(modelKey === 'flash' && entry.model === 'lite');
+    if (isHit) {
+      _cachedById[tracks[i].id]      = entry.genres;
+      _cacheModelById[tracks[i].id]  = entry.model;
+      _cacheHits++;
+    } else {
+      _missIndices.push(i);
+    }
+  }
+  const _cacheMisses = _missIndices.length;
+  console.log(`[kv] hits=${_cacheHits} misses=${_cacheMisses} model=${modelKey}`);
+
+  /* todas as faixas em cache → pula Gemini */
+  if (_cacheMisses === 0) {
+    return res.status(200).json({
+      text: '', thinkTokens: 0, serverElapsed: 0, model: modelKey,
+      cached: _cachedById, cacheModels: _cacheModelById,
+      cacheStats: { hits: _cacheHits, misses: 0 },
+    });
+  }
+
+  /* só as misses vão ao Gemini */
+  const missTracks = _missIndices.map(i => tracks[i]);
+
   /* ---- chaves: auto-descoberta de GEMINI_API_KEY*, ordem decrescente por número ---- */
   const allKeys = _loadKeys();
   if (!allKeys.length) return res.status(500).json({ error: 'API key not configured on server' });
@@ -172,11 +270,11 @@ module.exports = async function handler(req, res) {
     }]
   };
 
-  const userPrompt = PROMPT[modelKey](tracks);
+  const userPrompt = PROMPT[modelKey](missTracks);
 
   const generationConfig = {
     temperature: 0.1,
-    maxOutputTokens: Math.max(512, tracks.length * 80),
+    maxOutputTokens: Math.max(512, missTracks.length * 80),
     responseMimeType: 'application/json',
     responseSchema: {
       type: 'ARRAY',
@@ -232,8 +330,29 @@ module.exports = async function handler(req, res) {
       const text = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? null;
       if (upstream.ok && text !== null) {
         const thinking = data?.usageMetadata?.thoughtsTokenCount ?? 0;
-        console.log(`[classify ok] model=${modelKey} batch=${tracks.length} elapsed=${reqMs}ms thinkTokens=${thinking}`);
-        return res.status(200).json({ text, thinkTokens: thinking, serverElapsed: reqMs, model: modelKey });
+        console.log(`[classify ok] model=${modelKey} batch=${missTracks.length} elapsed=${reqMs}ms thinkTokens=${thinking}`);
+        /* KV SET: salva novos resultados no cache compartilhado */
+        try {
+          const _parsedText = JSON.parse(text);
+          if (Array.isArray(_parsedText)) {
+            const _toSet = [];
+            for (const item of _parsedText) {
+              if (!item?.id || !Array.isArray(item.genres) || !item.genres.length) continue;
+              const _track = missTracks.find(t => t.id === item.id);
+              if (!_track) continue;
+              const _pairs = _genrePairs(item.genres);
+              if (!_pairs.length) continue;
+              _toSet.push({ key: _cacheKey(_track.artist, _track.title), value: { genres: _pairs, model: modelKey, at: Date.now() } });
+            }
+            if (_toSet.length) await _kvPipelineSet(_toSet);
+          }
+        } catch(e) { console.error('[kv] SET parse error:', e.message); }
+        return res.status(200).json({
+          text, thinkTokens: thinking, serverElapsed: reqMs, model: modelKey,
+          cached:      _cacheHits > 0 ? _cachedById    : undefined,
+          cacheModels: _cacheHits > 0 ? _cacheModelById : undefined,
+          cacheStats:  { hits: _cacheHits, misses: _cacheMisses },
+        });
       }
 
       lastStatus = upstream.status;
