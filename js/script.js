@@ -367,7 +367,7 @@ function gTitleCase(s){
   return (s||"").replace(/\b\w+/g, w => w.length <= 2 ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
 }
 const _GNORM = {
-  "bay area thrash metal":"Thrash Metal","bay area metal":"Thrash Metal","bay area":  "Thrash Metal",
+  "bay area thrash metal":"Thrash Metal","bay area thrash":"Thrash Metal","bay area metal":"Thrash Metal","bay area":"Thrash Metal",
   "nu-metal":"Nu Metal","nu metal":"Nu Metal","numetal":"Nu Metal",
   "nwobhm":"NWOBHM","n.w.o.b.h.m.":"NWOBHM",
   "american metal":"Heavy Metal","american heavy metal":"Heavy Metal",
@@ -3306,19 +3306,18 @@ function evoPanels(){
   const optsEl = $("#evo-opts"), sb = $("#evo-singles"), row = $("#evo-singles-row");
   requestAnimationFrame(() => {
     const allBtns = [...optsEl.querySelectorAll(".evo-opt")];
-    if (!allBtns.length){ _evoHidden = [...singles]; const total = _evoHidden.length; row.style.display = total ? "" : "none"; $("#evo-singles-x").style.display = "none"; const word2 = evo.mode === "band" ? "artistas" : "subgêneros"; sb.textContent = `Ver os ${total} ${word2} ocultos`; return; }
+    if (!allBtns.length){ _evoHidden = evo.list.filter(s => !sel.has(s.k)); const total = _evoHidden.length; row.style.display = total ? "" : "none"; $("#evo-singles-x").style.display = "none"; const word2 = evo.mode === "band" ? "artistas" : "subgêneros"; sb.textContent = `Ver os ${total} ${word2} ocultos`; return; }
     const firstH = allBtns[0].offsetHeight;
     const twoRowCut = (firstH + 6) * 2; // offsetTop onde começa a 3ª linha
     const overflowBtns = allBtns.filter(b => b.offsetTop >= twoRowCut);
     const overflowKeys = new Set(overflowBtns.map(b => b.dataset.k));
     overflowBtns.forEach(b => b.remove());
-    _evoHidden = [...evo.list.filter(s => overflowKeys.has(s.k)), ...singles];
+    _evoHidden = evo.list.filter(s => !sel.has(s.k));
     const total = _evoHidden.length;
-    const on1 = _evoHidden.filter(s => sel.has(s.k)).length;
     row.style.display = total ? "" : "none";
-    $("#evo-singles-x").style.display = on1 ? "inline-flex" : "none";
+    $("#evo-singles-x").style.display = "none";
     const word = evo.mode === "band" ? "artistas" : "subgêneros";
-    sb.textContent = `Ver os ${total} ${word} ocultos${on1 ? ` · ${on1} no gráfico` : ""}`;
+    sb.textContent = `Ver os ${total} ${word} ocultos`;
   });
   $("#evo-what").textContent = evo.mode === "band" ? "banda" : "subgênero";
   $("#evo-hint").textContent = `${evo.list.length} ${evo.mode === "band" ? "bandas/artistas" : "subgêneros"} · acumulado de faixas pela ${_plFilterName && !_plOrderByAdded ? "ordem da playlist" : "ordem de adição"}`;
@@ -3637,59 +3636,29 @@ function drawEvo(){
     const {a, col} = lineData[j];
     svg += `<circle cx="${X(N - 1)}" cy="${Y(a[N - 1])}" r="4" fill="${col}" stroke="hsl(var(--h),55%,9%)" stroke-width="2"/>`;
   }
-  /* rótulos na ponta das linhas: lado a lado só quando empatados ou extremamente perto;
-     para os demais, relaxação iterativa empurra verticalmente com linha-guia fina (lógica proclubs). */
-  const CH = 7.5, LBL_GAP = 4, baseX = X(N - 1) + 9;
+  /* rótulos na ponta das linhas: relaxação iterativa empurra verticalmente com linha-guia fina */
+  const CH = 7.5, baseX = X(N - 1) + 9;
   const maxCh = Math.max(1, Math.floor((Rm - 16) / CH));
   const ends = shown.map((k, j) => {
-    const nm = String(evoName(k)).trim(), first = nm.split(/\s+/)[0] || nm;
-    const abbr = evoAbbr(k);
-    let txt = abbr ? abbr : (first.length > maxCh ? first.slice(0, Math.max(1, maxCh - 1)) + "…" : first);
+    const nm = String(evoName(k)).trim();
     const count = cum[j][N - 1];
-    return {txt, nm, rawY: Y(count), col: evoColor(k), count, k};
+    return {nm, rawY: Y(count), col: evoColor(k), count, k};
   });
   ends.sort((a, b) => a.rawY - b.rawY);
   const endsVis = ends.filter(e => e.count > 1);
-  // Agrupa apenas empates visuais reais (≤ 8px) → ficam lado a lado; demais → relaxação vertical
-  const SIDE_BY_SIDE = 8;
-  const grps = [];
+  // Inicializa posição e texto de cada rótulo — todos passam pela relaxação
   for (const e of endsVis) {
-    const g = grps[grps.length - 1];
-    if (g && e.rawY - g[g.length - 1].rawY <= SIDE_BY_SIDE) g.push(e);
-    else grps.push([e]);
+    const abbr = evoAbbr(e.k), nm = e.nm, first = nm.split(/\s+/)[0] || nm;
+    e.lines = [nm.length <= maxCh ? nm : (abbr || (first.length > maxCh ? first.slice(0, maxCh - 1) + "…" : first))];
+    e.finalX = baseX; e.finalY = e.rawY;
   }
-  const tiedSet = new Set();
-  for (const g of grps) {
-    g.sort((a, b) => b.count - a.count);
-    if (g.length === 1) {
-      const e = g[0], nm = e.nm, first = nm.split(/\s+/)[0] || nm;
-      const compoundLimit = 12;
-      const fits = nm.includes(" ") ? nm.length <= compoundLimit : nm.length <= maxCh;
-      const abbr = evoAbbr(e.k);
-      e.lines = [fits ? nm : (abbr || (first.length > maxCh ? first.slice(0, maxCh - 1) + "…" : first))];
-      e.finalX = baseX; e.finalY = e.rawY;
-    } else {
-      const maxX = W - 4, ROW_H = 13, anchorY = g[0].rawY;
-      let cx = baseX, row = 0;
-      for (const e of g) {
-        tiedSet.add(e);
-        e.lbl = e.txt.slice(0, 5); e.lines = [e.lbl];
-        const lblW = e.lbl.length * CH + LBL_GAP;
-        if (cx + lblW > maxX && cx > baseX) { cx = baseX; row++; }
-        e.finalX = cx; e.finalY = anchorY + row * ROW_H;
-        cx += lblW;
-      }
-    }
-  }
-  // Relaxação iterativa para rótulos individuais (não empatados) — igual ao proclubs
+  // Relaxação iterativa — afasta rótulos que se sobreporiam
   const GAP_MIN = 14, limMin = Tp + 5, limMax = H - Bt - 5;
-  const solos = endsVis.filter(e => !tiedSet.has(e));
-  const byPos = solos.slice().sort((a, b) => a.finalY - b.finalY);
-  const nSol = byPos.length;
+  const byPos = endsVis.slice().sort((a, b) => a.finalY - b.finalY);
   for (let iter = 0; iter < 80; iter++) {
     let moved = false;
-    for (let i = 0; i < nSol; i++) {
-      for (let j = i + 1; j < nSol; j++) {
+    for (let i = 0; i < byPos.length; i++) {
+      for (let j = i + 1; j < byPos.length; j++) {
         const a = byPos[i], b = byPos[j];
         const dy = b.finalY - a.finalY;
         if (Math.abs(dy) < GAP_MIN) {
@@ -3707,14 +3676,13 @@ function drawEvo(){
   // Render: linha-guia fina primeiro (atrás dos textos), depois os rótulos
   const circX = X(N - 1);
   endsVis.forEach(e => {
-    if (!tiedSet.has(e) && Math.abs((e.finalY ?? e.rawY) - e.rawY) > 2)
-      svg += `<line x1="${(circX + 5).toFixed(1)}" y1="${e.rawY.toFixed(1)}" x2="${(baseX - 3).toFixed(1)}" y2="${(e.finalY ?? e.rawY).toFixed(1)}" stroke="${e.col}" stroke-width="1" opacity="0.5" stroke-linecap="round"/>`;
+    if (Math.abs(e.finalY - e.rawY) > 2)
+      svg += `<line x1="${(circX + 5).toFixed(1)}" y1="${e.rawY.toFixed(1)}" x2="${(baseX - 3).toFixed(1)}" y2="${e.finalY.toFixed(1)}" stroke="${e.col}" stroke-width="1" opacity="0.5" stroke-linecap="round"/>`;
   });
   endsVis.forEach(e => {
-    const x = (e.finalX ?? baseX).toFixed(1), y = ((e.finalY ?? e.rawY) + 4).toFixed(1);
-    const lines = e.lines ?? [e.lbl ?? e.txt];
-    if (lines.length === 1) { svg += `<text class="evo-end" x="${x}" y="${y}" style="fill:${e.col}">${esc(lines[0])}</text>`; }
-    else { svg += `<text class="evo-end" x="${x}" y="${y}" style="fill:${e.col}"><tspan x="${x}" dy="0">${esc(lines[0])}</tspan><tspan x="${x}" dy="13">${esc(lines[1])}</tspan></text>`; }
+    const x = e.finalX.toFixed(1), y = (e.finalY + 4).toFixed(1);
+    if (e.lines.length === 1) { svg += `<text class="evo-end" x="${x}" y="${y}" style="fill:${e.col}">${esc(e.lines[0])}</text>`; }
+    else { svg += `<text class="evo-end" x="${x}" y="${y}" style="fill:${e.col}"><tspan x="${x}" dy="0">${esc(e.lines[0])}</tspan><tspan x="${x}" dy="13">${esc(e.lines[1])}</tspan></text>`; }
   });
   svg += `<g id="evo-hot" style="display:none"><line y1="${Tp}" y2="${H - Bt}" stroke="hsla(var(--h),80%,98%,.35)" stroke-dasharray="3 3"/>${cum.map((a, j) => `<circle r="4.5" fill="${evoColor(shown[j])}" stroke="hsl(var(--h),55%,9%)" stroke-width="2"/>`).join("")}</g>`;
   svg += `<rect id="evo-hit" x="${L}" y="0" width="${W - L - Rm}" height="${H - Bt}" fill="transparent"/></svg>`;
