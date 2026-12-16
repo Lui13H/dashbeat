@@ -72,6 +72,7 @@ CONCLUÍDO
 ✅ TASK 56 — BUG: MÁQUINA DO TEMPO EXIBE # DO CATÁLOGO EM VEZ DA PLAYLIST: corrigido para usar posição sequencial 1 a N dentro da playlist ativa (state.upTo / rows()).
 ✅ TASK 63 — CLASSIFICAÇÃO DE GÊNERO POR IA (Gemini Flash): js/gemini.js; fila automática; t.gai e t.gai_pct; donut de progresso; modal em tempo real; botão "Gênero IA"; chips com %; rate limit 15 RPM.
 ✅ TASK 75 — BUG POSIÇÃO #: eixo X do card Evolução, zonas/chip do card Descoberta e pares de versões usavam t.n (catálogo) em vez de tPos(); rodapé agora mostra "Catálogo: N faixas".
+✅ TASK 64 — BUG NOW PLAYING: pill some ao recarregar com página rolada; corrigido npUndock(isAutoScroll), mapa completo de slots em npSavePos() e na restauração, ajuste automático de visibilidade com _npAdjustForScroll(); slot "mid" removido (cobria botão "Minhas Playlists").
 
 =====
 PRÓXIMAS TASKS — ordenadas da MENOS para a MAIS prioritária
@@ -89,7 +90,7 @@ Regras valem para TODAS as tasks abaixo:
 
 ---------------------------------------------------------------------
 ORDEM DE TRABALHO (do mais urgente para o menos urgente)
-  ETAPA 1 · CONSERTOS ............. 64 → 74 → 73 → 72 → 65 → 13 → 8 → 3 → 2 → 1
+  ETAPA 1 · CONSERTOS ............. 74 → 73 → 72 → 65 → 13 → 8 → 3 → 2 → 1
   ETAPA 2 · PREPARAR O HISTÓRICO .. 71
   ETAPA 3 · JOGOS ................. 70 (discutir primeiro) → 38.5 → 35.5 → 38 → 39.5
   ETAPA 4 · OUTRAS NOVIDADES ...... 69 → 68 → 67
@@ -979,11 +980,17 @@ TASK 74 — LEGIBILIDADE E NÚMEROS
 Pronto quando: medido em vermelho, verde, azul e amarelo, e em 420px.
 
 ---------------------------------------------------------------------
-TASK 64 — BUG: PILL "NOW PLAYING" SE SOLTA AO TROCAR DE MÚSICA
+✅ TASK 64 — BUG: PILL "NOW PLAYING" PERDE POSIÇÃO AO RECARREGAR COM PÁGINA ROLADA
 ---------------------------------------------------------------------
-Toda vez que uma música troca, o componente "Now Playing" (pill flutuante) é
-recriado e perde a posição fixa, ficando solto na tela. Preservar a posição e
-o estado do pill entre trocas de música sem recriar o elemento do zero.
+Quando o pill está encaixado no cabeçalho e a página é recarregada já rolada
+para baixo, o pill é restaurado no slot do cabeçalho (que está fora da tela) e
+fica invisível. Ao subir a página o cabeçalho reaparece com o pill, mas enquanto
+rola não há encaixe temporário na barra. Causa: npUndock() chamava npSavePos()
+após os observers reposicionarem o pill durante o scroll, sobrescrevendo a
+posição real com a posição intermediária; e ao restaurar, apenas 'header' e
+'toolbar' eram mapeados (outros slots perdidos). Corrigir npUndock(isAutoScroll),
+npSavePos() com mapa completo de slots, restauração com mapa completo e ajuste
+automático de visibilidade após o encaixe inicial.
 
 ---------------------------------------------------------------------
 ✅ TASK 75 — BUG: POSIÇÃO # ERRADA NA EVOLUÇÃO E NOS INSIGHTS

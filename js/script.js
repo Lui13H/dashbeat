@@ -10099,14 +10099,14 @@ function openExampleNotice(){
         el.classList.add('np-fade');
         el.hidden = false;
         requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove('np-fade')));
-        if (el.dataset.npRestoreDocked){ const _sk = el.dataset.npRestoreDocked; delete el.dataset.npRestoreDocked; setTimeout(() => npDock(_sk === 'header' ? npDockSlotHd : npDockSlot), 0); }
+        if (el.dataset.npRestoreDocked){ const _sk = el.dataset.npRestoreDocked; delete el.dataset.npRestoreDocked; const _srm = {'header':npDockSlotHd,'toolbar':npDockSlot,'band':npDockSlotBand,'tabs':npDockSlotTabs,'mid':npDockSlot,'filt-r':npDockSlotFiltR,'1':npDockSlot}; setTimeout(() => { npDock(_srm[_sk] || npDockSlot); _npAdjustForScroll(); }, 0); }
         /* update page if open */
         if (npmIsOpen){ openNpPage(false); }
         fetchQueue();
       } else {
         if (!_inSeekCooldown) npProg.style.width = pct;
         el.hidden = false;
-        if (el.dataset.npRestoreDocked){ const _sk = el.dataset.npRestoreDocked; delete el.dataset.npRestoreDocked; setTimeout(() => npDock(_sk === 'header' ? npDockSlotHd : npDockSlot), 0); }
+        if (el.dataset.npRestoreDocked){ const _sk = el.dataset.npRestoreDocked; delete el.dataset.npRestoreDocked; const _srm = {'header':npDockSlotHd,'toolbar':npDockSlot,'band':npDockSlotBand,'tabs':npDockSlotTabs,'mid':npDockSlot,'filt-r':npDockSlotFiltR,'1':npDockSlot}; setTimeout(() => { npDock(_srm[_sk] || npDockSlot); _npAdjustForScroll(); }, 0); }
       }
     } catch(e){ el.hidden = true; }
   }
@@ -10120,7 +10120,6 @@ function openExampleNotice(){
   const npDockSlotHd = document.getElementById('np-dock-slot-hd');
   const npDockSlotBand = document.getElementById('np-dock-slot-band');
   const npDockSlotTabs = document.getElementById('np-dock-slot-tabs');
-  const npDockSlotMid = document.getElementById('np-dock-slot-mid');
   const npDockSlotFiltR = document.getElementById('np-dock-slot-filt-r');
   const npToolbarEl = document.querySelector('.toolbar');
   const npHeaderEl = document.querySelector('header.top');
@@ -10171,7 +10170,7 @@ function openExampleNotice(){
     try {
       const s = JSON.parse(localStorage.getItem(NP_PILL_KEY));
       if (s){
-        if (s.docked){ el.dataset.npRestoreDocked = s.docked === 'header' ? 'header' : 'toolbar'; return; }
+        if (s.docked){ el.dataset.npRestoreDocked = s.docked; return; }
         if (s.abs){
           npAbsMode = true; el.classList.add('np-absolute');
           document.body.appendChild(el);
@@ -10185,12 +10184,28 @@ function openExampleNotice(){
   function npSavePos(){
     if (npAutoDockedByScroll) return;
     if (npDocked){
-      const slotKey = npCurrentDockSlot === npDockSlotHd ? 'header' : 'toolbar';
+      const _skm = [[npDockSlotHd,'header'],[npDockSlot,'toolbar'],[npDockSlotBand,'band'],[npDockSlotTabs,'tabs'],[npDockSlotFiltR,'filt-r']];
+      const slotKey = (_skm.find(([s]) => s === npCurrentDockSlot) || [,'toolbar'])[1];
       try { localStorage.setItem(NP_PILL_KEY, JSON.stringify({docked:slotKey})); } catch{}
       return;
     }
     const r = el.getBoundingClientRect();
     try { localStorage.setItem(NP_PILL_KEY, JSON.stringify({x: r.left, y: r.top, abs: npAbsMode})); } catch{}
+  }
+  function _npAdjustForScroll(){
+    if (!npDocked) return;
+    if (npCurrentDockSlot === npDockSlotHd && npHeaderEl){
+      const r = npHeaderEl.getBoundingClientRect();
+      if (r.bottom < 0 || r.top > window.innerHeight){
+        npPreScrollDock = 'header'; npUndock(true); npDock(npDockSlot, true);
+      }
+    } else if ((npCurrentDockSlot === npDockSlotBand || npCurrentDockSlot === npDockSlotFiltR) && npFiltersEl){
+      const r = npFiltersEl.getBoundingClientRect();
+      if (r.bottom < 0 || r.top > window.innerHeight){
+        npPreScrollDock = npCurrentDockSlot === npDockSlotBand ? 'filt-l' : 'filt-r';
+        npUndock(true); npDock(npDockSlot, true);
+      }
+    }
   }
   function npDock(slot, isAutoScroll){
     slot = slot || npDockSlot;
@@ -10215,7 +10230,7 @@ function openExampleNotice(){
     }
     npSavePos();
   }
-  function npUndock(){
+  function npUndock(isAutoScroll = false){
     if (!npDocked || !npCurrentDockSlot) return;
     // captura posição visual ANTES de mudar DOM/CSS
     const isHd = npCurrentDockSlot === npDockSlotHd;
@@ -10230,7 +10245,7 @@ function openExampleNotice(){
       if (_npBrandObs){ _npBrandObs.disconnect(); _npBrandObs = null; }
     }
     npDocked = false; npCurrentDockSlot = null;
-    if (!npAutoDockedByScroll) _npManuallyUndocked = true;
+    if (!isAutoScroll) _npManuallyUndocked = true;
     npAutoDockedByScroll = false; npPreAutoDocPos = null;
     el.classList.remove('np-docked');
     el.classList.add('np-dragging');
@@ -10239,7 +10254,7 @@ function openExampleNotice(){
     npPillSetPos(pr.left, pr.top);
     void el.offsetLeft;
     el.classList.remove('np-dragging');
-    npSavePos();
+    if (!isAutoScroll) npSavePos();
   }
   let npDragOn = false, npDragOX = 0, npDragOY = 0, npDragStartX = 0, npDragStartY = 0, npDragMoved = false;
   if (npPillHandle){
@@ -10269,7 +10284,7 @@ function openExampleNotice(){
   function _npDist2(cx, cy, r){ return Math.hypot(cx - (r.left + r.width/2), cy - (r.top + r.height/2)); }
   function _npUpdateDockHints(cx, cy){
     let winner = null, bestDist = Infinity;
-    const allSlots = [npDockSlot, npDockSlotTabs, npDockSlotHd, npDockSlotBand, npDockSlotMid, npDockSlotFiltR];
+    const allSlots = [npDockSlot, npDockSlotTabs, npDockSlotHd, npDockSlotBand, npDockSlotFiltR];
     for (const slot of allSlots){
       if (!slot) continue;
       const r = _npSlotRect(slot);
@@ -10332,12 +10347,11 @@ function openExampleNotice(){
       if (npDockSlotHd) npDockSlotHd.classList.remove('np-dock-ready');
       if (npDockSlotBand) npDockSlotBand.classList.remove('np-dock-ready');
       if (npDockSlotTabs) npDockSlotTabs.classList.remove('np-dock-ready');
-      if (npDockSlotMid) npDockSlotMid.classList.remove('np-dock-ready');
       if (npDockSlotFiltR) npDockSlotFiltR.classList.remove('np-dock-ready');
       if (window.innerWidth >= 900){
         const r = el.getBoundingClientRect(), cx = r.left + r.width/2, cy = r.top + r.height/2;
         let dockTarget = null, dockDist = Infinity;
-        for (const slot of [npDockSlot, npDockSlotTabs, npDockSlotHd, npDockSlotBand, npDockSlotMid, npDockSlotFiltR]){
+        for (const slot of [npDockSlot, npDockSlotTabs, npDockSlotHd, npDockSlotBand, npDockSlotFiltR]){
           if (!slot) continue;
           const sr = _npSlotRect(slot);
           if (sr.bottom <= 0 || sr.top >= window.innerHeight) continue;
@@ -10359,7 +10373,6 @@ function openExampleNotice(){
       if (npDockSlotHd) npDockSlotHd.classList.remove('np-dock-ready');
       if (npDockSlotBand) npDockSlotBand.classList.remove('np-dock-ready');
       if (npDockSlotTabs) npDockSlotTabs.classList.remove('np-dock-ready');
-      if (npDockSlotMid) npDockSlotMid.classList.remove('np-dock-ready');
       if (npDockSlotFiltR) npDockSlotFiltR.classList.remove('np-dock-ready');
     }
     npDragMoved = false;
@@ -10378,11 +10391,11 @@ function openExampleNotice(){
   function _npFollowDrop(){
     npFollowMode = false;
     el.classList.remove('np-follow', 'np-dragging');
-    for (const s of [npDockSlot, npDockSlotTabs, npDockSlotHd, npDockSlotBand, npDockSlotMid, npDockSlotFiltR]) if (s) s.classList.remove('np-dock-ready');
+    for (const s of [npDockSlot, npDockSlotTabs, npDockSlotHd, npDockSlotBand, npDockSlotFiltR]) if (s) s.classList.remove('np-dock-ready');
     if (window.innerWidth >= 900){
       const r = el.getBoundingClientRect(), cx = r.left + r.width/2, cy = r.top + r.height/2;
       let dockTarget = null, dockDist = Infinity;
-      for (const slot of [npDockSlot, npDockSlotTabs, npDockSlotHd, npDockSlotBand, npDockSlotMid, npDockSlotFiltR]){
+      for (const slot of [npDockSlot, npDockSlotTabs, npDockSlotHd, npDockSlotBand, npDockSlotFiltR]){
         if (!slot) continue;
         const sr = _npSlotRect(slot);
         if (sr.bottom <= 0 || sr.top >= window.innerHeight) continue;
@@ -10474,22 +10487,21 @@ function openExampleNotice(){
       if (!gone) _npManuallyUndocked = false;
       if (gone && npDocked && npCurrentDockSlot === npDockSlotHd){
         npPreScrollDock = 'header';
-        npAutoDockedByScroll = true;
-        npUndock();
-        npDock(npDockSlotMid, true);
+        npUndock(true);
+        npDock(npDockSlot, true);
       } else if (gone && !npDocked && !_npManuallyUndocked && npAbsMode){
         const r = el.getBoundingClientRect();
         npPreAutoDocPos = {x: r.left, y: r.top};
         npDock(npDockSlotTabs, true);
-      } else if (!gone && npDocked && npAutoDockedByScroll && (npCurrentDockSlot === npDockSlotTabs || npCurrentDockSlot === npDockSlotMid)){
+      } else if (!gone && npDocked && npAutoDockedByScroll && (npCurrentDockSlot === npDockSlotTabs || (npCurrentDockSlot === npDockSlot && npPreScrollDock === 'header'))){
         if (npPreScrollDock === 'header'){
           npPreScrollDock = null;
-          npUndock();
+          npUndock(true);
           npDock(npDockSlotHd);
         } else {
           const savedPos = npPreAutoDocPos;
           npPreScrollDock = null;
-          npUndock();
+          npUndock(true);
           if (savedPos){ void el.offsetLeft; npPillSetPos(savedPos.x, savedPos.y); npSavePos(); }
         }
       }
@@ -10502,22 +10514,20 @@ function openExampleNotice(){
       const gone = e.intersectionRatio < 0.5;
       if (gone && npDocked && npCurrentDockSlot === npDockSlotBand){
         npPreScrollDock = 'filt-l';
-        npAutoDockedByScroll = true;
-        npUndock();
+        npUndock(true);
         npDock(npDockSlot, true);
       } else if (gone && npDocked && npCurrentDockSlot === npDockSlotFiltR){
         npPreScrollDock = 'filt-r';
-        npAutoDockedByScroll = true;
-        npUndock();
+        npUndock(true);
         npDock(npDockSlot, true);
       } else if (!gone && npDocked && npAutoDockedByScroll && npCurrentDockSlot === npDockSlot){
         if (npPreScrollDock === 'filt-l'){
           npPreScrollDock = null;
-          npUndock();
+          npUndock(true);
           npDock(npDockSlotBand);
         } else if (npPreScrollDock === 'filt-r'){
           npPreScrollDock = null;
-          npUndock();
+          npUndock(true);
           npDock(npDockSlotFiltR);
         }
       }
