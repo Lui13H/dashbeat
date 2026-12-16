@@ -2282,7 +2282,7 @@ function renderDecades(){
       if (decDrillAlbum !== null) {
         const albName = decDrillAlbum;
         const singleAlbum = albums.length <= 1;
-        const allTracks = blockTracks.filter(r => r.album === albName).sort((a, b) => a.n - b.n);
+        const allTracks = blockTracks.filter(r => r.album === albName).sort((a, b) => tPos(a) - tPos(b));
         const tCols = 4, tW = drillItemW(tCols);
         const tRowH = 44 + 10;
         const tMaxRows = Math.max(1, Math.floor(drillAvailH / tRowH));
@@ -3617,7 +3617,7 @@ function drawEvo(){
     if (phaseDefs) svg += `<defs>${phaseDefs}</defs>`;
   }
   for (let v = 0; v <= top; v += step) svg += `<line x1="${L}" x2="${W - Rm}" y1="${Y(v)}" y2="${Y(v)}" stroke="hsla(var(--h),60%,67%,.08)" stroke-dasharray="2 4"/><text x="${L - 8}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`;
-  [0, .25, .5, .75, 1].forEach((f, j, arr) => { const i = Math.round(f * (NA - 1)); svg += `<text x="${X(i)}" y="${H - 6}" text-anchor="${j === 0 ? "start" : j === arr.length - 1 ? "end" : "middle"}">#${(evo.full[i] || evo.R[Math.min(i, N - 1)]).n}</text>`; });
+  [0, .25, .5, .75, 1].forEach((f, j, arr) => { const i = Math.round(f * (NA - 1)); svg += `<text x="${X(i)}" y="${H - 6}" text-anchor="${j === 0 ? "start" : j === arr.length - 1 ? "end" : "middle"}">#${tPos(evo.full[i] || evo.R[Math.min(i, N - 1)])}</text>`; });
   const every = Math.max(1, Math.ceil(N / 500));
   // pré-computa pontos e cores para os dois passes
   const lineData = cum.map((a, j) => {
@@ -3881,7 +3881,7 @@ const V = {
     return rows.map(([label, sub, v]) => `<div class="hrow"><div class="hl"><span>${esc(label)} <em>${esc(sub)}</em></span><b>${fmtDur(v)}</b></div><div class="ht"><i style="width:${Math.max(2, v / max * 100)}%"></i></div></div>`).join("");
   },
   pairs(list){
-    return `<div class="pairs">${list.map(p => `<div class="pair"><b>${esc(p.title)}</b><span>${esc(p.a.artist)} <em>#${p.a.n}</em></span><i>→</i><span>${esc(p.b.artist)} <em>#${p.b.n}</em></span></div>`).join("")}</div>`;
+    return `<div class="pairs">${list.map(p => `<div class="pair"><b>${esc(p.title)}</b><span>${esc(p.a.artist)} <em>#${tPos(p.a)}</em></span><i>→</i><span>${esc(p.b.artist)} <em>#${tPos(p.b)}</em></span></div>`).join("")}</div>`;
   },
   disc(){ return `<div id="disc"></div>`; },
   insDonut(label, pct, sub, segs, total){
@@ -5090,7 +5090,7 @@ function renderDisc(){
     const liveHalf = cum.findIndex(c => c >= Math.ceil(mx / 2));
     const liveHalfPct = +(liveHalf / Math.max(1, n - 1) * 100).toFixed(2);
     let lastNewK = 0; for (let k = n - 1; k > 0; k--) if (cum[k] > cum[k - 1]) { lastNewK = k; break; }
-    const liveLastN = pl[lastNewK] ? pl[lastNewK].n : lastNewK + 1;
+    const liveLastN = pl[lastNewK] ? tPos(pl[lastNewK]) : lastNewK + 1;
     const midK = Math.round((n - 1) / 2);
     const liveMidArtRaw = cum[midK] / Math.max(1, mx) * 100;
     const liveMidArtStr = +liveMidArtRaw.toFixed(2);
@@ -5104,7 +5104,7 @@ function renderDisc(){
 
   const zonesEl = el.closest('.disc-row')?.querySelector('.dsc-zones');
   if (zonesEl) {
-    const tn = k => pl[k] ? `#${pl[k].n}` : `#${k+1}`;
+    const tn = k => pl[k] ? `#${tPos(pl[k])}` : `#${k+1}`;
     const pct = z => `${+(z.density * 100).toFixed(2)}%`;
     const row = z => { const c = zoneCol(z); return `<div class="dsc-zrow" style="color:${c}"><span class="dsc-zrank">${z.rank}ª</span><span class="dsc-zrange">${tn(z.tS)}–${tn(z.tE)}</span><span class="dsc-zpct">${pct(z)} novas</span></div>`; };
     const disc = zones.filter(z => z.type === 'disc');
@@ -7680,7 +7680,7 @@ $("#dt-update").addEventListener("click", openDataUpdate);
 $("#dt-export").hidden = !STORE;
 $("#dt-export-pl").hidden = !STORE;
 $("#dt-update").hidden = !STORE || !BY_PLAYLIST.some(needsUpdate) && !genreTargets(BY_PLAYLIST.map(t => ({artist: t.artist, meta: t.m}))).length;
-$("#foot-src").textContent = STORE ? `Lista editada neste navegador · ${faixas(NN)} · ${new Date(STORE.updated || Date.now()).toLocaleDateString("pt-BR")}` : `Fonte: lista de ${faixas(NN)} fornecida · sem dados externos`;
+$("#foot-src").textContent = STORE ? `Catálogo: ${faixas(NN)} · editado neste navegador · ${new Date(STORE.updated || Date.now()).toLocaleDateString("pt-BR")}` : `Catálogo: ${faixas(NN)} · lista fornecida · sem dados externos`;
 
 /* ---------------- boot ---------------- */
 let rz;

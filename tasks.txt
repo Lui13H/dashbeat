@@ -71,10 +71,11 @@ CONCLUÍDO
 ✅ TASK 54.5 — MEU TOP: página SPA (slide-up, hash #meu-top, Esc fecha) com botão na toolbar; 3 abas Mês/6 Meses/Todo o Tempo via API do Spotify; Top 10 músicas + artistas + gêneros por aba; seções globais: escutado recentemente, sua fase atual, faixa viciante, horário de escuta, top vs playlist, artistas não salvos, em números; cache por TTL (24h/7d/30d/1h); js/meustop.js.
 ✅ TASK 56 — BUG: MÁQUINA DO TEMPO EXIBE # DO CATÁLOGO EM VEZ DA PLAYLIST: corrigido para usar posição sequencial 1 a N dentro da playlist ativa (state.upTo / rows()).
 ✅ TASK 63 — CLASSIFICAÇÃO DE GÊNERO POR IA (Gemini Flash): js/gemini.js; fila automática; t.gai e t.gai_pct; donut de progresso; modal em tempo real; botão "Gênero IA"; chips com %; rate limit 15 RPM.
+✅ TASK 75 — BUG POSIÇÃO #: eixo X do card Evolução, zonas/chip do card Descoberta e pares de versões usavam t.n (catálogo) em vez de tPos(); rodapé agora mostra "Catálogo: N faixas".
 
 =====
 PRÓXIMAS TASKS — ordenadas da MENOS para a MAIS prioritária
-(TASK 1 = menos urgente; TASK 54.5 = mais urgente — trabalhe de baixo pra cima; marcar ✅ e mover pra CONCLUÍDO ao terminar)
+(TASK 1 = menos urgente; a última do arquivo = mais urgente — trabalhe de baixo pra cima; marcar ✅ e mover pra CONCLUÍDO ao terminar)
 =====================================================================
 Regras valem para TODAS as tasks abaixo:
 - Ler o código existente antes de mexer (js/script.js, css/style.css, painel_musical.html, js/scrollfx.js) e reaproveitar o que já existe: openModal, confirmModal, infoModal, toast, ICON, rows(), state, render(), BY_PLAYLIST, T, IS, groupBy, pct, fmtDur, faixas, esc, songTable, songCells, bindTip/showTip, buildMS, commitRows, ownKey/matchLinkIds.
@@ -87,22 +88,20 @@ Regras valem para TODAS as tasks abaixo:
 - Ao terminar: atualizar este tasks.txt (mover para CONCLUÍDO com descrição curta), NÃO commitar sozinho (só quando o usuário pedir; quando pedir commit, subir versão com bump_version.py, commitar, dar push e mandar o link do Pages https://lui13h.github.io/dashbeat/).
 
 ---------------------------------------------------------------------
-TASK 1 — Footer mais transparente
+ORDEM DE TRABALHO (do mais urgente para o menos urgente)
+  ETAPA 1 · CONSERTOS ............. 64 → 74 → 73 → 72 → 65 → 13 → 8 → 3 → 2 → 1
+  ETAPA 2 · PREPARAR O HISTÓRICO .. 71
+  ETAPA 3 · JOGOS ................. 70 (discutir primeiro) → 38.5 → 35.5 → 38 → 39.5
+  ETAPA 4 · OUTRAS NOVIDADES ...... 69 → 68 → 67
+  IDEIAS PARA DEPOIS .............. sem prioridade definida
 ---------------------------------------------------------------------
-Ajuste visual puro: aumentar a transparência do footer do site para que se integre melhor ao fundo
-escuro. Sem mexer em conteúdo, só em CSS (opacity, background-color, backdrop-filter).
 
----------------------------------------------------------------------
-TASK 2 — Diminuir tamanho do card "O trecho mais fértil"
----------------------------------------------------------------------
-O card de Insights "O trecho mais fértil" está muito comprido por listar muitas bandas.
-Reduzir para mostrar no máximo 4 bandas do trecho, escondendo o resto atrás de um "ver mais".
-
----------------------------------------------------------------------
-TASK 3 — Diminuir altura do card 05 · Perfil
----------------------------------------------------------------------
-Reduzir o card 05 · Perfil para mostrar apenas 3 itens nos rankings (músicas mais longas, artistas)
-em vez de 4. Ajuste simples de constante ou CSS.
+=====================================================================
+IDEIAS PARA DEPOIS
+(sem prioridade definida entre si — aguardam decisão de negócio, dados externos
+ ou são de longo prazo. ⛔ PARADA = bloqueada por regras externas;
+ ❌ DESCARTADA = cancelada definitivamente.)
+=====================================================================
 
 ---------------------------------------------------------------------
 TASK 4 — Exportar em CSV e JSON
@@ -133,14 +132,8 @@ Spotify (um por linha) que o site aceite no campo de importação. Verificar se 
 tabela já gera isso ou se precisa interceptar o evento copy e formatar o clipboard.
 
 ---------------------------------------------------------------------
-TASK 8 — Mudança visual mais sutil ao filtrar banda no gráfico de quadrados
----------------------------------------------------------------------
-Quando o usuário filtra por banda, o bloco dela no gráfico de quadrados fica coberto por um
-quadrado verde sólido. Substituir por: borda verde brilhante + leve sobreposição translúcida
-(rgba ~20% opacidade) para não tampar a foto da banda. Os outros blocos escurecem levemente.
-
----------------------------------------------------------------------
 TASK 9 — Letras (lyrics.ovh) — idioma e nuvem de palavras
+⛔ PARADA: regras do Spotify e da Apple.
 ---------------------------------------------------------------------
 Integrar lyrics.ovh (sem login, sem chave) para buscar as letras das músicas em background.
 Usar só pra estatística: detectar idioma (português, inglês, espanhol…) com heurística de
@@ -155,6 +148,51 @@ Integrar Setlist.fm API (chave gratuita — tutoriar no assistente de credenciai
 Para cada artista único, buscar quantas vezes cada música foi tocada em shows. Card de Insights
 "Hinos de show vs lado B": "X% das suas músicas são hinos tocados em toda turnê; Y% a banda
 raramente toca ao vivo." Guardado em catalogo-musical:setlistfm. Rate limit: 2 req/seg.
+
+---------------------------------------------------------------------
+TASK 10.5 — Modo sem Premium com a minha chave
+---------------------------------------------------------------------
+Implementar modo onde o dono do site (eu) fornece a chave Spotify do próprio app: o visitante
+não precisa configurar nada. Fluxo: colar links → fila lenta → limite por pessoa → código de
+convite → segredo da chave fica só no servidor (Vercel). Conferir as regras do Spotify antes
+de qualquer linha de código (política de desenvolvedor e limites de requisição).
+
+---------------------------------------------------------------------
+TASK 10.6 — Ficha da banda e do álbum em painel lateral
+---------------------------------------------------------------------
+Ao clicar num artista ou álbum no painel, abrir um painel lateral (slide-in) com ficha completa:
+capa grande, nome, gênero, faixas na playlist, estatísticas daquele artista/álbum. Fecha com Esc
+ou clique fora. Sem chamada de rede nova — usa só os dados já carregados.
+
+---------------------------------------------------------------------
+TASK 10.7 — Página de entrada com demonstração antes do tutorial
+---------------------------------------------------------------------
+Landing page simples antes do tutorial: GIF ou screenshot animado mostrando o painel em ação,
+botão "Ver demonstração" que carrega a playlist de exemplo direto no painel, e botão "Começar
+com minha playlist" que vai para o tutorial. Sem nova rota — tudo no mesmo arquivo HTML.
+
+---------------------------------------------------------------------
+TASK 10.8 — Filtros na URL e botão Voltar desfazendo filtros
+---------------------------------------------------------------------
+Refletir os filtros ativos (banda, gênero, ano, etiqueta, busca) no hash da URL (#filtro=...).
+Colar o link ou compartilhar abre o painel já filtrado. O botão Voltar do navegador desfaz o
+último filtro aplicado (history.pushState por filtro). Sem quebrar o roteamento do #ouvindo-agora
+e #meu-top que já existem.
+
+---------------------------------------------------------------------
+TASK 10.9 — Salvar o filtro atual como playlist no Spotify
+---------------------------------------------------------------------
+Na barra de filtros, botão "Salvar como playlist" (só com sessão Spotify ativa e filtro ativo).
+Cria uma playlist no Spotify com as faixas do filtro atual, na ordem em que aparecem no painel.
+Reusar o fluxo de POST /v1/me/playlists já implementado na TASK 44.5.
+
+---------------------------------------------------------------------
+TASK 10.95 — Versão aberta ao público, sem API, só com arquivos enviados
+---------------------------------------------------------------------
+Modo onde qualquer pessoa pode usar o Dashbeat sem login no Spotify: envia um arquivo de
+exportação (TXT do próprio site, CSV do Spotify ou XML do Apple Music) e vê o painel
+completo. Sem dados do Spotify em tempo real; sem salvar no servidor. Decisão de negócio —
+definir escopo antes de implementar.
 
 ---------------------------------------------------------------------
 TASK 11 — Banco de dados global + compartilhar estatísticas anônimas
@@ -194,14 +232,6 @@ TASK 12 — Na busca automática: terminar fotos de álbuns antes de buscar gên
 Hoje a fila de buscas em background mistura capas e gêneros. Reorganizar a fila de prioridades:
 capas de álbum têm prioridade 1 (terminam todas primeiro), gêneros do Spotify têm prioridade 2.
 Ajuste no sistema de fila existente — sem nova busca, só reordenar.
-
----------------------------------------------------------------------
-TASK 13 — Nomes no gráfico de linhas: quebrar linha se ultrapassar a tela
----------------------------------------------------------------------
-No gráfico de Evolução, os labels das linhas aparecem na lateral direita. Se o nome de uma banda
-ultrapassar o limite da tela (ou do container), quebrar em até 2 linhas com word-break inteligente
-(nome composto: quebra no espaço; nome longo único: truncar com reticências + tooltip completo).
-Já existe lógica de flex-wrap — ajustar para também verificar overflow horizontal.
 
 ---------------------------------------------------------------------
 TASK 14 — Desfazer (undo) a última importação/edição
@@ -318,6 +348,7 @@ a cada versão do site. Comparar % de cobertura por gênero.
 
 ---------------------------------------------------------------------
 TASK 28 — Last.fm — popularidade real e tags de estilo
+❌ DESCARTADA: a API exige conta Pro paga.
 ---------------------------------------------------------------------
 Integrar Last.fm API (chave gratuita — tutoriar no assistente de credenciais). Para cada artista,
 buscar: contagem de ouvintes (listeners) e tags de estilo mais votadas. Card de Insight novo:
@@ -406,28 +437,6 @@ Sepultura foi uma fase intensa no começo."
 duração, gênero). Top 5 mais discrepantes ganham destaque: "estas faixas parecem vir de outra playlist."
 
 ---------------------------------------------------------------------
-TASK 35.5 — ESSE OU ESSE
----------------------------------------------------------------------
-Objetivo: minijogo de escolha binária contínua — aparecem dois itens e o usuário escolhe um;
-o escolhido se mantém e um novo desafiante aparece. Ao final, ranking por nº de vitórias.
-
-Comportamento:
-- Acessível via modal de Jogos (botão "Jogos" na barra de ferramentas).
-- Configuração:
-    • Tipo: Músicas | Bandas | Álbuns | Gêneros | Playlists (nunca misturar tipos)
-    • Rodadas: 10 | 20 | 50 | infinito
-    • Fonte: playlist inteira, filtro atual, ou etiqueta
-- Visual: dois cards grandes (capa 120px + nome + artista se música) centralizados. Clique ou
-  teclas ← → escolhem. Animação: escolhido desliza para o centro, descartado sai pela direita,
-  novo desafiante entra pela esquerda. Contador "X vitórias" abaixo do campeão atual.
-- Lógica: o campeão atual enfrenta um novo desafiante aleatório (sem repetir o mesmo par mais
-  de uma vez por sessão).
-- Tela final: podium top 3 com capa e contagem de vitórias.
-- Histórico: catalogo-musical:esse-ou-esse-history (últimas 10 sessões).
-Pronto quando: 50 rodadas sem repetir par, ranking correto, histórico salva,
-testado por CDP em 1300px e 420px.
-
----------------------------------------------------------------------
 TASK 36 — Smart Playlists / Regras Automáticas
 ---------------------------------------------------------------------
 Modal "Smart Playlist" na barra de ferramentas: interface de blocos de condição (Gênero É /
@@ -441,54 +450,6 @@ TASK 37 — Recomendações por Lacuna
 Card de Insights "O que você ainda não ouviu": baseado na cobertura de álbuns + no DNA da playlist
 (TASK 40), mostrar: "você tem 60% do discurso de Gojira — considere esses 3 álbuns que faltam"
 com capa e ano. Top 5 artistas com maior potencial inexplorado. Sem IA, sem rede.
-
----------------------------------------------------------------------
-TASK 38 — QUIZ DA PLAYLIST
----------------------------------------------------------------------
-Objetivo: modo quiz interativo com perguntas geradas a partir dos dados da própria playlist.
-
-Comportamento:
-- Botão "Quiz" na barra de ferramentas. Configuração inicial: dificuldade (Fácil/Médio/Difícil),
-  número de perguntas (5/10/20), categoria (Artistas / Álbuns / Anos / Gêneros / Aleatório).
-  Precisa de pelo menos 15 faixas.
-- Tipos de pergunta (100% baseados na playlist — sem API):
-    • "Qual álbum tem mais faixas na sua playlist?" [4 opções]
-    • "Em que ano foi lançado [álbum]?" [4 opções com variações]
-    • "Qual artista tem mais faixas na sua playlist?" [top 4 embaralhados]
-    • "Esta faixa é de qual álbum?" [faixa + 3 álbuns errados do mesmo artista]
-    • "Qual gênero domina a playlist?" [top 4 gêneros]
-    • "Qual faixa é mais longa?" [4 opções com durações próximas]
-    • "Quantas faixas [artista] tem na sua playlist?" [valor certo + 3 próximos]
-    • "Qual artista entrou primeiro na playlist?" [top 10, embaralhados]
-    • "Qual dos artistas abaixo você NÃO tem na playlist?" [3 da playlist + 1 real de fora]
-    • "Sua playlist tem mais faixas dos anos 80, 90, 2000 ou 2010s?"
-- UI: pergunta no centro, 4 botões (A/B/C/D), barra de timer (animação CSS), capa quando disponível.
-  Resposta certa → verde + confetti leve; errada → vermelho + revelar a certa. Teclas 1–4 e Enter.
-- Pontuação: acertos × bônus de velocidade. Badge (ouro/prata/bronze) salvo em catalogo-musical:quiz-best.
-Pronto quando: 10 tipos de pergunta gerados corretamente, timer funciona, pontuação salva, testado
-por CDP clicando rápido (< 1s entre perguntas) e com playlist pequena.
-
----------------------------------------------------------------------
-TASK 38.5 — MATA-MATA MUSICAL
----------------------------------------------------------------------
-Objetivo: minijogo de chaveamento tipo copa do mundo — itens se enfrentam em duelos eliminatórios
-e o usuário decide quem passa, chegando a uma campeã final.
-
-Comportamento:
-- Botão "Jogos" (ícone de troféu) na barra de ferramentas. Abre modal com lista de jogos disponíveis.
-- Configuração:
-    • Tipo: Músicas | Bandas | Álbuns | Gêneros | Playlists (nunca misturar tipos)
-    • Fonte: playlist inteira, filtro atual, ou etiqueta específica
-    • Tamanho da chave: 8 / 16 / 32 / 64 (auto: menor chave que caiba todos os itens)
-    • Posições sobrando: preencher com "byes" (passa direto para a próxima fase)
-- Visual: estilo copa do mundo — colunas de fases (Oitavas, Quartas, Semi, Final), confrontos
-  lado a lado com capa/thumbnail 48px + nome. Fase atual destacada; fases futuras mostram "?".
-- Interação: clicar no item vencedor avança o confronto. Animação de eliminação (fade out no perdedor).
-- Resultado final: tela de campeão com capa grande, nome e "histórico de vitórias" por fase.
-- Histórico: catalogo-musical:mata-mata-history (últimas 10 sessões: tipo, data, campeão).
-- Retomar: perguntar "Continuar a partida anterior?" ao reabrir o mata-mata do mesmo tipo.
-Pronto quando: chaveamento completo funciona do início ao fim, campeão aparece, histórico salva
-corretamente, testado por CDP 1300px e 420px.
 
 ---------------------------------------------------------------------
 TASK 39 — GERADOR DE SETLIST
@@ -514,52 +475,13 @@ Pronto quando: 3 configurações diferentes geram setlists diferentes e consiste
 de ±5%, exportar funciona, testado por CDP 1300px e 420px.
 
 ---------------------------------------------------------------------
-TASK 39.5 — MAIS MINIJOGOS E INSIGHTS DOS JOGOS
+TASK 40 — DNA MUSICAL — CARTÃO DE EXPORTAÇÃO
 ---------------------------------------------------------------------
-Objetivo: (A) novos minijogos usando os dados da playlist; (B) card de insights gerado a partir
-dos resultados acumulados de todos os jogos (TASK 35.5 e 38.5 incluídos).
-
-(A) Novos minijogos:
-- Ranking Personalizado: arrastar N itens do mesmo tipo para ordenar do favorito ao menos favorito
-  (lista única de 1 a N, sem tiers). Tipos: Músicas | Bandas | Álbuns | Gêneros | Playlists.
-  Estado salvo em catalogo-musical:ranking-pessoal.
-- Qual veio antes?: aparecem duas músicas/álbuns e o usuário chuta qual foi lançado primeiro.
-  Pontuação por acerto; no final mostra o placar. Salvo em catalogo-musical:quiz-datas-history.
-- Adivinhe o artista: mostrar a capa do álbum e o usuário digita o nome do artista (fuzzy match,
-  sem case). Timer opcional. Salvo em catalogo-musical:quiz-capa-history.
-
-(B) Insights dos jogos (card novo na aba Insights, visão simples):
-- "Suas favoritas de verdade": cruzar resultados do mata-mata e do esse-ou-esse para identificar
-  músicas/bandas que sempre ganham — comparar com as marcadas como favoritas (♥).
-- "Contradições": itens com ♥ favorito mas que sempre perdem nos jogos, ou sem ♥ que sempre vencem.
-- "Sua hierarquia real": top 5 de cada tipo pelos jogos acumulados.
-- Só aparece quando houver ao menos 3 sessões de jogo registradas.
-
-Regra universal para todos os jogos: NUNCA misturar tipos diferentes num mesmo jogo.
-Pronto quando: ao menos 2 novos minijogos funcionam, insights aparecem com dados de pelo menos
-3 sessões simuladas, regra de tipos é respeitada em todos os jogos.
-
----------------------------------------------------------------------
-TASK 40 — DNA MUSICAL (Radar + Score de Coesão)
----------------------------------------------------------------------
-Objetivo: gerar uma "assinatura visual" única da playlist — gráfico de teia com 8 dimensões e
-um score de coesão de 0 a 100, compartilhável como cartão.
-
-Comportamento:
-- Card novo "⬡ DNA Musical" na aba Painel (full-width). Gráfico de teia (spider/radar) em SVG puro
-  com 8 eixos (0 a 100):
-    1. Concentração de artistas — Herfindahl-Hirschman Index inverso
-    2. Amplitude temporal — dispersão dos anos de lançamento (desvio padrão normalizado)
-    3. Diversidade de gêneros — quantos gêneros-raiz distintos / total possível
-    4. Fator épico — % de faixas > 5 min
-    5. Peso explícito — % de faixas explícitas (ou 50 se sem dados)
-    6. Equilíbrio álbum/single — 100 = tudo álbum; 0 = tudo single
-    7. Ritmo de descoberta — coeficiente de variação do espaçamento entre artistas novos
-    8. Fidelidade ao topo — % das faixas do top 3 artistas
-- Score de coesão: média ponderada das 8 dimensões; aparece no centro do radar e no KPI hero.
-- Respeita os filtros do painel.
-- Exportar como cartão: novo cartão "DNA Musical" em js/cartoes.js (radar em canvas).
-Pronto quando: 8 eixos calculados corretamente verificados à mão, score estável, cartão exportável.
+O card de radar DNA Musical já existe no painel. O que falta:
+- Adicionar o cartão "DNA Musical" em js/cartoes.js (radar em canvas), compatível com os
+  formatos e temas existentes (vertical 1080x1350 e horizontal 1920x1080).
+- Conferir se falta o Score de coesão exibido no KPI hero e nos Insights.
+Pronto quando: botão Cartões exporta o radar como PNG nos formatos existentes.
 
 ---------------------------------------------------------------------
 TASK 41 — MAPA MUNDIAL DAS BANDAS
@@ -634,7 +556,7 @@ Comportamento:
     • Toggle "Pública / Privada" (padrão: privada)
     • Preview: "X faixas selecionadas"
 - Fluxo:
-    1. POST /v1/users/{userId}/playlists → cria a playlist
+    1. POST /v1/me/playlists → cria a playlist
     2. POST /v1/playlists/{id}/items com as URIs das músicas em lotes de 100
     3. Toast de sucesso com link para abrir no Spotify
 - Faixa sem ID do Spotify: avisar quantas serão ignoradas antes de confirmar.
@@ -660,6 +582,7 @@ clicar na barra filtra, testado por CDP 1300px e 420px.
 
 ---------------------------------------------------------------------
 TASK 46 — PRÉVIA DE 30S + MINI PLAYER FLUTUANTE
+⛔ PARADA: regras do Spotify e da Apple.
 ---------------------------------------------------------------------
 Objetivo: tocar a prévia de 30 segundos de cada música direto no Dashbeat via previewUrl da
 Apple Music (sem login, sem custo de API).
@@ -710,6 +633,7 @@ Pronto quando: números batem com contagens feitas à mão, troca A↔B inverte 
 
 ---------------------------------------------------------------------
 TASK 53 — PRÉVIA DE ÁUDIO NOS TRATAMENTOS DE SAÚDE (duplicatas e covers)
+⛔ PARADA: regras do Spotify e da Apple.
 ---------------------------------------------------------------------
 Objetivo: nas telas de tratamento de saúde (duplicatas, covers e grupos similares), o usuário
 pode ouvir 30 segundos de cada música antes de decidir o que fazer.
@@ -744,7 +668,6 @@ O que fazer:
 Critérios de conclusão: card aparece quando há dados suficientes; contagem bate com "Tratados";
 testado com dados mistos (string legada + objeto novo).
 
-
 ---------------------------------------------------------------------
 TASK 55 — SYNC DE TIERS VIA CONTA SPOTIFY
 ---------------------------------------------------------------------
@@ -757,11 +680,258 @@ de outros usuários. Implementar somente quando a infra de banco de dados estive
 disponível (ver TASK 11).
 
 ---------------------------------------------------------------------
-TASK 64 — BUG: PILL "NOW PLAYING" SE SOLTA AO TROCAR DE MÚSICA
+TASK 66 — AUTO-ATIVAR BUSCA DE GÊNERO AO ANALISAR PLAYLIST
+⛔ PARADA. A classificação atual continua igual.
 ---------------------------------------------------------------------
-Toda vez que uma música troca, o componente "Now Playing" (pill flutuante) é
-recriado e perde a posição fixa, ficando solto na tela. Preservar a posição e
-o estado do pill entre trocas de música sem recriar o elemento do zero.
+Quando o usuário adicionar músicas e abrir a análise no painel, verificar
+automaticamente se há faixas sem gênero e (consultando o banco compartilhado
+primeiro) iniciar a classificação por IA sem exigir clique manual em "Gênero IA".
+
+=====================================================================
+ETAPA 4 — OUTRAS NOVIDADES
+=====================================================================
+
+---------------------------------------------------------------------
+TASK 67 — COMPARAR MEU GOSTO COM O DE UM AMIGO
+---------------------------------------------------------------------
+Objetivo: o usuário cola o TXT exportado de um amigo e o site gera uma comparação completa
+de gostos musicais, sem precisar de servidor.
+
+Comportamento:
+- Botão "Comparar com amigo" na barra de ferramentas. Abre modal com área de colagem do TXT.
+- Métricas: nota de compatibilidade de 0–100 (explicada por critérios); bandas em comum;
+  músicas exatamente iguais; gêneros compartilhados; o que só cada um tem; sugestões cruzadas
+  ("você vai curtir X do catálogo do amigo").
+- Sem enviar dados a servidor — tudo local, o TXT do amigo não sai do browser.
+- Gerar cartão "Compatibilidade Musical" exportável em js/cartoes.js.
+Pronto quando: nota calculada corretamente, sugestões fazem sentido com os dados reais,
+cartão exportável, testado por CDP com dois TXTs reais.
+
+---------------------------------------------------------------------
+TASK 68 — DATA REAL EM QUE CADA MÚSICA FOI ADICIONADA
+---------------------------------------------------------------------
+Objetivo: usar o campo added_at (timestamp ISO 8601) que o Spotify retorna ao importar de
+"Minhas Playlists" para enriquecer o histórico de adições.
+
+Comportamento:
+- Ao importar via "Minhas Playlists", guardar added_at em mapa separado por ID de faixa
+  (catalogo-musical:added-at) — sem mexer no STORE_KEY existente.
+- Calendário de adições: card novo "Quando você adicionou" com heatmap mensal (tipo GitHub).
+- "Neste dia, há N anos": se hoje for aniversário de adição de alguma faixa, exibir chip no topo.
+- Meses mais ativos: ranking dos meses com mais adições.
+Pronto quando: 10 datas batem com a coluna "Adicionada em" do Spotify, heatmap renderiza
+corretamente, chip de aniversário aparece (simular data via CDP).
+
+---------------------------------------------------------------------
+TASK 69 — HISTÓRICO COMPLETO, PARTE 2: LER E ANALISAR O ARQUIVO
+---------------------------------------------------------------------
+Objetivo: após o usuário pedir e receber o arquivo de histórico completo do Spotify (GDPR),
+importar e analisar os dados de escuta (cada reprodução, data, hora, faixa).
+
+Comportamento:
+- Aceitar o ZIP inteiro exportado pelo Spotify, além de arquivos JSON individuais
+  (StreamingHistory*.json, endsong_*.json, Streaming_History_Audio_*.json).
+- Parsear os campos: ts (timestamp), master_metadata_track_name, master_metadata_album_artist_name,
+  ms_played. Faixas com ms_played < 30000 não contam como reprodução, mas contam para o card
+  "mais puladas" — NÃO descartar.
+- Descartar campos de IP e nome de usuário; não armazenar dados pessoais desnecessários.
+- Processar em Web Worker (não travar a UI). Armazenar em IndexedDB (catalogo-musical:history-raw).
+- Exibir "Dados até DD/MM/AAAA" com base no timestamp mais recente do arquivo.
+- Ao importar um arquivo novo: juntar com os dados existentes sem duplicar registros (mesma
+  combinação ts + faixa + artista = mesmo evento).
+- Botão "Apagar histórico" com confirmação, que limpa o IndexedDB.
+- Nunca usar o nome "Wrapped" em nenhum texto do site.
+- Cards novos a partir do histórico:
+    • "Sua trilha sonora por ano": top 5 músicas e artistas de cada ano disponível.
+    • "Horário de pico": heatmap de dia da semana × hora do dia.
+    • "Suas maratonas": dias em que você ouviu mais de 4h seguidas.
+    • "Faixas abandonadas": músicas sempre puladas antes de 30s.
+    • "Redescobertos": músicas com gap de > 1 ano entre escutas.
+- Cruzar com a playlist ativa: "destas N músicas da sua playlist, você ouviu X vezes no total."
+Pronto quando: arquivo da playlist de exemplo processado, cards renderizam sem erro,
+cruzamento com playlist funciona, testado por CDP.
+
+=====================================================================
+ETAPA 3 — JOGOS
+=====================================================================
+
+---------------------------------------------------------------------
+TASK 39.5 — MAIS MINIJOGOS E INSIGHTS DOS JOGOS
+---------------------------------------------------------------------
+Objetivo: (A) novos minijogos usando os dados da playlist; (B) card de insights gerado a partir
+dos resultados acumulados de todos os jogos (TASK 35.5 e 38.5 incluídos).
+
+(A) Novos minijogos:
+- Ranking Personalizado: arrastar N itens do mesmo tipo para ordenar do favorito ao menos favorito
+  (lista única de 1 a N, sem tiers). Tipos: Músicas | Bandas | Álbuns | Gêneros | Playlists.
+  Estado salvo em catalogo-musical:ranking-pessoal.
+- Qual veio antes?: aparecem duas músicas/álbuns e o usuário chuta qual foi lançado primeiro.
+  Pontuação por acerto; no final mostra o placar. Salvo em catalogo-musical:quiz-datas-history.
+- Adivinhe o artista: mostrar a capa do álbum e o usuário digita o nome do artista (fuzzy match,
+  sem case). Timer opcional. Salvo em catalogo-musical:quiz-capa-history.
+
+(B) Insights dos jogos (card novo na aba Insights, visão simples):
+- "Suas favoritas de verdade": cruzar resultados do mata-mata e do esse-ou-esse para identificar
+  músicas/bandas que sempre ganham — comparar com as marcadas como favoritas (♥).
+- "Contradições": itens com ♥ favorito mas que sempre perdem nos jogos, ou sem ♥ que sempre vencem.
+- "Sua hierarquia real": top 5 de cada tipo pelos jogos acumulados.
+- Só aparece quando houver ao menos 3 sessões de jogo registradas.
+
+Regra universal para todos os jogos: NUNCA misturar tipos diferentes num mesmo jogo.
+Pronto quando: ao menos 2 novos minijogos funcionam, insights aparecem com dados de pelo menos
+3 sessões simuladas, regra de tipos é respeitada em todos os jogos.
+
+---------------------------------------------------------------------
+TASK 38 — QUIZ DA PLAYLIST
+---------------------------------------------------------------------
+Objetivo: modo quiz interativo com perguntas geradas a partir dos dados da própria playlist.
+
+Comportamento:
+- Botão "Quiz" na barra de ferramentas. Configuração inicial: dificuldade (Fácil/Médio/Difícil),
+  número de perguntas (5/10/20), categoria (Artistas / Álbuns / Anos / Gêneros / Aleatório).
+  Precisa de pelo menos 15 faixas.
+- Tipos de pergunta (100% baseados na playlist — sem API):
+    • "Qual álbum tem mais faixas na sua playlist?" [4 opções]
+    • "Em que ano foi lançado [álbum]?" [4 opções com variações]
+    • "Qual artista tem mais faixas na sua playlist?" [top 4 embaralhados]
+    • "Esta faixa é de qual álbum?" [faixa + 3 álbuns errados do mesmo artista]
+    • "Qual gênero domina a playlist?" [top 4 gêneros]
+    • "Qual faixa é mais longa?" [4 opções com durações próximas]
+    • "Quantas faixas [artista] tem na sua playlist?" [valor certo + 3 próximos]
+    • "Qual artista entrou primeiro na playlist?" [top 10, embaralhados]
+    • "Qual dos artistas abaixo você NÃO tem na playlist?" [3 da playlist + 1 real de fora]
+    • "Sua playlist tem mais faixas dos anos 80, 90, 2000 ou 2010s?"
+- UI: pergunta no centro, 4 botões (A/B/C/D), barra de timer (animação CSS), capa quando disponível.
+  Resposta certa → verde + confetti leve; errada → vermelho + revelar a certa. Teclas 1–4 e Enter.
+- Pontuação: acertos × bônus de velocidade. Badge (ouro/prata/bronze) salvo em catalogo-musical:quiz-best.
+Pronto quando: 10 tipos de pergunta gerados corretamente, timer funciona, pontuação salva, testado
+por CDP clicando rápido (< 1s entre perguntas) e com playlist pequena.
+
+---------------------------------------------------------------------
+TASK 35.5 — ESSE OU ESSE
+---------------------------------------------------------------------
+Objetivo: minijogo de escolha binária contínua — aparecem dois itens e o usuário escolhe um;
+o escolhido se mantém e um novo desafiante aparece. Ao final, ranking por nº de vitórias.
+
+Comportamento:
+- Acessível via modal de Jogos (botão "Jogos" na barra de ferramentas).
+- Configuração:
+    • Tipo: Músicas | Bandas | Álbuns | Gêneros | Playlists (nunca misturar tipos)
+    • Rodadas: 10 | 20 | 50 | infinito
+    • Fonte: playlist inteira, filtro atual, ou etiqueta
+- Visual: dois cards grandes (capa 120px + nome + artista se música) centralizados. Clique ou
+  teclas ← → escolhem. Animação: escolhido desliza para o centro, descartado sai pela direita,
+  novo desafiante entra pela esquerda. Contador "X vitórias" abaixo do campeão atual.
+- Lógica: o campeão atual enfrenta um novo desafiante aleatório (sem repetir o mesmo par mais
+  de uma vez por sessão).
+- Tela final: podium top 3 com capa e contagem de vitórias.
+- Histórico: catalogo-musical:esse-ou-esse-history (últimas 10 sessões).
+Pronto quando: 50 rodadas sem repetir par, ranking correto, histórico salva,
+testado por CDP em 1300px e 420px.
+
+---------------------------------------------------------------------
+TASK 38.5 — MATA-MATA MUSICAL
+---------------------------------------------------------------------
+Objetivo: minijogo de chaveamento tipo copa do mundo — itens se enfrentam em duelos eliminatórios
+e o usuário decide quem passa, chegando a uma campeã final.
+
+Comportamento:
+- Botão "Jogos" (ícone de troféu) na barra de ferramentas. Abre modal com lista de jogos disponíveis.
+- Configuração:
+    • Tipo: Músicas | Bandas | Álbuns | Gêneros | Playlists (nunca misturar tipos)
+    • Fonte: playlist inteira, filtro atual, ou etiqueta específica
+    • Tamanho da chave: 8 / 16 / 32 / 64 (auto: menor chave que caiba todos os itens)
+    • Posições sobrando: preencher com "byes" (passa direto para a próxima fase)
+- Visual: estilo copa do mundo — colunas de fases (Oitavas, Quartas, Semi, Final), confrontos
+  lado a lado com capa/thumbnail 48px + nome. Fase atual destacada; fases futuras mostram "?".
+- Interação: clicar no item vencedor avança o confronto. Animação de eliminação (fade out no perdedor).
+- Resultado final: tela de campeão com capa grande, nome e "histórico de vitórias" por fase.
+- Histórico: catalogo-musical:mata-mata-history (últimas 10 sessões: tipo, data, campeão).
+- Retomar: perguntar "Continuar a partida anterior?" ao reabrir o mata-mata do mesmo tipo.
+Pronto quando: chaveamento completo funciona do início ao fim, campeão aparece, histórico salva
+corretamente, testado por CDP 1300px e 420px.
+
+---------------------------------------------------------------------
+TASK 70 — JOGOS MUSICAIS
+---------------------------------------------------------------------
+ANTES DE COMEÇAR, DISCUTIR COMIGO onde os jogos vão ficar. Não decidir sozinho.
+- Opção A (recomendada): site separado, sem API nem dados do Spotify, com pacotes
+  prontos ou bandas digitadas, usando MusicBrainz e Cover Art Archive. As páginas em
+  lui13h.github.io dividem o localStorage: usar prefixo próprio e nunca ler
+  "catalogo-musical:*".
+- Opção B: dentro do Dashbeat, com a playlist. Contraria a política do Spotify
+  (seção III.2), mesmo com poucos usuários.
+- Só depois decidir a interface: aba, botão, página ou modal, e onde ficam os
+  recordes.
+Ordem: Mata-mata (38.5), Esse ou Esse (35.5), Quiz (38) e os outros (39.5).
+Primeira entrega: só o Mata-mata, do início ao campeão, em 1300px e 420px.
+
+=====================================================================
+ETAPA 2 — PREPARAR O HISTÓRICO
+=====================================================================
+
+---------------------------------------------------------------------
+TASK 71 — HISTÓRICO COMPLETO, PARTE 1: ENSINAR A PEDIR O ARQUIVO
+---------------------------------------------------------------------
+Objetivo: guiar o usuário para solicitar o histórico completo de escutas ao Spotify via GDPR
+(arquivo que chega por e-mail em até 30 dias) e explicar o que fazer quando chegar.
+
+Comportamento:
+- Botão "Minha vida musical" na toolbar (não "Histórico" — já existe "Meu Top"; usar nome diferente
+  para não confundir). Abre uma view SPA (slide-up, hash #historico).
+- Aviso "Em breve" visível no painel desde o início, que pode ser fechado e não volta.
+- Passo 1: explicar o que é o arquivo (StreamingHistory*.json / endsong_*.json), o que contém
+  e o que é possível fazer com ele no Dashbeat.
+- Passo 2: tutorial em 4 passos com prints (ou GIF) mostrando onde clicar no Spotify:
+    Privacy → Download your data → Extended streaming history → Request data.
+    Destacar que deve ser o histórico ESTENDIDO; pedir para confirmar pelo e-mail de confirmação
+    e verificar a pasta de spam.
+- Passo 3: aviso de que leva até 30 dias; dois botões:
+    • "Já pedi" — salva a data em catalogo-musical:history-requested e mostra "há X dias".
+      Se a data foi há > 30 dias, sugerir pedir de novo.
+    • "Já recebi" — instrui a guardar o ZIP com segurança (não descompactar ainda).
+- Passo 4: prévia do painel com dados INVENTADOS, claramente marcada como "Exemplo — seus dados
+  aparecerão aqui quando você importar o arquivo". Sem envio nem leitura de arquivo nesta task.
+- Passo 5: quando o arquivo chegar, botão "Tenho o arquivo" leva para o upload (TASK 69).
+Pronto quando: tutorial renderiza sem erro, data do pedido salva e recuperada corretamente,
+prévia com dados inventados aparece, testado por CDP em 1300px e 420px.
+
+=====================================================================
+ETAPA 1 — CONSERTOS   ← MAIS URGENTE: trabalhe de baixo pra cima
+=====================================================================
+
+---------------------------------------------------------------------
+TASK 1 — Footer mais transparente
+---------------------------------------------------------------------
+Ajuste visual puro: aumentar a transparência do footer do site para que se integre melhor ao fundo
+escuro. Sem mexer em conteúdo, só em CSS (opacity, background-color, backdrop-filter).
+
+---------------------------------------------------------------------
+TASK 2 — Diminuir tamanho do card "O trecho mais fértil"
+---------------------------------------------------------------------
+O card de Insights "O trecho mais fértil" está muito comprido por listar muitas bandas.
+Reduzir para mostrar no máximo 4 bandas do trecho, escondendo o resto atrás de um "ver mais".
+
+---------------------------------------------------------------------
+TASK 3 — Diminuir altura do card 05 · Perfil
+---------------------------------------------------------------------
+Reduzir o card 05 · Perfil para mostrar apenas 3 itens nos rankings (músicas mais longas, artistas)
+em vez de 4. Ajuste simples de constante ou CSS.
+
+---------------------------------------------------------------------
+TASK 8 — Mudança visual mais sutil ao filtrar banda no gráfico de quadrados
+---------------------------------------------------------------------
+Quando o usuário filtra por banda, o bloco dela no gráfico de quadrados fica coberto por um
+quadrado verde sólido. Substituir por: borda verde brilhante + leve sobreposição translúcida
+(rgba ~20% opacidade) para não tampar a foto da banda. Os outros blocos escurecem levemente.
+
+---------------------------------------------------------------------
+TASK 13 — Nomes no gráfico de linhas: quebrar linha se ultrapassar a tela
+---------------------------------------------------------------------
+No gráfico de Evolução, os labels das linhas aparecem na lateral direita. Se o nome de uma banda
+ultrapassar o limite da tela (ou do container), quebrar em até 2 linhas com word-break inteligente
+(nome composto: quebra no espaço; nome longo único: truncar com reticências + tooltip completo).
+Já existe lógica de flex-wrap — ajustar para também verificar overflow horizontal.
 
 ---------------------------------------------------------------------
 TASK 65 — REFATORAR FASES DE DOMINÂNCIA NO MODO GÊNERO
@@ -772,8 +942,61 @@ Revisar os parâmetros do algoritmo (minPct, spanLg, spanSm, floor em phaseCfg)
 para o modo gênero, tornando as fases mais esparsas e significativas.
 
 ---------------------------------------------------------------------
-TASK 66 — AUTO-ATIVAR BUSCA DE GÊNERO AO ANALISAR PLAYLIST
+TASK 72 — MENU E CONTROLES MAIS LIMPOS
 ---------------------------------------------------------------------
-Quando o usuário adicionar músicas e abrir a análise no painel, verificar
-automaticamente se há faixas sem gênero e (consultando o banco compartilhado
-primeiro) iniciar a classificação por IA sem exigir clique manual em "Gênero IA".
+- Quase todo card repete velocidade (que é global), "Animar" e "Limpar filtros".
+  Velocidade só na máquina do tempo e no cabeçalho fixo; "Animar" como ícone com
+  aria-label; "Limpar filtros" num lugar só.
+- O "Limpar filtros" azul destoa do tema e faz o cabeçalho fixo passar para duas
+  linhas em 1150px. Usar as cores do tema e manter uma linha.
+- Agrupar o menu em Analisar, Criar, Compartilhar e Ajustes, com descrição curta.
+- Não remover nenhuma função sem me perguntar.
+Pronto quando: os controles de cada card cabem em uma linha em 1150px.
+
+---------------------------------------------------------------------
+TASK 73 — ACABAMENTO VISUAL
+---------------------------------------------------------------------
+- "Artistas únicos" e "Duração média" são cards altos quase vazios: colocar um mini
+  gráfico ou reduzir a altura.
+- Card 05: magenta, laranja e amarelo destoam do tema; derivar de --h. Trocar a
+  rolagem interna, que esconde "Explícitas", por "ver mais". Fazer com a TASK 3.
+- "A playlist em partes": o 7º bloco sobra sozinho na última linha.
+- Insights simples: trocar "Leitura executiva" por linguagem natural e destacar os 2
+  números mais curiosos, em vez de 8 blocos iguais.
+Pronto quando: comparado antes e depois em 1300, 1150, 867 e 420px.
+
+---------------------------------------------------------------------
+TASK 74 — LEGIBILIDADE E NÚMEROS
+---------------------------------------------------------------------
+- Há centenas de textos entre 9 e 11,5px. Mínimo de 12px em textos e 11px em
+  rótulos de gráfico.
+- Contraste baixo no cinza-rosado secundário (cerca de 4,2:1) e no nome da playlist
+  no topo (cerca de 2,7:1). Mínimo de 4,5:1 em qualquer cor do site.
+- Os Insights usam ponto decimal (29.72%) e o Painel usa vírgula (14,7%): usar
+  vírgula em tudo, com no máximo 1 casa.
+- O card 05 usa só 220 de 563 faixas e mostra "99% de álbuns": informar a base ao
+  lado de cada número parcial, também no DNA e nos Insights.
+Pronto quando: medido em vermelho, verde, azul e amarelo, e em 420px.
+
+---------------------------------------------------------------------
+TASK 64 — BUG: PILL "NOW PLAYING" SE SOLTA AO TROCAR DE MÚSICA
+---------------------------------------------------------------------
+Toda vez que uma música troca, o componente "Now Playing" (pill flutuante) é
+recriado e perde a posição fixa, ficando solto na tela. Preservar a posição e
+o estado do pill entre trocas de música sem recriar o elemento do zero.
+
+---------------------------------------------------------------------
+✅ TASK 75 — BUG: POSIÇÃO # ERRADA NA EVOLUÇÃO E NOS INSIGHTS
+---------------------------------------------------------------------
+- O eixo X do card 09 (Evolução) mostra #268, #4, #390, #448, #565, fora de ordem.
+- Nos Insights técnicos, no card de descoberta de artistas, há trechos invertidos:
+  #410–#262 e #384–#145.
+- Causa provável: usa t.n (catálogo) em vez de t._rn (posição na playlist ativa),
+  como no bug já corrigido na máquina do tempo (TASK 61). Confirmar antes de mexer.
+- Conferir todos os lugares que exibem "#".
+- O rodapé diz 565 faixas e o topo 563: descobrir por quê e, se forem coisas
+  diferentes, rotular "catálogo" e "playlist".
+- Conferir se alguma chave do Gemini está no repositório ou no histórico do Git. Se
+  achar, me avisar na hora, sem mostrar a chave.
+Pronto quando: o eixo vai de #1 a #563 em ordem, nenhum trecho fica invertido e
+funciona com e sem filtro.
