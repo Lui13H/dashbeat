@@ -90,7 +90,7 @@ Regras valem para TODAS as tasks abaixo:
 
 ---------------------------------------------------------------------
 ORDEM DE TRABALHO (do mais urgente para o menos urgente)
-  ETAPA 1 · CONSERTOS ............. 74 → 73 → 72 → 65 → 13 → 8 → 3 → 2 → 1
+  ETAPA 1 · CONSERTOS ............. 74A → 74B → 73 → 72 → 65 → 13 → 8 → 3 → 2 → 1
   ETAPA 2 · PREPARAR O HISTÓRICO .. 71
   ETAPA 3 · JOGOS ................. 70 (discutir primeiro) → 38.5 → 35.5 → 38 → 39.5
   ETAPA 4 · OUTRAS NOVIDADES ...... 69 → 68 → 67
@@ -967,16 +967,30 @@ TASK 73 — ACABAMENTO VISUAL
 Pronto quando: comparado antes e depois em 1300, 1150, 867 e 420px.
 
 ---------------------------------------------------------------------
-TASK 74 — LEGIBILIDADE E NÚMEROS
+TASK 74A — LEGIBILIDADE E NÚMEROS · PARTE A: DADOS QUE FALTAM
 ---------------------------------------------------------------------
-- Há centenas de textos entre 9 e 11,5px. Mínimo de 12px em textos e 11px em
-  rótulos de gráfico.
-- Contraste baixo no cinza-rosado secundário (cerca de 4,2:1) e no nome da playlist
-  no topo (cerca de 2,7:1). Mínimo de 4,5:1 em qualquer cor do site.
-- Os Insights usam ponto decimal (29.72%) e o Painel usa vírgula (14,7%): usar
-  vírgula em tudo, com no máximo 1 casa.
-- O card 05 usa só 220 de 563 faixas e mostra "99% de álbuns": informar a base ao
-  lado de cada número parcial, também no DNA e nos Insights.
+- npmAddMissingToCatalog() gravava m incompleto {id, uri, tn, tt}; faltavam x, ty e aid.
+- needsUpdate() não reconhecia t.m parcial (com id mas sem x); essas 343 faixas
+  nunca apareciam no fluxo de "Atualizar dados".
+- spotifyMeta() gravava x:0 mesmo quando explicit era undefined; corrigido para só
+  gravar x quando for boolean.
+- npmBackfillPartialMeta(tracks): ao "Analisar no Painel", usa os objetos Spotify já
+  carregados, preenche só campos ausentes, recalcula extraProps, verifica integridade
+  e salva o catálogo completo.
+- Nota "Dica: X músicas têm dados parciais…" exibida no modal "Atualizar dados".
+- "Com base em X de Y faixas" aparece nos 4 pontos quando MT < T.
+Pronto quando: "As Melhores" analisada → 563 com x, ty e aid; catálogo com 565.
+
+TASK 74B — LEGIBILIDADE E NÚMEROS · PARTE B: VISUAL
+---------------------------------------------------------------------
+- Textos abaixo de 12px → 12px; rótulos de gráfico abaixo de 11px → 11px.
+- --ink-3: hsl(var(--h), 14%, 56%) (era 50%; mínimo 4,5:1).
+- --accent-text: hsl(var(--h), 60%, 70%) para nome da playlist no topo.
+- Porcentagens com pct() em vez de toFixed(2) (vírgula, 1 casa).
+- .cov-b-nm e .cov-b-cnt (9 → 11px): nome a 2 linhas com reticências + title completo.
+- Gráfico de anos: conferir se rótulos em 11px se encostam.
+- DNA: aumentar viewBox ou espaço dos rótulos para 11px.
+Nenhuma cor fixa: todas usam hsl(var(--h), ...). Testar com seletor de cor e "Cor automática das capas".
 Pronto quando: medido em vermelho, verde, azul e amarelo, e em 420px.
 
 ---------------------------------------------------------------------

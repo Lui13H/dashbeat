@@ -2679,9 +2679,11 @@ function renderDNA(){
   const h = +(getComputedStyle(document.documentElement).getPropertyValue('--h').trim()) || 153;
   const cardEl = document.getElementById('card-dna');
   if (!R.length){ el.innerHTML = ''; if (cardEl) cardEl.classList.remove('dna-single'); return; }
+  const withMeta = R.filter(hasMeta).length;
+  const dnaNote = withMeta < R.length ? `<p class="muted" style="margin-top:8px;font-size:12px">— = dado ausente · com base em ${nf(withMeta)} de ${faixas(R.length)}</p>` : "";
   if (!CHI || CHI.length < 2 || R.length < 25){
     if (cardEl) cardEl.classList.add('dna-single');
-    el.innerHTML = _dnaSvg(R, h, h, 'Toda a playlist');
+    el.innerHTML = _dnaSvg(R, h, h, 'Toda a playlist') + dnaNote;
     return;
   }
   if (cardEl) cardEl.classList.remove('dna-single');
@@ -2698,7 +2700,7 @@ function renderDNA(){
     const name = idx === 0 ? '1ª metade' : '2ª metade';
     return _dnaSvg(subset, h, hc, name);
   });
-  el.innerHTML = `<div class="dna-halves">${panels.join('<div class="dna-sep"></div>')}</div>`;
+  el.innerHTML = `<div class="dna-halves">${panels.join('<div class="dna-sep"></div>')}</div>` + dnaNote;
 }
 function profStack(title, big, segs, total){
   const on = segs.filter(s => s[0] > 0);
@@ -5650,7 +5652,8 @@ async function spotifyToken(id, secret){
 /* tudo isso já vem na mesma resposta da faixa/álbum — guardar não custa pedido nenhum.
    */
 function spotifyMeta(t, album){
-  const m = {x: t.explicit ? 1 : 0};
+  const m = {};
+  if (typeof t.explicit === 'boolean') m.x = t.explicit ? 1 : 0;
   if (album && album.album_type) m.ty = album.album_type;
   if (t.track_number) m.tn = t.track_number;
   if (album && album.total_tracks) m.tt = album.total_tracks;
@@ -6105,7 +6108,8 @@ function pickTrack(items, title, artist){
 /* música que já tem os dados do Spotify mas não guardou o ID da faixa (importada antes de o site guardar o link):
    o ID é o que faz um link colado bater com ela depois (ex.: "Consertar ordem da playlist") */
 const needsLink = t => !!t.m && t.m.x !== undefined && !t.m.id && t.artist !== NI && !!t.title;
-const needsUpdate = t => (!t.m && t.artist !== NI && !!t.title) || needsLink(t);
+const needsMeta = t => !!t.m && !!t.m.id && t.m.x === undefined && t.artist !== NI;
+const needsUpdate = t => (!t.m && t.artist !== NI && !!t.title) || needsLink(t) || needsMeta(t);
 // ID já conhecido pelo cache de faixas (título + artista principal): recupera sem gastar busca
 function cachedIdFor(t, idx){ return idx.get(ownKey(t.title, t.artist)) || null; }
 function cacheKeyIndex(){
@@ -6129,6 +6133,7 @@ function openDataUpdate(){
   foot.innerHTML = `<span class="sp"></span><button class="gbtn" type="button" data-c>Cancelar</button><button class="pbtn" type="button" data-go autofocus>Atualizar dados</button>`;
   const md = openModal({title: "Atualizar dados das músicas", body, foot, size: "sm"});
   const total = () => todo.length + (useGenre ? ga : 0);
+  const metaCount = tracks.filter(needsMeta).length;
   const drawConfirm = () => {
     body.innerHTML = `<div class="confirm">
       <p>Vamos buscar no Spotify o que falta nas suas músicas (explícita, single ou álbum${ga ? " e gênero" : ""}).</p>
@@ -6138,6 +6143,7 @@ function openDataUpdate(){
         ${ga ? `<label class="chk"><input type="checkbox" id="du-genre" ${useGenre ? "checked" : ""}><span><b>${nf(ga)}</b> artista${ga > 1 ? "s" : ""} sem gênero · <strong>1 busca por artista</strong></span></label>` : ""}
       </div>
       <p>Total: <strong id="du-total">${nf(total())} busca${total() === 1 ? "" : "s"}</strong>. Cada uma conta no limite do Spotify, igual a importar uma música.</p>
+      ${metaCount ? `<p class="muted">Dica: <b>${nf(metaCount)}</b> música${metaCount > 1 ? 's têm' : ' tem'} dados parciais. Se estiverem em uma playlist do Spotify, clique em "Analisar no Painel" nela para completar sem gastar buscas.</p>` : ""}
       <p><button type="button" class="lnk" id="du-list" style="padding:0">Ver as ${faixas(incomplete.length)} com dados faltando</button></p>
       <p class="muted">Se o Spotify pedir uma pausa longa, o que já veio fica salvo e dá pra continuar depois.</p></div>`;
     const cb = body.querySelector("#du-genre");
@@ -9749,6 +9755,8 @@ function openExampleNotice(){
 
   const NPM_MIN_ANALYZE = 10;
 
+  const _catalogRowFrom = t => { const alb = t.albumRaw === NI ? '' : t.albumRaw; const r = [t.n, t.title, t.artistRaw, alb, t.sec, t.dateRaw]; if (t.m){ const {p, ...rest} = t.m; r.push(rest); } return r; };
+
   function npmAddMissingToCatalog(spotifyTracks){
     // usa sempre o catálogo completo — se estiver em modo playlist, _savedCatalog.T é a fonte correta
     const baseT = (_savedCatalog && _savedCatalog.T) || T;
@@ -9762,7 +9770,7 @@ function openExampleNotice(){
       const album = track.album ? (track.album.name || '') : '';
       const dateRaw = track.album ? (track.album.release_date || '') : '';
       const sec = Math.round((track.duration_ms || 0) / 1000);
-      const m = {id: track.id, uri: track.uri || '', tn: track.track_number || 0, tt: track.album ? (track.album.total_tracks || 0) : 0};
+      const m = {...spotifyMeta(track, track.album), uri: track.uri || ''};
       if (!_mGS.has(a)) _mGS.set(a, genresOf(a));
       if (!_mGE.has(a)) _mGE.set(a, shownGenres(a));
       const gs = _mGS.get(a), ge = _mGE.get(a);
@@ -9795,9 +9803,64 @@ function openExampleNotice(){
       _activeByPl = BY_PLAYLIST; NN = BY_PLAYLIST.length;
     }
     // persiste o catálogo completo com as novas faixas
-    const rowFrom = t => { const alb = t.albumRaw === NI ? '' : t.albumRaw; const r = [t.n, t.title, t.artistRaw, alb, t.sec, t.dateRaw]; if (t.m){ const {p, ...rest} = t.m; r.push(rest); } return r; };
-    writeStore({rows: [...baseT].sort((a, b) => a.n - b.n).map(rowFrom), updated: Date.now()});
+    writeStore({rows: [...baseT].sort((a, b) => a.n - b.n).map(_catalogRowFrom), updated: Date.now()});
     return missing.length;
+  }
+
+  function npmBackfillPartialMeta(tracks){
+    const baseT = (_savedCatalog && _savedCatalog.T) || T;
+    const trackMap = new Map(tracks.filter(t => t.id).map(t => [t.id, t]));
+    const toFill = baseT.filter(t => t.m && t.m.id && t.m.x === undefined);
+    if (!toFill.length) return 0;
+
+    let changed = 0;
+    for (const t of toFill){
+      const src = trackMap.get(t.m.id);
+      if (!src) continue;
+      const nm = spotifyMeta(src, src.album);
+      let updated = false;
+      for (const [k, v] of Object.entries(nm)){
+        if (t.m[k] === undefined){ t.m[k] = v; updated = true; }
+      }
+      if (updated){ const p = extraProps(t.m, t.ge); t.ex = p.ex; t.ty = p.ty; changed++; }
+    }
+    if (!changed) return 0;
+
+    // verificação de segurança antes de salvar
+    const before = readStore();
+    const beforeRows = before ? before.rows : null;
+    const afterRows = [...baseT].sort((a, b) => a.n - b.n).map(_catalogRowFrom);
+    if (beforeRows){
+      if (afterRows.length !== beforeRows.length){
+        console.error('[backfill] contagem diferente: antes', beforeRows.length, 'depois', afterRows.length);
+        return 0;
+      }
+      const beforeNs = new Set(beforeRows.map(r => r[0]));
+      const beforeById = new Map(beforeRows.map(r => [r[0], r]));
+      for (const r of afterRows){
+        if (!beforeNs.has(r[0])){ console.error('[backfill] n inesperado:', r[0]); return 0; }
+        const b = beforeById.get(r[0]);
+        // verifica campos escalares e chaves do m que já existiam
+        for (let i = 0; i < 6; i++){
+          if (b[i] !== undefined && b[i] !== '' && (r[i] === undefined || r[i] === '')){
+            console.error('[backfill] campo', i, 'perdeu valor em n=', r[0]); return 0;
+          }
+        }
+        if (b[6] && r[6]){
+          for (const k of Object.keys(b[6])){
+            if (r[6][k] === undefined){ console.error('[backfill] m.' + k + ' perdido em n=', r[0]); return 0; }
+          }
+        }
+      }
+    }
+
+    writeStore({rows: afterRows, updated: Date.now()});
+    // verificar se o save foi bem
+    try {
+      const check = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+      if (!check || check.rows.length !== afterRows.length){ console.error('[backfill] falha ao verificar save'); return 0; }
+    } catch(e){ console.error('[backfill] falha ao ler de volta:', e); return 0; }
+    return changed;
   }
 
   function npmShowOrderModal(name, onConfirm, onCancel){
@@ -9897,6 +9960,8 @@ function openExampleNotice(){
       setPlaylistFilter(name, ids, tracks.length, orderedIds);
       state.playlistSpId = id;
       try { const s = JSON.parse(localStorage.getItem(LAST_PL_KEY)||'{}'); s.spotifyId = id; localStorage.setItem(LAST_PL_KEY, JSON.stringify(s)); } catch(e){}
+      const filled = npmBackfillPartialMeta(tracks);
+      if (filled > 0){ _recomputeStats(); toast(`${filled} faixa${filled !== 1 ? 's' : ''} completada${filled !== 1 ? 's' : ''} com dados do Spotify`); }
       if (!_activeT.length){
         showErr(`<strong>${name}</strong>: nenhuma faixa pôde ser adicionada ao catálogo.`);
         clearPlaylistFilter();
