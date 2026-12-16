@@ -69,6 +69,8 @@ CONCLUÍDO
 ✅ TASK 61 — BUG TM fix: tmGo/tmSync/cardFrame/tmFrame/Treemap usam max = state.playlistIds ? NN : TM_N; rows() usa (state.playlistIds ? t._rn : t.n) <= state.upTo.
 ✅ TASK 62 — BOTÃO "OUVINDO AGORA" NA TOOLBAR: botão #dt-ouvindo na toolbar, abre a view sem música tocando direto no catálogo/playlists. window.openNpPage exposto globalmente.
 ✅ TASK 54.5 — MEU TOP: página SPA (slide-up, hash #meu-top, Esc fecha) com botão na toolbar; 3 abas Mês/6 Meses/Todo o Tempo via API do Spotify; Top 10 músicas + artistas + gêneros por aba; seções globais: escutado recentemente, sua fase atual, faixa viciante, horário de escuta, top vs playlist, artistas não salvos, em números; cache por TTL (24h/7d/30d/1h); js/meustop.js.
+✅ TASK 56 — BUG: MÁQUINA DO TEMPO EXIBE # DO CATÁLOGO EM VEZ DA PLAYLIST: corrigido para usar posição sequencial 1 a N dentro da playlist ativa (state.upTo / rows()).
+✅ TASK 63 — CLASSIFICAÇÃO DE GÊNERO POR IA (Gemini Flash): js/gemini.js; fila automática; t.gai e t.gai_pct; donut de progresso; modal em tempo real; botão "Gênero IA"; chips com %; rate limit 15 RPM.
 
 =====
 PRÓXIMAS TASKS — ordenadas da MENOS para a MAIS prioritária
@@ -755,20 +757,23 @@ de outros usuários. Implementar somente quando a infra de banco de dados estive
 disponível (ver TASK 11).
 
 ---------------------------------------------------------------------
-✅ TASK 56 — BUG: MÁQUINA DO TEMPO EXIBE # DO CATÁLOGO EM VEZ DA PLAYLIST
+TASK 64 — BUG: PILL "NOW PLAYING" SE SOLTA AO TROCAR DE MÚSICA
 ---------------------------------------------------------------------
-Na barra da Máquina do Tempo, o indicador "Até a #N de N · X% da playlist" e a
-linha "Última adicionada neste ponto: #NNNN" usam a posição global do catálogo em
-vez da posição sequencial dentro da playlist ativa (1 a N). Corrigir para que o
-número e o total reflitam apenas as faixas da playlist em uso (mesmo comportamento
-de state.upTo / rows() com playlist ativa).
+Toda vez que uma música troca, o componente "Now Playing" (pill flutuante) é
+recriado e perde a posição fixa, ficando solto na tela. Preservar a posição e
+o estado do pill entre trocas de música sem recriar o elemento do zero.
 
 ---------------------------------------------------------------------
-✅ TASK 63 — CLASSIFICAÇÃO DE GÊNERO POR IA (Gemini Flash)
+TASK 65 — REFATORAR FASES DE DOMINÂNCIA NO MODO GÊNERO
 ---------------------------------------------------------------------
-js/gemini.js: fila automática de todas as faixas (playlist ativa primeiro),
-t.gai=string[] e t.gai_pct=[[genre,pct],...]. rows() e gráfico usam (t.gai||t.ge).
-Donut SVG animado canto inferior direito mostra % de progresso. Modal em tempo
-real com faixas classificadas + na fila + item atual com spinner. Botão "Gênero IA"
-no dropdown Análises. Chips exibem gênero + %. Inicia automaticamente se houver
-chave salva e faixas pendentes. Rate limit 4.3s entre requests (Gemini free 15 RPM).
+No gráfico de Evolução com modo Gênero, as fases de dominância apresentam filtro
+muito fraco: há fases demais sobrepostas que não representam dominância real.
+Revisar os parâmetros do algoritmo (minPct, spanLg, spanSm, floor em phaseCfg)
+para o modo gênero, tornando as fases mais esparsas e significativas.
+
+---------------------------------------------------------------------
+TASK 66 — AUTO-ATIVAR BUSCA DE GÊNERO AO ANALISAR PLAYLIST
+---------------------------------------------------------------------
+Quando o usuário adicionar músicas e abrir a análise no painel, verificar
+automaticamente se há faixas sem gênero e (consultando o banco compartilhado
+primeiro) iniciar a classificação por IA sem exigir clique manual em "Gênero IA".
