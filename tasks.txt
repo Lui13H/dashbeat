@@ -728,11 +728,14 @@ ORDENAÇÃO:
 - Se added_at for 1970-01-01T00:00:00Z (placeholder antigo do Spotify), jogar para o fim
   com aviso "Z faixas sem data confiável ficaram no final".
 
-FILTROS DE SAÚDE AUTOMÁTICOS (pré-análise, antes de abrir o painel):
-- Resumo no modal antes de abrir: "X duplicatas removidas · Y locais/podcasts removidos
-  · Z sem data confiável (ficam no fim)".
-- NÃO aplicar nenhum filtro além dos acima sem perguntar; os demais (título+artista
-  idêntico, cobertura de álbum, etc.) ficam para a Saúde normal dentro do painel.
+FILTROS DE SAÚDE (antes e dentro do painel):
+- Remoção automática silenciosa: apenas faixas sem ID Spotify (is_local, podcasts).
+- Resumo no modal antes de abrir: "X locais/podcasts removidos · Z sem data confiável
+  (ficam no fim)".
+- NÃO remover covers, versões ao vivo, ou qualquer faixa por similaridade de título —
+  isso fica para o check f (títulos similares/covers) do painel de Saúde, que roda
+  normalmente sobre a mega playlist igual a qualquer outra playlist. Covers nunca são
+  removidos automaticamente, nem neste fluxo nem em nenhum outro.
 
 CRUZAMENTO COM O CATÁLOGO EXISTENTE:
 - Faixas que já estão no catálogo: usar os dados já salvos (gênero, tier, etiqueta, etc.)
