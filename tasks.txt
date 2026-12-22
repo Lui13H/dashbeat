@@ -90,7 +90,7 @@ Regras valem para TODAS as tasks abaixo:
 
 ---------------------------------------------------------------------
 ORDEM DE TRABALHO (do mais urgente para o menos urgente)
-  ETAPA 1 · CONSERTOS ............. 74A → 74B → 73 → 72 → 65 → 13 → 8 → 3 → 2 → 1
+  ETAPA 1 · CONSERTOS ............. 74A → 74B → 73 → 76 → 72 → 65 → 13 → 8 → 3 → 2 → 1
   ETAPA 2 · PREPARAR O HISTÓRICO .. 71
   ETAPA 3 · JOGOS ................. 70 (discutir primeiro) → 38.5 → 35.5 → 38 → 39.5
   ETAPA 4 · OUTRAS NOVIDADES ...... 69 → 68 → 67
@@ -688,6 +688,85 @@ Quando o usuário adicionar músicas e abrir a análise no painel, verificar
 automaticamente se há faixas sem gênero e (consultando o banco compartilhado
 primeiro) iniciar a classificação por IA sem exigir clique manual em "Gênero IA".
 
+---------------------------------------------------------------------
+TASK 77 — COMBINAR PLAYLISTS
+---------------------------------------------------------------------
+Objetivo: botão "Combinar Playlists" nas "Minhas Playlists" que deixa o usuário escolher
+quais playlists combinar, funde as faixas numa coleção única e abre no painel para análise.
+
+BOTÃO E MODAL DE SELEÇÃO:
+- Botão "Combinar Playlists" no rodapé da lista de playlists (tela "Minhas Playlists").
+  Desabilitado enquanto as playlists não estão carregadas; tooltip "Carregue suas playlists primeiro" se for o caso.
+- Ao clicar, abre modal de seleção com a lista completa das playlists do usuário:
+    • Cada linha: checkbox + capa 36px + nome + nº de faixas.
+    • Primeira linha: "Marcar todas / Desmarcar todas" (checkbox de cabeçalho que seleciona/desseleciona tudo).
+    • Estado inicial: todas marcadas (facilita o caso "quero todas mesmo").
+    • Busca rápida no topo do modal para filtrar playlists por nome.
+    • Rodapé do modal: "X playlists selecionadas · ~Y faixas estimadas" (atualiza ao marcar/desmarcar).
+    • Botão "Combinar" (desabilitado se 0 ou apenas 1 playlist selecionada) e "Cancelar".
+- Ao confirmar, mostra estimativa de requisições e pede confirmação final antes de buscar.
+- Pode pausar/continuar e cancelar com o mesmo padrão do fluxo de importação por links
+  (modal "Ainda buscando — continuar / usar o que veio / cancelar").
+
+BUSCA:
+- Para cada playlist, busca as faixas com o campo added_at (já vem na resposta atual,
+  linha 5741 do script.js — fields inclui added_at).
+- Rate limit: mesmo tratamento de 429 do restante do site (back-off, modal de espera).
+- Progresso: "Buscando playlist 7 de 23 · 850 faixas coletadas até agora" com barra
+  discreta no rodapé do modal de progresso.
+
+DEDUPLICAÇÃO:
+- Indexar por ID Spotify. Se a mesma faixa aparecer em duas playlists, manter o registro
+  com o added_at mais antigo (= quando o usuário a adicionou pela primeira vez em qualquer
+  playlist). Registrar de qual playlist veio esse primeiro added_at no campo source_pl.
+- Faixas sem ID Spotify (is_local, podcasts, ep sem id): remover automaticamente,
+  com contagem exibida no resumo final ("X faixas locais e Y episódios removidos automaticamente").
+
+ORDENAÇÃO:
+- Depois da deduplicação, ordenar por added_at crescente: faixa #1 = a mais antiga de
+  todas as playlists, faixa #N = a mais recentemente adicionada.
+- Se added_at for 1970-01-01T00:00:00Z (placeholder antigo do Spotify), jogar para o fim
+  com aviso "Z faixas sem data confiável ficaram no final".
+
+FILTROS DE SAÚDE AUTOMÁTICOS (pré-análise, antes de abrir o painel):
+- Resumo no modal antes de abrir: "X duplicatas removidas · Y locais/podcasts removidos
+  · Z sem data confiável (ficam no fim)".
+- NÃO aplicar nenhum filtro além dos acima sem perguntar; os demais (título+artista
+  idêntico, cobertura de álbum, etc.) ficam para a Saúde normal dentro do painel.
+
+CRUZAMENTO COM O CATÁLOGO EXISTENTE:
+- Faixas que já estão no catálogo: usar os dados já salvos (gênero, tier, etiqueta, etc.)
+  e complementar com o added_at da mega playlist.
+- Faixas novas (estão nas playlists mas não no catálogo): adicionar ao catálogo usando
+  npmAddMissingToCatalog, igual ao fluxo de "Analisar no Painel".
+
+RESULTADO NO PAINEL:
+- Abre o painel com banner "Combinadas · N faixas · M playlists" substituindo
+  o pl-filter-banner normal. Se todas as playlists foram selecionadas, mostrar
+  "Toda a minha música · N faixas · M playlists".
+- Chip de filtro "Combinadas ×" (ou "Toda a minha música ×") na linha de filtros; limpar fecha a mega playlist.
+- A ordem do painel reflete o added_at (faixa #1 = mais antiga).
+- O gráfico de Evolução mostra a cronologia real de adição entre playlists.
+- Máquina do tempo funciona normalmente com esse filtro.
+
+CACHE:
+- Resultado salvo em catalogo-musical:mega-playlist com timestamp de geração e lista
+  dos IDs de playlist que foram usados (para detectar se a seleção mudou).
+- Na próxima vez que o usuário clicar em "Combinar Playlists", o modal abre com as
+  mesmas playlists marcadas da vez anterior (memória da seleção).
+- Se abrir o painel e ainda houver um resultado em cache (< 24h), mostrar o banner
+  com botão "Atualizar" que reabre o modal de seleção para confirmar ou mudar.
+- "Atualizar" > confirmar reinicia o fluxo de busca com a seleção atual.
+
+RELAÇÃO COM TASK 68:
+- O added_at coletado aqui deve alimentar também o mapa de calor de adições da TASK 68
+  (armazenar em catalogo-musical:added-at junto com os dados da TASK 68).
+
+Pronto quando: playlist de testes com 3 playlists (~50 faixas no total, com duplicatas
+propositais) gera mega playlist na ordem certa, duplicatas mantêm o added_at mais antigo,
+banner e chip aparecem, Saúde funciona dentro da mega playlist, cache e refazer funcionam,
+testado em 1300px e 420px.
+
 =====================================================================
 ETAPA 4 — OUTRAS NOVIDADES
 =====================================================================
@@ -941,6 +1020,21 @@ No gráfico de Evolução com modo Gênero, as fases de dominância apresentam f
 muito fraco: há fases demais sobrepostas que não representam dominância real.
 Revisar os parâmetros do algoritmo (minPct, spanLg, spanSm, floor em phaseCfg)
 para o modo gênero, tornando as fases mais esparsas e significativas.
+
+---------------------------------------------------------------------
+TASK 76 — LINHA SUAVE EM "COMO A ÉPOCA DAS MÚSICAS MUDOU AO LONGO DA PLAYLIST"
+---------------------------------------------------------------------
+- Problema: a linha tem degraus e sobe e desce demais. A janela da mediana móvel tem teto
+  fixo de 41 faixas (perto da linha 4785), pouco para playlists grandes.
+- Solução, já escolhida por mim em uma simulação:
+  a) mediana móvel com 2,5% de n para cada lado (MEDIANA_LADO = 0.025, mínimo 3);
+  b) por cima, média gaussiana com sigma de 1% de n (SUAVE_SIGMA = 0.010, mínimo 1).
+- Nas pontas, usar só os pontos que existem e dividir pela soma dos pesos.
+- Deve continuar mostrando mudanças reais, como a queda e a volta no fim da playlist.
+- Com menos de 20 faixas, mostrar só os pontos.
+- Cores com var(--h). Trocar "linha = mediana móvel" por "linha = tendência". No tooltip,
+  "Mediana do trecho" continua sendo a mediana real.
+- Testar com 50, 200, 573 e 2000 faixas, com filtros e máquina do tempo, em 1150 e 420px.
 
 ---------------------------------------------------------------------
 TASK 72 — MENU E CONTROLES MAIS LIMPOS

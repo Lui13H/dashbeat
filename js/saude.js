@@ -4,7 +4,7 @@
    Nenhuma ação gasta busca sozinha: os botões só abrem as telas que já pedem confirmação. */
 (() => {
 "use strict";
-const HEALTH_W = {a: 25, b: 5, c: 10, e: 15, f: 10, g: 10, gw: 0, h: 5, ad: 5, sg: 0, dr: 5, dm: 5, nm: 0, tn: 0, gd: 0, sy: 0, cx: 5};   // peso de cada verificação na nota (soma 100: nunca zera só por isso; peso 0 = só informa)
+const HEALTH_W = {a: 25, b: 5, c: 10, e: 15, f: 10, g: 10, gw: 0, h: 5, ad: 5, sg: 0, dr: 5, dm: 5, nm: 0, tn: 0, gd: 0, sy: 0, cx: 5, di: 0};   // peso de cada verificação na nota (soma 100: nunca zera só por isso; peso 0 = só informa)
 const FULL_AT = 0.25;                                                       // com 25% das faixas afetadas o item já custa o peso inteiro
 const MAX_SEC = 20 * 60;
 
@@ -148,6 +148,23 @@ function genreDivergence(list){
   }
   return out;
 }
+function diGroups(list){
+  const byId = new Map();
+  for (const t of list){
+    if (!t.m || !t.m.id) continue;
+    if (!byId.has(t.m.id)) byId.set(t.m.id, []);
+    byId.get(t.m.id).push(t);
+  }
+  const sim = similarTitles();
+  const inDups = new Set(sim.dups.flatMap(x => x.rs).map(t => t.n));
+  const out = [];
+  for (const [id, tracks] of byId){
+    if (tracks.length < 2) continue;
+    if (tracks.every(t => inDups.has(t.n))) continue;
+    out.push({id, tracks: [...tracks].sort((a, b) => a.n - b.n)});
+  }
+  return out;
+}
 function healthChecks(list = BY_PLAYLIST){
   const N = list.length;
   const noData = list.filter(t => !t.m && t.artist !== NI && !!t.title);
@@ -171,6 +188,7 @@ function healthChecks(list = BY_PLAYLIST){
   const nmIssues = albumNameIssues(list);
   const tnIssues = trackTitleIssues(list);
   const gdIssues = genreDivergence(list);
+  const diIssues = diGroups(list);
   const syGroups = sameYearAlbums(list);
   const cxGroups = crossedDataIssues(list);
   const cxPending = cxPendingCount(list);
@@ -199,6 +217,7 @@ function healthChecks(list = BY_PLAYLIST){
     mk("nm", nmIssues.length, 0, "help", {albums: nmIssues}),
     mk("tn", tnIssues.length, 0, "help", {tracks: tnIssues}),
     mk("gd", gdIssues.length, 0, "help", {artists: gdIssues}),
+    mk("di", diIssues.length, 0, "help", {groups: diIssues}),
   ];
   for (const it of items) it.penalty = it.count ? Math.min(it.w, it.w * Math.min(1, it.frac / FULL_AT)) : 0;
   const total = items.reduce((s, it) => s + it.penalty, 0);
@@ -226,7 +245,8 @@ const META = {
   gd: {t: "Gênero divergente entre fontes", ok: "Nenhum gênero divergente detectado.", d: n => `${plural(n, "artista tem", "artistas têm")} gênero divergente entre Spotify, Apple e MusicBrainz.`, act: "gd"},
   h: {t: "Grafias parecidas do mesmo artista", ok: "Nenhum artista escrito de duas formas.", d: n => `${plural(n, "artista aparece", "artistas aparecem")} escrito de mais de um jeito.`, act: "spell"},
   sy: {t: "Álbuns do mesmo artista no mesmo ano", ok: "Nenhum artista com dois álbuns no mesmo ano.", d: n => `${plural(n, "artista tem", "artistas têm")} dois ou mais álbuns lançados no mesmo ano — confirme se as datas estão certas.`, act: "sameyear"},
-  cx: {t: "Integridade dos dados", ok: "Nenhum dado de artista/álbum inconsistente.", d: (n, it) => { const p = it && it.pending ? ` · verificando…` : ""; return `${plural(n, "faixa foi", "faixas foram")} corrompida${n !== 1 ? "s" : ""} na importação.${p}`; }, act: "cx"}
+  cx: {t: "Integridade dos dados", ok: "Nenhum dado de artista/álbum inconsistente.", d: (n, it) => { const p = it && it.pending ? ` · verificando…` : ""; return `${plural(n, "faixa foi", "faixas foram")} corrompida${n !== 1 ? "s" : ""} na importação.${p}`; }, act: "cx"},
+  di: {t: "Links Spotify duplicados", ok: "Nenhuma faixa com o mesmo link Spotify.", d: n => `${plural(n, "grupo de faixas tem", "grupos de faixas têm")} o mesmo link do Spotify — pode ser erro na importação.`, act: "dupmid"},
 };
 const LEVEL = {ok: "ok", warn: "atenção", help: "ajuda"};
 
@@ -1848,6 +1868,44 @@ function openSameYear(groups){
   });
 }
 
+function openDuplicateIds(groups){
+  if (!groups || !groups.length) return;
+  let list = [...groups];
+
+  const score = t => ((typeof FAVS !== "undefined" && FAVS.has(t.n)) ? 2 : 0) + ((typeof TAGS !== "undefined" && TAGS.has(t.n)) ? 1 : 0);
+  const smartKeep = tracks => tracks.reduce((best, t) => { const bs = score(best), ts = score(t); return ts > bs || (ts === bs && t.n < best.n) ? t : best; });
+
+  const body = document.createElement("div");
+  const render = () => {
+    body.innerHTML = `<div class="confirm"><p class="muted" style="margin-bottom:12px">Faixas com o mesmo link do Spotify — provavelmente a mesma música importada duas vezes. Escolha qual manter e as outras serão removidas. Não pesa na nota.</p>
+      <div class="du-rows">${list.map((g, gi) => {
+        const keep = smartKeep(g.tracks);
+        return `<div class="alb-row" data-gi="${gi}">
+          <div class="alb-main"><strong>${esc(g.tracks[0].title)}</strong><span class="muted" style="font-size:12px"> · ${esc(g.tracks[0].artist)}</span></div>
+          <div style="margin-top:6px">${g.tracks.map(t => `<label style="display:flex;align-items:center;gap:6px;cursor:pointer;padding:3px 0"><input type="radio" name="di-${gi}" value="${t.n}"${t.n === keep.n ? " checked" : ""}> <span style="font-size:13px">#${t.n}${typeof FAVS !== "undefined" && FAVS.has(t.n) ? " &#9829;" : ""}${typeof TAGS !== "undefined" && TAGS.has(t.n) ? " [etiqueta]" : ""}</span></label>`).join("")}</div>
+          <div class="alb-btns" style="margin-top:6px"><button class="gbtn" type="button" data-rm="${gi}">Remover duplicata</button></div>
+        </div>`;
+      }).join("")}</div></div>`;
+  };
+
+  render();
+  const foot = document.createElement("div"); foot.className = "mfrow";
+  foot.innerHTML = `<span class="sp"></span><button class="gbtn" type="button" data-c>Fechar</button>`;
+  const md = openModal({title: "Links Spotify duplicados", sub: `${plural(list.length, "grupo", "grupos")} · não pesa na nota`, body, foot, size: "lg", onClose: () => openHealth()});
+  foot.querySelector("[data-c]").onclick = () => md.close();
+
+  body.addEventListener("click", e => {
+    const rm = e.target.closest("[data-rm]"); if (!rm) return;
+    const gi = +rm.dataset.rm, g = list[gi]; if (!g) return;
+    const checked = body.querySelector(`input[name="di-${gi}"]:checked`);
+    const keepN = checked ? +checked.value : smartKeep(g.tracks).n;
+    const toRemove = new Set(g.tracks.map(t => t.n).filter(n => n !== keepN));
+    if (!toRemove.size) return;
+    list.splice(gi, 1);
+    ssSet("health", "1");
+    commitRows(currentRows().filter(r => !toRemove.has(r[0])), `${plural(toRemove.size, "duplicata removida", "duplicatas removidas")} (mesmo link Spotify)`);
+  });
+}
 function openHealth(){
   if (_healthRef){ _healthRef.rerender(); return; }
 
@@ -1894,6 +1952,7 @@ function openHealth(){
       : m.act === "datefix" ? `<button class="gbtn" type="button" data-act="datefix">Revisar (${nf(it.count)})</button>`
       : m.act === "sameyear" ? `<button class="gbtn" type="button" data-act="sameyear">Confirmar (${nf(it.count)})</button>`
       : m.act === "cx" ? `<button class="gbtn" type="button" data-act="cx">Revisar (${nf(it.count)})</button>`
+      : m.act === "dupmid" ? `<button class="gbtn" type="button" data-act="dupmid">Revisar (${nf(it.count)})</button>`
       : `<button class="gbtn" type="button" data-act="list" data-k="${it.k}">Revisar (${nf(it.count)})</button>`;
     return `<li class="sd-i ${it.level}"><span class="sd-dot" aria-hidden="true">${it.level === "warn" ? "!" : "i"}</span><div class="sd-tx"><b>${m.t}</b><span>${m.d(it.count, it)}</span></div><span class="sd-lv">${LEVEL[it.level]}</span><div class="sd-act">${btn}</div></li>`;
   };
@@ -1956,6 +2015,7 @@ function openHealth(){
     else if (a === "datefix"){ openDateFix(by("dm").albums); }
     else if (a === "sameyear"){ openSameYear(by("sy").groups); }
     else if (a === "cx"){ openCrossedData(by("cx").groups); }
+    else if (a === "dupmid"){ openDuplicateIds(by("di").groups); }
     else if (a === "singles"){ openSingles(by("sg").tracks); }
     else if (a === "dur"){ const it = by(b.dataset.k); openDurReview(it.tracks); }
     else if (a === "hist"){ openHealthHistory(); }

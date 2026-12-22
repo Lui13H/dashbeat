@@ -76,6 +76,14 @@ function albRelation(ta, tb){   // "auto" = mesmo álbum (só muda a edição) �
   return null;
 }
 const albArtKey = a => { a = String(a || "").trim(); return a ? (splitArtists(a)[0] || a.toLowerCase()) : ""; };
+function _dateBetter(a, b) {
+  if (!a) return b; if (!b) return a;
+  const ya = a.slice(0, 4), yb = b.slice(0, 4);
+  if (ya < yb) return a; if (ya > yb) return b;
+  const yo = s => /^\d{4}(-01-01)?$/.test(s);
+  if (!yo(a) && yo(b)) return a; if (yo(a) && !yo(b)) return b;
+  return a <= b ? a : b;
+}
 function analyzeAlbums(raw){
   const byArt = new Map(), map = new Map(), dates = new Map(), groups = [], doubts = [], rejected = [];
   for (const r of raw){
@@ -83,7 +91,7 @@ function analyzeAlbums(raw){
     const key = albArtKey(r[2]), e = byArt.get(key) || byArt.set(key, {name: String(r[2] || "").trim(), albs: new Map(), dmin: new Map()}).get(key);
     e.albs.set(alb, (e.albs.get(alb) || 0) + 1);
     const d = String(r[5] || "").trim();
-    if (/^\d{4}/.test(d)){ const cur = e.dmin.get(alb); if (!cur || d < cur) e.dmin.set(alb, d); }
+    if (/^\d{4}/.test(d)){ e.dmin.set(alb, _dateBetter(d, e.dmin.get(alb))); }
   }
   for (const [art, {name: artName, albs, dmin}] of byArt){
     const names = [...albs.keys()]; if (names.length < 2) continue;
@@ -108,7 +116,7 @@ function analyzeAlbums(raw){
       const canon = [...list].sort((x, y) => x.length - y.length || albs.get(y) - albs.get(x) || x.localeCompare(y))[0];   // o nome mais curto prevalece
       for (const n of list) map.set(art + "|" + n, canon);
       // a data do álbum unificado é a MAIS ANTIGA entre as edições (a original, não a do relançamento)
-      const oldest = list.map(n => dmin.get(n)).filter(Boolean).sort()[0] || "";
+      const oldest = list.map(n => dmin.get(n)).filter(Boolean).reduce((best, d) => _dateBetter(best, d), "") || "";
       if (oldest) for (const n of list) dates.set(art + "|" + n, oldest);
       const ids = used.filter(e => list.includes(e.a) && list.includes(e.b));
       groups.push({art, artName, canon, oldest, variants: list.map(n => ({name: n, count: albs.get(n)})).sort((x, y) => x.name.length - y.name.length || x.name.localeCompare(y.name)), ids: ids.map(e => e.id), confirmed: ids.some(e => e.rel.kind !== "auto" || e.dec === "sim")});
@@ -419,7 +427,7 @@ const hasBand = (r, name) => { const k = String(name).toLowerCase(); return band
 const ADATE_KEY = "catalogo-musical:apple-dates";
 const ADATES = (() => { try { return JSON.parse(localStorage.getItem(ADATE_KEY) || "null") || {}; } catch (e) { return {}; } })();
 const saveADates = () => { try { localStorage.setItem(ADATE_KEY, JSON.stringify(ADATES)); } catch (e) {} };
-const yearOnly = d => /^\d{4}-01-01$/.test(d || "");
+const yearOnly = d => /^\d{4}(-01-01)?$/.test(d || "");
 const adateKey = (artist, album) => `${(splitArtistsRaw(String(artist || ""))[0] || "").toLowerCase()}|${String(album || "").trim().toLowerCase()}`;
 /* reavaliação de datas (álbuns do mesmo artista que saíram "no mesmo dia" por causa da Apple): DFIX[artista|álbum] = {d: data, review: bool}.
    Vale só enquanto a data guardada da faixa ainda é só o ano (se a pessoa editar, a edição manda). review = a pessoa precisa conferir à mão (pesa na nota).
@@ -536,7 +544,9 @@ function setPlaylistFilter(name, ids, total = ids.size, orderedIds = null){
   _updateSrcLine();
   const banner = document.getElementById('pl-filter-banner');
   if (banner){
-    banner.innerHTML = `<strong>${name}</strong> · ${T.length}/${total} no catálogo`;
+    const matchedIds = new Set(T.filter(t => t.m && t.m.id).map(t => t.m.id));
+    const nInCatalog = matchedIds.size;
+    banner.innerHTML = `<strong>${name}</strong> · ${nInCatalog >= total ? fmtInt(total) + ' faixas' : fmtInt(nInCatalog) + ' de ' + fmtInt(total) + ' no catálogo'}`;
     banner.hidden = false;
   }
   const _grpPl = document.getElementById('dt-grp-playlist'); if (_grpPl) _grpPl.hidden = true;
@@ -9761,14 +9771,15 @@ function openExampleNotice(){
     // usa sempre o catálogo completo — se estiver em modo playlist, _savedCatalog.T é a fonte correta
     const baseT = (_savedCatalog && _savedCatalog.T) || T;
     const catalogById = new Map(baseT.filter(t => t.m && t.m.id).map(t => [t.m.id, t]));
-    const missing = spotifyTracks.filter(t => t.id && !catalogById.has(t.id));
+    const seenIds = new Set();
+    const missing = spotifyTracks.filter(t => { if (!t.id || catalogById.has(t.id) || seenIds.has(t.id)) return false; seenIds.add(t.id); return true; });
     if (!missing.length) return 0;
     let nextN = baseT.reduce((mx, t) => t.n > mx ? t.n : mx, 0) + 1;
     for (const track of missing){
       const artistStr = track.artists ? track.artists.map(a => a.name).join(', ') : '';
       const a = aliasArtist(artistStr) || NI;
       const album = track.album ? (track.album.name || '') : '';
-      const dateRaw = track.album ? (track.album.release_date || '') : '';
+      const dateRaw = spotifyDate(track.album);
       const sec = Math.round((track.duration_ms || 0) / 1000);
       const m = {...spotifyMeta(track, track.album), uri: track.uri || ''};
       if (!_mGS.has(a)) _mGS.set(a, genresOf(a));
@@ -9917,6 +9928,7 @@ function openExampleNotice(){
     document.body.appendChild(overlay);
   }
 
+  let _npmAnalyzing = false;
   async function npmAnalyzePlaylistInPanel(id, name){
     const banner = document.getElementById('pl-filter-banner');
     const showErr = msg => {
@@ -9928,43 +9940,49 @@ function openExampleNotice(){
     const fetchPromise = npmFetchPlTracks(id);
 
     npmShowOrderModal(name, async (order, overlay) => {
-      if (banner){ banner.innerHTML = `Carregando faixas de <strong>${name}</strong>…`; banner.hidden = false; }
-      const tracks = await fetchPromise;
-      overlay.remove();
-      if (!tracks || tracks.forbidden || tracks.length === 0){
-        showErr(`Não foi possível carregar as faixas de <strong>${name}</strong>.`);
-        return;
-      }
-      if (tracks.length < NPM_MIN_ANALYZE){
-        showErr(`<strong>${name}</strong> tem apenas ${tracks.length} faixa${tracks.length !== 1 ? 's' : ''} — mínimo para análise é ${NPM_MIN_ANALYZE}.`);
-        return;
-      }
-      if (banner) banner.hidden = true;
-      const added = npmAddMissingToCatalog(tracks);
-      if (added > 0) toast(`${added} música${added !== 1 ? 's' : ''} adicionada${added !== 1 ? 's' : ''} ao catálogo`);
-      const ids = new Set(tracks.map(t => t.id).filter(Boolean));
-      let orderedIds = null;
-      if (order === 'playlist'){
-        // ordem visual exata do Spotify (_plIdx = posição atual na playlist)
-        const sorted = [...tracks].sort((a, b) => (a._plIdx ?? Infinity) - (b._plIdx ?? Infinity));
-        orderedIds = sorted.map(t => t.id).filter(Boolean);
-      } else if (order === 'added'){
-        const sorted = [...tracks].sort((a, b) => {
-          const da = a._addedAt ? new Date(a._addedAt).getTime() : Infinity;
-          const db = b._addedAt ? new Date(b._addedAt).getTime() : Infinity;
-          return da - db || (a._plIdx ?? 0) - (b._plIdx ?? 0);
-        });
-        orderedIds = sorted.map(t => t.id).filter(Boolean);
-      }
-      if (window.closeNpPage) window.closeNpPage();
-      setPlaylistFilter(name, ids, tracks.length, orderedIds);
-      state.playlistSpId = id;
-      try { const s = JSON.parse(localStorage.getItem(LAST_PL_KEY)||'{}'); s.spotifyId = id; localStorage.setItem(LAST_PL_KEY, JSON.stringify(s)); } catch(e){}
-      const filled = npmBackfillPartialMeta(tracks);
-      if (filled > 0){ _recomputeStats(); toast(`${filled} faixa${filled !== 1 ? 's' : ''} completada${filled !== 1 ? 's' : ''} com dados do Spotify`); }
-      if (!_activeT.length){
-        showErr(`<strong>${name}</strong>: nenhuma faixa pôde ser adicionada ao catálogo.`);
-        clearPlaylistFilter();
+      if (_npmAnalyzing) return;
+      _npmAnalyzing = true;
+      try {
+        if (banner){ banner.innerHTML = `Carregando faixas de <strong>${name}</strong>…`; banner.hidden = false; }
+        const tracks = await fetchPromise;
+        overlay.remove();
+        if (!tracks || tracks.forbidden || tracks.length === 0){
+          showErr(`Não foi possível carregar as faixas de <strong>${name}</strong>.`);
+          return;
+        }
+        if (tracks.length < NPM_MIN_ANALYZE){
+          showErr(`<strong>${name}</strong> tem apenas ${tracks.length} faixa${tracks.length !== 1 ? 's' : ''} — mínimo para análise é ${NPM_MIN_ANALYZE}.`);
+          return;
+        }
+        if (banner) banner.hidden = true;
+        const added = npmAddMissingToCatalog(tracks);
+        if (added > 0) toast(`${added} música${added !== 1 ? 's' : ''} adicionada${added !== 1 ? 's' : ''} ao catálogo`);
+        const ids = new Set(tracks.map(t => t.id).filter(Boolean));
+        let orderedIds = null;
+        if (order === 'playlist'){
+          // ordem visual exata do Spotify (_plIdx = posição atual na playlist)
+          const sorted = [...tracks].sort((a, b) => (a._plIdx ?? Infinity) - (b._plIdx ?? Infinity));
+          orderedIds = sorted.map(t => t.id).filter(Boolean);
+        } else if (order === 'added'){
+          const sorted = [...tracks].sort((a, b) => {
+            const da = a._addedAt ? new Date(a._addedAt).getTime() : Infinity;
+            const db = b._addedAt ? new Date(b._addedAt).getTime() : Infinity;
+            return da - db || (a._plIdx ?? 0) - (b._plIdx ?? 0);
+          });
+          orderedIds = sorted.map(t => t.id).filter(Boolean);
+        }
+        if (window.closeNpPage) window.closeNpPage();
+        setPlaylistFilter(name, ids, tracks.length, orderedIds);
+        state.playlistSpId = id;
+        try { const s = JSON.parse(localStorage.getItem(LAST_PL_KEY)||'{}'); s.spotifyId = id; localStorage.setItem(LAST_PL_KEY, JSON.stringify(s)); } catch(e){}
+        const filled = npmBackfillPartialMeta(tracks);
+        if (filled > 0){ _recomputeStats(); _refreshViews(); toast(`${filled} faixa${filled !== 1 ? 's' : ''} completada${filled !== 1 ? 's' : ''} com dados do Spotify`); }
+        if (!_activeT.length){
+          showErr(`<strong>${name}</strong>: nenhuma faixa pôde ser adicionada ao catálogo.`);
+          clearPlaylistFilter();
+        }
+      } finally {
+        _npmAnalyzing = false;
       }
     });
   }
