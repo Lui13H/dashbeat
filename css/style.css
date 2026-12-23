@@ -2235,3 +2235,14 @@ a.mt-fase-chip:hover{opacity:1;background:hsla(0,0%,100%,.07)}
   .dtools > #np-dock-slot:not(:empty){flex:1 1 100%;min-width:0}
   #np-dock-slot #now-playing{width:100%!important;max-width:none;box-sizing:border-box}
 }
+
+/* 5.5-touch — controles dentro do player à direita em telas de toque */
+@media(hover:none){
+  #now-playing.np-docked{padding-right:124px;min-width:290px;box-sizing:border-box}
+  #now-playing.np-docked #np-controls{position:absolute;top:0;bottom:0;right:6px;left:auto;width:auto;height:auto;max-height:none!important;padding:0!important;margin:0;transform:none;opacity:1;pointer-events:auto;background:none;border:0;box-shadow:none}
+}
+@media(hover:none) and (max-width:900px){
+  .dtools{flex-wrap:wrap}
+  .dtools > #np-dock-slot:not(:empty){flex:1 1 100%;min-width:0}
+  #np-dock-slot #now-playing.np-docked{width:100%!important;max-width:none;min-width:0}
+}
