@@ -1013,7 +1013,7 @@ function renderYearsDecades(){
   if (decades.size < 2){ el.innerHTML = `<div class="empty-in"><p>Dados insuficientes por década.</p></div>`; return; }
   const sorted = [...decades].sort((a, b) => a[0] - b[0]);
   const decMax = Math.max(...sorted.map(([, n]) => n));
-  el.innerHTML = `<div class="pf"><div class="pf-h"><span>Década</span><b>Faixas</b></div>${sorted.map(([d, n]) => `<div class="hrow"><div class="hl"><span>${d}s</span><b>${n} <em>${pct(n, withYear.length, 0)}</em></b></div><div class="ht"><i style="width:${Math.max(2, n / decMax * 100)}%;background:linear-gradient(90deg,hsl(var(--h),70%,35%),hsl(var(--h),65%,58%))"></i></div></div>`).join("")}</div>`;
+  el.innerHTML = `<div class="pf"><div class="pf-h"><span>Década</span><b>Faixas</b></div>${sorted.map(([d, n]) => `<div class="hrow"><div class="hl"><span>${d}s</span><b>${n} <em>${pct(n, withYear.length, 0)}</em></b></div><div class="ht"><i style="width:${Math.max(2, n / decMax * 100)}%;background:var(--accent-fill)"></i></div></div>`).join("")}</div>`;
 }
 (function setupYearsTab(){
   const tabEl = document.getElementById("years-tab"); if (!tabEl) return;
@@ -7775,11 +7775,9 @@ function boot(){
   // botões "Ver insight" nos cards do painel
   [["card-years","years"],["card-part","ranking"],["card-albums","albums"],["card-ranking","ranking"],["card-profile","profile"],["card-genres","genres"],["card-decades","decades"],["evo-card","evo"]].forEach(([id, topic]) => {
     const article = document.getElementById(id); if (!article) return;
-    const isEvo = id === "evo-card";
-    const target = isEvo ? article.querySelector(".evo-right-tools") : article.querySelector("header");
+    const target = article.querySelector("header");
     if (!target) return;
-    if (isEvo){ target.insertAdjacentHTML("afterbegin", `<button class="card-ins-btn" type="button" data-for="${topic}">Ver insight →</button>`); }
-    else { const btn = document.createElement('button'); btn.className = 'card-ins-btn'; btn.type = 'button'; btn.dataset.for = topic; btn.textContent = 'Ver insight →'; getHdrRight(target).prepend(btn); }
+    const btn = document.createElement('button'); btn.className = 'card-ins-btn'; btn.type = 'button'; btn.dataset.for = topic; btn.textContent = 'Ver insight →'; getHdrRight(target).prepend(btn);
   });
   syncInsightBtns();
   document.addEventListener("click", e => {

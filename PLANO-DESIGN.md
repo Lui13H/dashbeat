@@ -291,6 +291,38 @@ NÃO MEXER: cálculos, textos dos insights, tooltips, comportamento de clique e 
 - "Artistas por década": as capas cortam na direita em 768 e 375px, e os botões do cabeçalho saem da tela em 375px.
 - "Cobertura por álbum" em 375px: 6 colunas cortam os nomes. Usar 3 colunas.
 
+## FASE 4.1: CONSERTOS (todas as larguras)
+- [x] C1. [hidden] { display: none !important; } — .anim-restart aparece mesmo com hidden=true
+- [x] C2. #npm-browse-count:empty { display: none; } — cápsula vazia em grade (JS não pode deixar espaço em branco)
+- [x] C3. #tree-expand: só ícone, sem texto; aria-label e title "Tela cheia"
+- [x] C4. Rodapé 100vw → 100%; corrigir margem negativa sem overflow-x:hidden no body
+- [x] C5. "Por década": barras com --accent-fill sólido (sem degradê azul)
+- [x] C6. Card 02 (participação): controles alinhados à esquerda como os demais
+- [x] C7. Card 09 (evolução): "Ver insight" na direita do título (não na segunda linha)
+- [x] C8. Genoma: legenda (Foco, Épocas…) em linha própria, largura total, abaixo do título
+- [x] C9. "Adiciona em blocos": sem .wide; fazer ocupar as 2 colunas restantes
+- [x] C10. Jornada <1400px: deixar parte do próximo bloco visível
+- [x] C11. Cabeçalhos: 12px entre descrição e linha de controles
+
+## FASE 5: CELULAR E TABLET
+- [ ] 5.1 Cabeçalho até 480px: título na linha inteira; "Ver insight" e Animar na linha de baixo sem sair do card
+- [ ] 5.2 Tutoriais no celular: vira cápsula vazia; mostrar a seta com aria-label
+- [ ] 5.3 Barra de botões: música tocando em linha inteira; 4 botões com larguras iguais abaixo
+- [ ] 5.4 #tm-speed em 360/320px: flex:1; min-width:0; padding:8px 0 nos botões
+- [ ] 5.5 Genoma até 600px: empilhar as duas metades, legenda em 2 colunas
+- [ ] 5.6 "Artistas por época": seletor na linha de baixo em 375px; rolagem horizontal interna até 768px
+- [ ] 5.7 "Cobertura por álbum" até 480px: 3 colunas
+- [ ] 5.8 Evolução: "Limpar linhas" permite quebra de linha
+- [ ] 5.9 "Quem dominou cada trecho": empilhar título, seletor com overflow-x:auto, dica
+- [ ] 5.10 "Segue descobrindo" até 900px: 1 coluna, gráfico em cima, cartões 2 colunas abaixo
+- [ ] 5.11 "Explícitas são minoria" até 600px: empilhar rosca+legenda e lista de textos
+- [ ] 5.12 Favoritas em 375px: min-width:0; max-width:100%; sem rolagem lateral
+- [ ] 5.13 Histórico em 375px: sem rolagem lateral; .mt-rec-time não vaza
+- [ ] 5.14 Tiers: letra (S, A…) em position:sticky; faixa ~44px de largura
+- [ ] 5.15 Botões de toque ≥40×40px até 768px (área clicável, não o desenho)
+- [ ] 5.16 Troca de aba Painel→Insights: ir para o topo; "Ver insight" leva ao card certo
+- [ ] 5.17 tutorial.html: "Acessar Ferramenta" visível sem rolar em 1366×768; cor do tema aplicada
+
 ## DIAGNÓSTICO
 1. Cor (problema principal): --accent é hsl(h, 82%, 38%). No azul (h=244) o contraste sobre o card é 1,6 e no roxo (h=273) é 2,1. O mínimo para texto é 4,5.
 2. O destaque (--h2 = h - 137.5) gera uma cor arbitrária: verde-limão no azul, vermelho perto de h=137. O verde também marca pico, top 3, números, posições e saúde, então perdeu o significado.

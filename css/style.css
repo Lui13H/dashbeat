@@ -39,6 +39,7 @@ html::-webkit-scrollbar-track{background:transparent}
 html::-webkit-scrollbar-thumb{background:hsla(var(--h),50%,55%,.25);border-radius:6px}
 html::-webkit-scrollbar-thumb:hover{background:hsla(var(--h),50%,55%,.45)}
 button{font-family:inherit}
+[hidden]{display:none!important}
 body{
   margin:0;min-height:100vh;color:var(--ink);font-family:var(--body);font-size:var(--fs-md);line-height:1.5;
   background:
@@ -247,7 +248,9 @@ header.top.np-hd-active > #np-bar:hover{height:5px}
 /* botões de ícone 32×32 na coluna direita (4.2 + 4.4) */
 .card-hdr-right .anim-play,.card-hdr-right .tree-exp{width:32px;height:32px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;flex-shrink:0}
 /* segunda linha do header: controles do gráfico — ocupa as duas colunas (4.4) */
-.chart header .card-tools,.chart header .hint-btn{grid-column:1/-1}
+.chart header .card-tools,.chart header .hint-btn{grid-column:1/-1;margin-top:8px}
+/* C8: legenda do genoma em linha própria (largura total) */
+.chart header .dna-axis-hint{grid-column:1/-1;margin-top:0}
 /* 4.5: esconde card-tools quando só contém anim-grp com filhos ocultos */
 .chart header .card-tools:has(>.anim-grp:only-child):not(:has(.anim-restart:not([hidden]),.anim-chip:not([hidden]))){display:none}
 .card-tools,.chart header .tree-tools{display:flex;align-items:center;flex-wrap:wrap;justify-content:flex-start;gap:8px 10px;min-width:0}
@@ -374,16 +377,16 @@ header.top.np-hd-active > #np-bar:hover{height:5px}
 .legend i{width:10px;height:10px;border-radius:3px;display:inline-block}
 .note{margin-top:20px;color:var(--ink-3);font-size:var(--fs-sm)}
 
-.wrap>footer{margin-top:20px;color:var(--ink-3);font-size:var(--fs-sm);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--surface-0);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid hsla(var(--h),50%,60%,.08);position:relative;left:50%;transform:translateX(-50%);width:100vw;padding:10px clamp(12px,2.8vw,40px) 16px;box-sizing:border-box}
+.wrap>footer{margin-top:20px;color:var(--ink-3);font-size:var(--fs-sm);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--surface-0);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid hsla(var(--h),50%,60%,.08);margin-left:calc(-1 * clamp(12px,2.8vw,40px));margin-right:calc(-1 * clamp(12px,2.8vw,40px));padding:10px clamp(12px,2.8vw,40px) 16px;box-sizing:border-box}
 
 
 /* ---------- journey ---------- */
 .journey{padding:clamp(22px,2.8vw,36px);margin-bottom:20px}
 .journey .jt{font-family:var(--display);font-weight:700;font-size:clamp(22px,2.4vw,28px);letter-spacing:-.02em;margin:10px 0 22px}
 /* 4.7: scroll horizontal com snap <1400px; 7 colunas a partir de 1400px */
-.chapters{display:flex;flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px;position:relative;scrollbar-width:none;padding-bottom:4px}
+.chapters{display:flex;flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px;position:relative;scrollbar-width:none;padding-bottom:4px;padding-right:48px}
 .chapters::-webkit-scrollbar{display:none}
-@media(min-width:1400px){.chapters{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));overflow:visible;padding-bottom:0}}
+@media(min-width:1400px){.chapters{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));overflow:visible;padding-bottom:0;padding-right:0}}
 .chap{position:relative;display:flex;flex-direction:column;padding:16px 14px 14px;border-radius:16px;background:rgba(0,0,0,.24);border:1px solid var(--line);overflow:hidden;flex:0 0 auto;min-width:170px;scroll-snap-align:start;transition:transform .35s var(--ease), border-color .3s}
 .chap-cov{position:absolute;right:0;top:0;width:55%;height:100%;background-size:cover;background-position:center top;background-repeat:no-repeat;opacity:.18;mask-image:linear-gradient(to left,black 30%,transparent 100%);-webkit-mask-image:linear-gradient(to left,black 30%,transparent 100%);pointer-events:none}
 .chap:hover{transform:translateY(-3px);border-color:hsla(var(--h),60%,67%,.3)}
@@ -431,7 +434,7 @@ header.top.np-hd-active > #np-bar:hover{height:5px}
    so cards that share a row line up their visuals and footers instead of leaving a hole under short text */
 .ic{padding:clamp(11px,1.2vw,15px);display:flex;flex-direction:column;min-width:0}
 .ic.wide{grid-column:span 2}
-#mix .ic.wide{grid-column:1/-1}
+#mix .ic.full{grid-column:1/-1}
 .ic.wide h3{min-height:0}
 .ic .num{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font:700 var(--fs-sm) var(--display);color:var(--ink-3);letter-spacing:.08em}
 .ic .tag{font:700 var(--fs-xs) var(--body);letter-spacing:.14em;text-transform:uppercase;padding:4px 8px;border-radius:999px;color:var(--accent-text);background:var(--accent-soft);border:1px solid hsla(var(--h),65%,62%,.28)}
@@ -797,6 +800,7 @@ header.top:has(#np-dock-slot-hd.np-dock-ready){overflow:hidden;padding-bottom:10
 #npm-browse-hdr{flex-shrink:0;padding:14px 16px 10px;border-bottom:1px solid hsla(var(--h),40%,55%,.1);display:flex;flex-direction:column;gap:9px;background:var(--surface-0)}
 #npm-browse-count{display:inline-flex;align-items:center;font:600 var(--fs-xs) var(--body);line-height:1;color:var(--ink-3);background:hsla(var(--h),40%,55%,.1);border-radius:6px;padding:4px 7px;white-space:nowrap;flex-shrink:0}
 #npm-browse-count[hidden]{display:none}
+#npm-browse-count:empty{display:none}
 #npm-browse-clear{flex-shrink:0;background:hsla(var(--h),55%,65%,.1);border:1px solid hsla(var(--h),55%,65%,.22);color:hsl(var(--h),65%,72%);border-radius:8px;padding:5px 10px;font:600 var(--fs-xs) var(--body);cursor:pointer;transition:all .2s;white-space:nowrap}
 #npm-browse-clear:hover{background:hsla(var(--h),55%,65%,.2);border-color:hsla(var(--h),55%,65%,.4)}
 #npm-search-wrap{display:flex;align-items:center;gap:8px;background:hsla(var(--h),40%,55%,.08);border:1px solid hsla(var(--h),40%,55%,.15);border-radius:11px;padding:7px 11px}
@@ -1048,7 +1052,7 @@ body.npm-page-open header.top{position:relative;z-index:960}
 .tree .lbl{text-shadow:0 0 1px #000, 0 0 1px #000, 0 0 1.5px #000, 0 0 2px rgba(0,0,0,.55) !important}
 .tree .lbl span{opacity:1;-webkit-text-stroke:.6px #000;paint-order:stroke fill;
   text-shadow:1px 0 0 #000, -1px 0 0 #000, 0 1px 0 #000, 0 -1px 0 #000, 1px 1px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 0 0 2px #000 !important}
-.hint-btn{display:flex;align-items:center;justify-content:flex-end;max-width:none !important}
+.hint-btn{display:flex;align-items:center;justify-content:flex-start;max-width:none !important}
 .tree-exp{padding:6px 11px;font-size:var(--fs-sm);border-radius:10px}
 .tree-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:flex-end}
 .modal.m-full .mh-extra{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
