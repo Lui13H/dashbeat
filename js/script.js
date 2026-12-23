@@ -2478,7 +2478,7 @@ function renderGenres(){
   const gMaxRange = Math.min((totalBuckets - 1) * 20, 150);
   const gStep = totalBuckets > 1 ? gMaxRange / (totalBuckets - 1) : 0;
   const gHue = i => Math.round(-i * gStep);
-  const gFlBg = (w, hue) => `width:${w.toFixed(1)}%;background:linear-gradient(90deg,hsl(calc(var(--h) + ${hue}),70%,35%),hsl(calc(var(--h) + ${hue}),65%,55%))`;
+  const gFlBg = (w) => `width:${w.toFixed(1)}%;background:var(--accent-fill)`;
   let html = "";
 
   // modo foco: um único bucket aberto ocupa todo o espaço
@@ -2740,10 +2740,10 @@ function renderProfile(R){
                      dur.long   >= dur.normal && dur.long   >= dur.short && dur.long   >= dur.epic  ? `${pct(dur.long,   dTotal, 0)} são longas`  :
                      `${pct(dur.epic, dTotal, 0)} são épicas`;
     html += profStack("Duração das faixas", domLabel,
-      [[dur.short, "hsl(calc(var(--h) - 54),62%,62%)", "Curtas < 3min"], [dur.normal, "hsl(calc(var(--h) - 54),65%,50%)", "Normais 3–5min"], [dur.long, "hsl(calc(var(--h) - 54),68%,38%)", "Longas 5–8min"], [dur.epic, "hsl(calc(var(--h) - 54),70%,28%)", "Épicas > 8min"]], dTotal);
+      [[dur.short, "var(--accent-fill)", "Curtas < 3min"], [dur.normal, "color-mix(in srgb,var(--accent-fill) 70%,transparent)", "Normais 3–5min"], [dur.long, "color-mix(in srgb,var(--accent-fill) 45%,transparent)", "Longas 5–8min"], [dur.epic, "color-mix(in srgb,var(--accent-fill) 25%,transparent)", "Épicas > 8min"]], dTotal);
     const longest = [...withSec].sort((a, b) => b.sec - a.sec).slice(0, 4);
     if (longest.length) html += `<div class="pf"><div class="pf-h"><span>Músicas mais longas</span><b>Duração</b></div>
-      ${longest.map(t => `<div class="hrow"><div class="hl"><span>${esc(t.title)} <em>${esc(t.artist)}</em></span><b>${durTxt(t.sec)}</b></div><div class="ht"><i style="width:${Math.max(2, t.sec / longest[0].sec * 100)}%;background:linear-gradient(90deg,hsl(calc(var(--h) - 27),65%,38%),hsl(calc(var(--h) - 27),60%,62%))"></i></div></div>`).join("")}</div>`;
+      ${longest.map(t => `<div class="hrow"><div class="hl"><span>${esc(t.title)} <em>${esc(t.artist)}</em></span><b>${durTxt(t.sec)}</b></div><div class="ht"><i style="width:${Math.max(2, t.sec / longest[0].sec * 100)}%;background:var(--accent-fill)"></i></div></div>`).join("")}</div>`;
   }
 
   // --- artistas mais explícitos (aqui para manter sequência fria→quente com os outros cards de barras) ---
@@ -2753,7 +2753,7 @@ function renderProfile(R){
       const artsA = [...groupBy(M, "artist")].map(([k, rs]) => ({k, n: rs.length, e: rs.filter(t => t.m.x).length}))
         .filter(a => a.n >= 3 && a.e).sort((a, b) => b.e / b.n - a.e / a.n || b.e - a.e).slice(0, 4);
       if (artsA.length) html += `<div class="pf"><div class="pf-h"><span>Artistas mais explícitos</span><b>% das faixas</b></div>
-        ${artsA.map(a => `<div class="hrow"><div class="hl"><span>${esc(a.k)} <em>${a.e} de ${a.n}</em></span><b>${pct(a.e, a.n, 0)}</b></div><div class="ht"><i style="width:${Math.max(2, a.e / a.n * 100)}%;background:linear-gradient(90deg,hsl(calc(var(--h) + 27),75%,32%),hsl(calc(var(--h) + 27),65%,58%))"></i></div></div>`).join("")}</div>`;
+        ${artsA.map(a => `<div class="hrow"><div class="hl"><span>${esc(a.k)} <em>${a.e} de ${a.n}</em></span><b>${pct(a.e, a.n, 0)}</b></div><div class="ht"><i style="width:${Math.max(2, a.e / a.n * 100)}%;background:var(--accent-fill)"></i></div></div>`).join("")}</div>`;
     }
   }
 
@@ -2762,8 +2762,8 @@ function renderProfile(R){
     const ex = M.filter(t => t.m.x).length;
     const ty = {album: 0, single: 0, compilation: 0}; M.forEach(t => { if (t.m.ty in ty) ty[t.m.ty]++; });
     const tyN = ty.album + ty.single + ty.compilation;
-    html += tyN ? profStack("De onde vêm", pct(ty.album, tyN, 0) + " de álbuns", [[ty.album, "hsl(calc(var(--h) + 54),65%,50%)", "Álbum"], [ty.single, "hsl(calc(var(--h) + 54),62%,63%)", "Single/EP"], [ty.compilation, "hsl(calc(var(--h) + 54),68%,35%)", "Coletânea"]], tyN) : "";
-    html += profStack("Explícitas", pct(ex, M.length, 0), [[ex, "hsl(calc(var(--h) + 75),65%,60%)", "Explícitas"], [M.length - ex, "hsl(calc(var(--h) + 75),60%,38%)", "Sem palavrão"]], M.length);
+    html += tyN ? profStack("De onde vêm", pct(ty.album, tyN, 0) + " de álbuns", [[ty.album, "var(--accent-fill)", "Álbum"], [ty.single, "color-mix(in srgb,var(--accent-fill) 70%,transparent)", "Single/EP"], [ty.compilation, "color-mix(in srgb,var(--accent-fill) 45%,transparent)", "Coletânea"]], tyN) : "";
+    html += profStack("Explícitas", pct(ex, M.length, 0), [[ex, "var(--accent-fill)", "Explícitas"], [M.length - ex, "color-mix(in srgb,var(--accent-fill) 70%,transparent)", "Sem palavrão"]], M.length);
   } else if (!html){
     html = `<div class="empty-in"><p>Explícitas e singles aparecem aqui para músicas importadas por <strong>link do Spotify</strong>.</p>${missing ? `<button class="pbtn" type="button" data-upd>Atualizar dados</button><p class="muted">Procura as músicas que já estão na playlist: 1 busca por música.</p>` : ""}</div>`;
   }
@@ -3836,6 +3836,10 @@ function _computeCHI(){
 }
 let CHI = _computeCHI();
 
+/* ---------- 5-step oklch shade scale ---------- */
+const SH5 = [[.35,.10],[.47,.13],[.59,.15],[.71,.12],[.85,.07]].map(([l,c]) => `oklch(from hsl(var(--h) 60% 64%) ${l} ${c} h)`);
+const SHt = ['#fff','#fff','#fff','#000','#000'];
+
 /* ---------- small visual builders (HTML strings) ---------- */
 const V = {
   decades(){
@@ -3846,7 +3850,7 @@ const V = {
   topAlb(list){
     const mx = list[0].c;
     return list.map(a => `<div class="sb" style="margin:8px 0"><div class="l" style="display:flex;justify-content:space-between;gap:12px;font-size:13px"><span>${esc(a.k)} <span style="color:var(--ink-3)">· ${esc(a.artist)}</span></span><em style="font-style:normal;color:var(--ink-2);white-space:nowrap">${faixas(a.c)}</em></div>
-      <div style="height:6px;border-radius:6px;background:hsla(var(--h),60%,67%,.08);margin-top:5px;overflow:hidden"><i data-w="${(a.c / mx) * 100}" style="display:block;height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,hsl(var(--h),93%,24%),hsl(var(--h),60%,64%));transition:width 1.1s cubic-bezier(.2,.75,.15,1)"></i></div></div>`).join("");
+      <div style="height:6px;border-radius:6px;background:hsla(var(--h),60%,67%,.08);margin-top:5px;overflow:hidden"><i data-w="${(a.c / mx) * 100}" style="display:block;height:100%;width:0;border-radius:6px;background:var(--accent-fill);transition:width 1.1s cubic-bezier(.2,.75,.15,1)"></i></div></div>`).join("");
   },
   stack(seg, tot = NN){
     return `<div class="stack">${seg.filter(s => s[0] > 0).map(([n, c]) => `<i style="background:${c};flex-grow:0" data-g="${n}"></i>`).join("")}</div>
@@ -3856,11 +3860,11 @@ const V = {
     return rows.map(([label, sub, v]) => `<div class="hrow"><div class="hl"><span>${esc(label)} <em>${esc(sub)}</em></span><b>${v}</b></div><div class="ht"><i style="width:${Math.max(2, v / max * 100)}%"></i></div></div>`).join("");
   },
   decComp(arts){
-    const decs = IS.dec.map(d => d.d).slice(-5), shade = ["hsl(var(--h),85%,20%)", "hsl(var(--h),93%,24%)", "hsl(var(--h),82%,38%)", "hsl(var(--h),60%,64%)", "hsl(var(--h),72%,92%)"].slice(-decs.length);
+    const decs = IS.dec.map(d => d.d).slice(-5), shade = SH5.slice(-decs.length), shTxt = SHt.slice(-decs.length);
     return arts.map(a => {
       const rs = a.rs.filter(t => t.year !== NI);
       const seg = decs.map(d => rs.filter(t => Math.floor(t.year / 10) * 10 === d).length);
-      return `<div class="drow"><span class="dn">${esc(a.k)}</span><div class="dbar">${seg.map((v, i) => v ? `<i style="flex:${v};background:${shade[i]};color:${i >= decs.length - 2 ? "hsl(var(--h),90%,8%)" : "hsl(var(--h),80%,98%)"}" title="${decs[i]}s: ${v}">${rs.length && v / rs.length >= .14 ? v : ""}</i>` : "").join("")}</div></div>`;
+      return `<div class="drow"><span class="dn">${esc(a.k)}</span><div class="dbar">${seg.map((v, i) => v ? `<i style="flex:${v};background:${shade[i]};color:${shTxt[i]}" title="${decs[i]}s: ${v}">${rs.length && v / rs.length >= .14 ? v : ""}</i>` : "").join("")}</div></div>`;
     }).join("") + `<div class="lg">${decs.map((d, i) => `<span><i style="background:${shade[i]}"></i>${String(d).slice(2)}s</span>`).join("")}<span class="r">faixas por década de lançamento</span></div>`;
   },
   strips(names){
@@ -3874,13 +3878,13 @@ const V = {
     }).join("") + `<div class="sx"><span>#1</span><span>início → fim</span><span>#${NN}</span></div>`;
   },
   cells(win, a1, a2){
-    const col = t => hasBand(t, a1) ? "var(--ink)" : hasBand(t, a2) ? "var(--accent-fill)" : "hsla(var(--h),60%,67%,.14)";
+    const col = t => hasBand(t, a1) ? SH5[3] : hasBand(t, a2) ? SH5[1] : "hsla(var(--h),60%,67%,.14)";
     return `<div class="cells">${win.map(t => `<i style="background:${col(t)}" title="#${tPos(t)} ${esc(t.title)} — ${esc(t.artist)}"></i>`).join("")}</div>
-      <div class="lg"><span><i style="background:var(--ink)"></i>${esc(a1)}</span>${a2 ? `<span><i style="background:var(--accent-fill)"></i>${esc(a2)}</span>` : ""}<span><i style="background:hsla(var(--h),60%,67%,.14)"></i>outros</span><span class="r">primeiras ${win.length} adições</span></div>`;
+      <div class="lg"><span><i style="background:${SH5[3]}"></i>${esc(a1)}</span>${a2 ? `<span><i style="background:${SH5[1]}"></i>${esc(a2)}</span>` : ""}<span><i style="background:hsla(var(--h),60%,67%,.14)"></i>outros</span><span class="r">primeiras ${win.length} adições</span></div>`;
   },
-  mbars(vals, labels, cap){
+  mbars(vals, labels, cap, tips = []){
     const pm = Math.max(1, ...vals);
-    return `<div class="mbars">${vals.map((v, i) => `<div><b>${v}</b><i style="height:${Math.max(3, v / pm * 56)}px"></i><span>${labels[i]}</span></div>`).join("")}</div><div class="cap2">${cap}</div>`;
+    return `<div class="mbars">${vals.map((v, i) => `<div${tips[i] ? ` title="${tips[i]}"` : ""}><b>${v}</b><i style="height:${Math.max(3, v / pm * 56)}px"></i><span>${labels[i]}</span></div>`).join("")}</div><div class="cap2">${cap}</div>`;
   },
   runs(list, cap, vals){
     const display = vals || list.map(r => r.length);
@@ -3999,13 +4003,13 @@ rule(() => {
   if (IS.art.length < 6) return null;
   const c = IS.art.map(a => a.c), top = n => sum(c.slice(0, n), x => x);
   const t5 = top(5), singles = IS.art.filter(a => a.c === 1).length, hhi = sum(c, x => (x / NN) ** 2);
-  const seg = [[c[0], "hsl(var(--h),80%,98%)", "Líder"], [t5 - c[0], "hsl(var(--h),65%,52%)", "2º ao 5º"], [top(10) - t5, "hsl(var(--h),93%,24%)", "6º ao 10º"], [NN - top(10), "hsla(var(--h),60%,67%,.16)", `Demais ${Math.max(0, IS.art.length - 10)}`]];
+  const seg = [[c[0], SH5[4], "Líder"], [t5 - c[0], SH5[3], "2º ao 5º"], [top(10) - t5, SH5[2], "6º ao 10º"], [NN - top(10), "hsla(var(--h),60%,67%,.16)", `Demais ${Math.max(0, IS.art.length - 10)}`]];
   const f5 = t5 / NN;
   const capTxt = `${singles ? `${singles} dos ${IS.art.length} artistas têm uma faixa só. Peso equivale a ${Math.round(1 / hhi)} artistas de mesmo tamanho (HHI ${Math.round(hhi * 10000)}).` : ""}`;
   const blockSeg = [
-    [c[0],         "hsl(var(--h),62%,72%)", "hsl(var(--h),40%,15%)", "Líder"],
-    [t5 - c[0],    "hsl(var(--h),65%,52%)", "hsl(var(--h),80%,95%)", "2º ao 5º"],
-    [top(10) - t5, "hsl(var(--h),80%,30%)", "hsl(var(--h),70%,90%)", "6º ao 10º"],
+    [c[0],         SH5[4], SHt[4], "Líder"],
+    [t5 - c[0],    SH5[3], SHt[3], "2º ao 5º"],
+    [top(10) - t5, SH5[2], SHt[2], "6º ao 10º"],
     [NN - top(10), "hsla(var(--h),35%,55%,.18)", "var(--ink-2)", `Demais ${Math.max(0, IS.art.length - 10)}`]
   ];
   const segBlocks = `<div class="seg-fill">` +
@@ -4298,7 +4302,7 @@ rule(() => {
 
   return {tech: true, kind: "pl", theme: 5, score: 66,
     title: slow ? "A descoberta desacelerou" : "A playlist segue descobrindo artistas",
-    body: `<div class="dsc-keys"><div class="dsc-key"><svg width="28" height="10" aria-hidden="true"><path d="M0,5L28,5" fill="none" stroke="hsl(var(--h),55%,68%)" stroke-width="2"/></svg>artistas únicos acumulados</div><div class="dsc-key"><svg width="28" height="10" aria-hidden="true"><line x1="0" y1="5" x2="28" y2="5" stroke="hsla(var(--h),50%,80%,.5)" stroke-width="1.5" stroke-dasharray="4 3"/></svg>ritmo ideal constante</div></div><p class="dsc-how">Cada ponto da curva mostra quantos artistas únicos já entraram até aquela faixa da playlist.</p><div class="dsc-stats"><div class="dsc-chip" id="dsc-rate-chip"><b>${rate}</b><span>faixas por artista novo</span></div><div class="dsc-chip" id="dsc-avg-chip"><b>${+(total / NN * 100).toFixed(2)}%</b><span>média de novidades por faixa</span></div><div class="dsc-chip" id="dsc-half-chip"><b>${halfPct}%</b><span>da playlist até a metade dos artistas</span></div><div class="dsc-chip" id="dsc-last-chip"><b>#${tPos(lastNew)}</b><span>último artista novo</span></div><div class="dsc-chip" id="dsc-gap-chip"><b>—</b><span>faixas seguidas sem artista novo</span></div>${(() => { const [t] = curveInterpretShort.split(' — '); return `<div class="dsc-chip" id="dsc-curve-chip"><b>${midArtPctStr}%</b><span>dos artistas na 1ª metade · ${t.toLowerCase()}</span></div>`; })()}</div><div class="dsc-zones"></div>`,
+    body: `<div class="dsc-keys"><div class="dsc-key"><svg width="28" height="10" aria-hidden="true"><path d="M0,5L14,5" fill="none" stroke="var(--ink-2)" stroke-width="2"/><path d="M14,5L28,5" fill="none" stroke="var(--accent-text)" stroke-width="2"/></svg>artistas únicos acumulados</div><div class="dsc-key"><svg width="28" height="10" aria-hidden="true"><line x1="0" y1="5" x2="28" y2="5" stroke="hsla(var(--h),50%,80%,.5)" stroke-width="1.5" stroke-dasharray="4 3"/></svg>ritmo ideal constante</div></div><p class="dsc-how">Cada ponto da curva mostra quantos artistas únicos já entraram até aquela faixa da playlist.</p><div class="dsc-stats"><div class="dsc-chip" id="dsc-rate-chip"><b>${rate}</b><span>faixas por artista novo</span></div><div class="dsc-chip" id="dsc-avg-chip"><b>${(total / NN * 100).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})}%</b><span>média de novidades por faixa</span></div><div class="dsc-chip" id="dsc-half-chip"><b>${halfPct}%</b><span>da playlist até a metade dos artistas</span></div><div class="dsc-chip" id="dsc-last-chip"><b>#${tPos(lastNew)}</b><span>último artista novo</span></div><div class="dsc-chip" id="dsc-gap-chip"><b>—</b><span>faixas seguidas sem artista novo</span></div>${(() => { const [t] = curveInterpretShort.split(' — '); return `<div class="dsc-chip" id="dsc-curve-chip"><b>${midArtPctStr}%</b><span>dos artistas na 1ª metade · ${t.toLowerCase()}</span></div>`; })()}</div><div class="dsc-zones"></div>`,
     wide: true, noSplit: true, viz: V.disc(), mvClass: "disc", pairWith: "disc-row",
     kick: [nf(fresh.length), `artista${fresh.length === 1 ? "" : "s"} novo${fresh.length === 1 ? "" : "s"} nas últimas ${nf(NN - cut)} adições${col.length ? `, ${col.length} ${col.length > 1 ? "deles parcerias" : "deles parceria"}${colOwner ? ` de ${colOwner}` : ""}` : ""}`]};
 });
@@ -4364,7 +4368,7 @@ rule(() => {
     const domTy = ty.album >= ty.single ? "álbuns" : "singles";
     viz += V.insDonut("Origem", pc0(Math.max(ty.album, ty.single), tyN), domTy,
       [[ty.album,       "var(--accent-fill)",                                    "Álbum"],
-       [ty.single,      "var(--accent-text)",                                    "Single/EP"],
+       [ty.single,      "var(--ink-2)",                                          "Single/EP"],
        [ty.compilation, "color-mix(in srgb,var(--accent-fill) 50%,var(--bg))", "Coletânea"]], tyN);
   }
   viz += V.insDonut("Linguagem", pc0(ex, MT.length), "explícitas",
@@ -4404,7 +4408,7 @@ rule(() => {
   return {extra: true, kind: "cat", theme: 3, score: fs >= .35 || fs <= .08 ? 63 : 49,
     title: fs >= .35 ? "Você é de single, não de álbum" : fs <= .08 ? "Você é de álbum: quase nada vem de single solto" : "Álbuns na base, singles no tempero",
     body: `<ul>${li.join("")}</ul>${covNote(M)}`,
-    viz: V.stack([[c.album, "hsl(var(--h),65%,52%)", "Álbum"], [c.single, "hsl(var(--h),60%,72%)", "Single/EP"], [c.compilation, "hsl(var(--h),93%,24%)", "Coletânea"]], M.length),
+    viz: V.stack([[c.album, SH5[2], "Álbum"], [c.single, SH5[1], "Single/EP"], [c.compilation, SH5[0], "Coletânea"]], M.length),
     kick: [pc0(c.single, M.length), "das faixas vieram de singles ou EPs"]};
 });
 
@@ -4540,11 +4544,12 @@ rule(() => {
   const li = [];
   li.push(`<li>A playlist se divide em ${B(`${nc} fases`)}: ${CHI.slice(0, 3).map(c => `${B(esc(c.name))} (${nf(c.seg.length)} faixas, liderada por ${esc(c.top[0])})`).join("; ")}${nc > 3 ? "…" : ""}.</li>`);
   if (first !== last) li.push(`<li>O gosto evoluiu: começou em ${B(esc(first))} e hoje respira ${B(esc(last))}.</li>`);
-  const labels = CHI.map(c => c.name.split(" ").slice(0, 2).join(" "));
+  const tips = CHI.map(c => c.name.split(" ").slice(0, 2).join(" "));
+  const labels = CHI.map((_, i) => String(i + 1));
   return {kind: "pl", theme: 1, score: 55, evoCard: true,
     title: `A playlist cresceu em ${nc} fases`,
     body: `<ul>${li.join("")}</ul>`,
-    viz: V.mbars(CHI.map(c => c.seg.length), labels, `${nc} fases · ${NN} faixas`),
+    viz: V.mbars(CHI.map(c => c.seg.length), labels, `${nc} fases · ${NN} faixas`, tips),
     kick: [nf(nc), `fases de crescimento na playlist`]};
 });
 
@@ -4750,8 +4755,7 @@ function renderJourney(){
         const l = .28 + k * .50, c = .06 + k * .07;
         const hasRelOklch = CSS.supports("color", "oklch(from red l c h)");
         const bg = rs.length ? (hasRelOklch ? `oklch(from hsl(var(--h) 60% 64%) ${l.toFixed(2)} ${c.toFixed(2)} h)` : `hsla(var(--h),70%,${Math.round(18+50*k)}%,${(.35+.65*k).toFixed(2)})`) : "hsla(var(--h),60%,67%,.04)";
-        const approxLum = Math.pow(l, 2.4);
-        const textColor = rs.length ? (1.05/(approxLum+.05) >= (approxLum+.05)/.052 ? '#fff' : 'var(--on-accent)') : 'var(--ink-3)';
+        const textColor = rs.length ? (l < .565 ? '#fff' : '#000') : 'var(--ink-3)';
         html += `<div class="hc" data-a="${ai}" data-b="${bi}" data-bg="${bg}" style="background:hsla(var(--h),60%,67%,.04);color:${textColor}">${rs.length || ""}</div>`;
       });
     });
@@ -4803,7 +4807,7 @@ function drawScatter(){
   pts.forEach(t => svg += `<circle cx="${X(tPos(t))}" cy="${Y(t.year)}" r="3" style="fill:var(--accent-text)" opacity=".55"/>`);
   const win = Math.max(5, Math.min(41, Math.floor(pts.length / 8) | 1));
   const med = pts.map((t, i) => { const w = pts.slice(Math.max(0, i - (win >> 1)), i + (win >> 1) + 1).map(x => x.year); return [X(tPos(t)), Y(median(w))]; });
-  svg += `<path d="M${med.map(p => p.map(v => v.toFixed(1)).join(",")).join("L")}" fill="none" stroke="var(--ink-2)" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="4 3"/>`;
+  svg += `<path d="M${med.map(p => p.map(v => v.toFixed(1)).join(",")).join("L")}" fill="none" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
   svg += `<circle id="sc-hot" r="6" fill="none" stroke="var(--accent-text)" stroke-width="2" opacity="0"/></svg>`;
   box.innerHTML = svg;
   const s = box.querySelector("svg"), hot = s.querySelector("#sc-hot");
@@ -4829,9 +4833,11 @@ function renderDisc(){
   const W = 300, n = cum.length, mx = cum[n - 1];
   const H = Math.max(Math.round(W * 0.5), Math.min(W, Math.round(mx * W / Math.max(n, 1) + 8)));
   // Curva começa em (0, H-4) = origem do gráfico (0 faixas → 0 artistas)
-  const P = `0,${(H - 4).toFixed(1)}L` + cum.map((c, i) => `${(i / Math.max(1, n - 1) * W).toFixed(1)},${(H - 4 - (c / mx) * (H - 8)).toFixed(1)}`).join("L");
+  const pts = cum.map((c, i) => `${(i / Math.max(1, n - 1) * W).toFixed(1)},${(H - 4 - (c / mx) * (H - 8)).toFixed(1)}`);
   const half = cum.findIndex(c => c >= Math.ceil(mx / 2));
   const halfX = (half / Math.max(1, n - 1) * W).toFixed(1);
+  const P1 = `0,${(H - 4).toFixed(1)}` + (half >= 0 ? "L" + pts.slice(0, half + 1).join("L") : "L" + pts.join("L"));
+  const P2 = half >= 0 && half < pts.length - 1 ? pts[half] + "L" + pts.slice(half + 1).join("L") : null;
   const pad = 36;
   const NSEG = 12;
   const segRates = Array.from({length: NSEG}, (_, s) => {
@@ -4890,68 +4896,46 @@ function renderDisc(){
   const zones = [...discSorted, ...famSorted];
   const dMax = discSorted[0]?.density || 1;
   const fMax = 1 - (famSorted[0]?.density ?? 0); // "familiaridade" do 1º
-  const BASE   = 70;  // offset fixo de --h para cada tipo (Expansão: -BASE, Familiar: +BASE)
-  const SPREAD = 40;  // graus extras proporcionais, cria o gap visível entre 1º e 2º da mesma classe
-  const zoneCol = z => {
-    const deg = z.rank === 1 ? BASE + SPREAD : BASE;
-    return z.type === 'disc'
-      ? `hsl(calc(var(--h) + ${Math.round(deg / 1.5)}),45%,62%)`
-      : `hsl(calc(var(--h) - ${deg}),65%,62%)`;
-  };
-  let phaseDefs = '', phaseSvg = '', phaseGlow = '';
+  const zoneCol = z => z.type === 'disc' ? 'var(--accent-fill)' : 'var(--ink-2)';
+  let phaseDefs = '', phaseSvg = '';
   const phaseMusX = [], phaseArtY = [], phaseMusRanges = [], phaseArtRanges = []; // centros e ranges p/ colisão
   zones.forEach((z, i) => {
     const {tS, tE} = z;
     const px1 = tX(tS), px2 = tX(tE);
     const stripeW = Math.max(1, px2 - px1);
     const col = zoneCol(z);
-    const fid = `df_${i}`, cid = `dc_${i}`, gcid = `dg_cl_${i}`, gfid = `dg_gf_${i}`;
-    phaseDefs += `<filter id="${fid}" x="-25%" y="-80%" width="150%" height="400%"><feGaussianBlur stdDeviation="4"/></filter>`;
-    phaseDefs += `<filter id="${gfid}" x="-10%" y="-150%" width="120%" height="400%"><feGaussianBlur stdDeviation="2"/></filter>`;
+    const cid = `dc_${i}`, gcid = `dg_cl_${i}`;
     phaseDefs += `<clipPath id="${gcid}"><rect x="${px1.toFixed(1)}" y="0" width="${stripeW.toFixed(1)}" height="${H}"/></clipPath>`;
 
     if (z.type === 'disc') {
-      // Exploração: efeito Território Familiar rotacionado 90°
-      // Faixa na LATERAL ESQUERDA (não no topo), brilho vai da faixa ATÉ A CURVA horizontalmente
-      // Tudo delimitado pelo intervalo vertical da curva na zona (tY(tE)..tY(tS))
-      const yTop = tY(tE), yBot = tY(tS), zoneH = yBot - yTop; // y range da curva
-      const sw = 10; // largura da faixa lateral (equivale ao stripH do Território Familiar)
-      // Curtain: da parede esquerda (x=0) até a curva — cor sólida, sem fade
+      const yTop = tY(tE), yBot = tY(tS), zoneH = yBot - yTop;
+      const sw = 10;
       let dc = `M0,${yBot.toFixed(1)}`;
       for (let k = tS; k <= tE; k++) dc += ` L${tX(k).toFixed(1)},${tY(k).toFixed(1)}`;
       dc += ` L0,${yTop.toFixed(1)} Z`;
-      phaseSvg += `<path d="${dc}" fill="${col}" opacity="0.18"/>`;
-      // Faixa lateral na parede esquerda do chart (x=0)
-      phaseSvg += `<rect x="${-sw}" y="${yTop.toFixed(1)}" width="${sw}" height="${zoneH.toFixed(1)}" fill="${col}" opacity="0.55" filter="url(#${fid})"/>`;
-      phaseSvg += `<rect x="${-sw}" y="${yTop.toFixed(1)}" width="${sw}" height="${zoneH.toFixed(1)}" fill="${col}" opacity="0.3"/>`;
+      phaseSvg += `<path d="${dc}" fill="${col}" opacity="0.08"/>`;
+      phaseSvg += `<rect x="${-sw}" y="${yTop.toFixed(1)}" width="${sw}" height="${zoneH.toFixed(1)}" fill="${col}" opacity="0.12"/>`;
       const discCy = (yTop + yBot) / 2;
       phaseArtY.push(discCy);
       phaseArtRanges.push([yTop, yBot]);
       const discLbl = abbr(z.label, zoneH - 8).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-      const dlx = (-sw / 2).toFixed(1), dly = discCy.toFixed(1);
-      if (discLbl) phaseSvg += `<text transform="rotate(-90,${dlx},${dly})" x="${dlx}" y="${dly}" text-anchor="middle" dominant-baseline="central" font-size="7" font-family="var(--body)" font-weight="800" paint-order="stroke" stroke="rgba(0,0,0,0.78)" stroke-width="3" stroke-linejoin="round" fill="#fff">${discLbl}</text>`;
+      const dlx = (-(sw + 4)).toFixed(1), dly = discCy.toFixed(1);
+      if (discLbl) phaseSvg += `<text transform="rotate(-90,${dlx},${dly})" x="${dlx}" y="${dly}" text-anchor="middle" dominant-baseline="central" font-size="7" font-family="var(--body)" font-weight="800" fill="${col}">${discLbl}</text>`;
     } else {
-      // Território Familiar: luz do topo para baixo até a curva (comportamento original)
       const bottomY = Math.max(...Array.from({length: tE-tS+1}, (_,k) => tY(tS+k)));
       const stripH = 10;
-      phaseDefs += `<linearGradient id="${cid}" x1="0" y1="0" x2="0" y2="${bottomY.toFixed(1)}" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${col}" stop-opacity="0.28"/><stop offset="100%" stop-color="${col}" stop-opacity="0"/></linearGradient>`;
+      phaseDefs += `<linearGradient id="${cid}" x1="0" y1="0" x2="0" y2="${bottomY.toFixed(1)}" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="${col}" stop-opacity="0.08"/><stop offset="100%" stop-color="${col}" stop-opacity="0"/></linearGradient>`;
       let dc = `M${px1.toFixed(1)},0 L${px2.toFixed(1)},0`;
       for (let k = tE; k >= tS; k--) dc += ` L${tX(k).toFixed(1)},${tY(k).toFixed(1)}`;
       dc += ' Z';
       phaseSvg += `<path d="${dc}" fill="url(#${cid})"/>`;
-      phaseSvg += `<rect x="${px1.toFixed(1)}" y="${-stripH}" width="${stripeW.toFixed(1)}" height="${stripH}" fill="${col}" opacity="0.55" filter="url(#${fid})"/>`;
-      phaseSvg += `<rect x="${px1.toFixed(1)}" y="${-stripH}" width="${stripeW.toFixed(1)}" height="${stripH}" fill="${col}" opacity="0.3"/>`;
+      phaseSvg += `<rect x="${px1.toFixed(1)}" y="${-stripH}" width="${stripeW.toFixed(1)}" height="${stripH}" fill="${col}" opacity="0.12"/>`;
       const famCx = (px1 + px2) / 2;
       phaseMusX.push(famCx);
       phaseMusRanges.push([px1, px2]);
       const famLbl = abbr(z.label, stripeW - 4).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-      if (famLbl) phaseSvg += `<text x="${famCx.toFixed(1)}" y="${(-stripH / 2).toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-size="7" font-family="var(--body)" font-weight="800" paint-order="stroke" stroke="rgba(0,0,0,0.78)" stroke-width="3" stroke-linejoin="round" fill="#fff">${famLbl}</text>`;
+      if (famLbl) phaseSvg += `<text x="${famCx.toFixed(1)}" y="${(-(stripH + 3)).toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-size="7" font-family="var(--body)" font-weight="800" fill="${col}">${famLbl}</text>`;
     }
-
-    // Glow na curva — igual evo personalizado (clipado + stroke borrado), igual para ambos os tipos
-    let dLine = `M${tX(tS).toFixed(1)},${tY(tS).toFixed(1)}`;
-    for (let k = tS + 1; k <= tE; k++) dLine += ` L${tX(k).toFixed(1)},${tY(k).toFixed(1)}`;
-    phaseGlow += `<path d="${dLine}" fill="none" stroke="${col}" stroke-width="8" stroke-opacity="0.55" stroke-linecap="round" stroke-linejoin="round" filter="url(#${gfid})" clip-path="url(#${gcid})" vector-effect="non-scaling-stroke"/>`;
   });
 
   const gradStops = segRates.map((r, i) => {
@@ -5004,7 +4988,7 @@ function renderDisc(){
   gridSvg += `<line x1="0" y1="${H-4}" x2="${W}" y2="${H-4}" stroke="${aS}.22)" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
   gridSvg += `<line x1="0" y1="4" x2="0" y2="${H-4}" stroke="${aS}.22)" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
   // Meios dos eixos — calculados antes de desenhar para usar posições finais dos labels
-  const midCurveCol = `hsl(var(--h),55%,68%)`;
+  const midCurveCol = `var(--ink)`;
   const midX = (W/2).toFixed(1), midY = ((H-4+4)/2).toFixed(1);
   const midKx = Math.min(Math.round((n-1)/2), cum.length-1);
   const midCurveArt = cum[midKx];
@@ -5024,7 +5008,7 @@ function renderDisc(){
   gridSvg += `<line x1="${midX}" y1="${midArtTopY}" x2="${midX}" y2="${H-4}" stroke="${midCurveCol}" stroke-width="1" stroke-dasharray="4 4" opacity=".35" vector-effect="non-scaling-stroke"/>`;
   gridSvg += `<line x1="${midTrackLeftX}" y1="${midY}" x2="${W}" y2="${midY}" stroke="${midCurveCol}" stroke-width="1" stroke-dasharray="4 4" opacity=".35" vector-effect="non-scaling-stroke"/>`;
   gridSvg += `<text font-size="6.5" fill="${midCurveCol}" font-family="var(--body)" text-anchor="middle" dominant-baseline="auto" x="${midX}" y="${midArtTopY}">${midCurveArtPct}%</text>`;
-  gridSvg += `<text font-size="6.5" fill="${midCurveCol}" font-family="var(--body)" text-anchor="start" dominant-baseline="middle" x="${midTrackLeftX + 4}" y="${midY}">#${midCurveTrackPct}%</text>`;
+  gridSvg += `<text font-size="6.5" fill="${midCurveCol}" font-family="var(--body)" text-anchor="start" dominant-baseline="middle" x="${midTrackLeftX + 4}" y="${midY}">${midCurveTrackPct}%</text>`;
   // Marcações do eixo X
   for (let v = xStep; v < n; v += xStep) {
     const tx = (v / (n-1) * W).toFixed(1);
@@ -5083,8 +5067,8 @@ function renderDisc(){
     <g transform="translate(${pad},0)">
       ${gridSvg}
       ${phaseSvg}
-      <path d="M${P}" fill="none" stroke="hsl(var(--h),55%,68%)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
-      ${phaseGlow}
+      <path d="M${P1}" fill="none" stroke="var(--ink-2)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+      ${P2 ? `<path d="M${P2}" fill="none" stroke="var(--accent-text)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>` : ""}
       ${axisArrowsSvg}
     </g>
     <text font-size="8" fill="hsla(var(--h),40%,70%,.55)" font-family="var(--body)" text-anchor="middle" x="${pad}"      y="${H + 11}">#0</text>
@@ -5105,44 +5089,44 @@ function renderDisc(){
   const curveChip = document.getElementById('dsc-curve-chip');
   if (rateChip || avgChip || halfChip || lastChip || curveChip) {
     const liveRate = Math.round(n / Math.max(1, mx));
-    const liveAvg  = +(mx / Math.max(1, n) * 100).toFixed(2);
+    const ptBR1 = v => v.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1});
+    const liveAvg  = mx / Math.max(1, n) * 100;
     const liveHalf = cum.findIndex(c => c >= Math.ceil(mx / 2));
-    const liveHalfPct = +(liveHalf / Math.max(1, n - 1) * 100).toFixed(2);
+    const liveHalfPct = liveHalf / Math.max(1, n - 1) * 100;
     let lastNewK = 0; for (let k = n - 1; k > 0; k--) if (cum[k] > cum[k - 1]) { lastNewK = k; break; }
     const liveLastN = pl[lastNewK] ? tPos(pl[lastNewK]) : lastNewK + 1;
     const midK = Math.round((n - 1) / 2);
     const liveMidArtRaw = cum[midK] / Math.max(1, mx) * 100;
-    const liveMidArtStr = +liveMidArtRaw.toFixed(2);
     const curveT = liveMidArtRaw >= 65 ? 'curva acima da linha' : liveMidArtRaw <= 40 ? 'curva abaixo da linha' : 'curva próxima da linha';
     if (rateChip)  rateChip.innerHTML  = `<b>${liveRate}</b><span>faixas por artista novo</span>`;
-    if (avgChip)   avgChip.innerHTML   = `<b>${liveAvg}%</b><span>média de novidades por faixa</span>`;
-    if (halfChip)  halfChip.innerHTML  = `<b>${liveHalfPct}%</b><span>da playlist até a metade dos artistas</span>`;
+    if (avgChip)   avgChip.innerHTML   = `<b>${ptBR1(liveAvg)}%</b><span>média de novidades por faixa</span>`;
+    if (halfChip)  halfChip.innerHTML  = `<b>${ptBR1(liveHalfPct)}%</b><span>da playlist até a metade dos artistas</span>`;
     if (lastChip)  lastChip.innerHTML  = `<b>#${liveLastN}</b><span>último artista novo</span>`;
-    if (curveChip) curveChip.innerHTML = `<b>${liveMidArtStr}%</b><span>dos artistas na 1ª metade · ${curveT}</span>`;
+    if (curveChip) curveChip.innerHTML = `<b>${ptBR1(liveMidArtRaw)}%</b><span>dos artistas na 1ª metade · ${curveT}</span>`;
   }
 
   const zonesEl = el.closest('.disc-row')?.querySelector('.dsc-zones');
   if (zonesEl) {
     const tn = k => pl[k] ? `#${tPos(pl[k])}` : `#${k+1}`;
-    const pct = z => `${+(z.density * 100).toFixed(2)}%`;
+    const ptBR1 = v => v.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1});
+    const pct = z => `${ptBR1(z.density * 100)}%`;
     const row = z => { const c = zoneCol(z); return `<div class="dsc-zrow" style="color:${c}"><span class="dsc-zrank">${z.rank}ª</span><span class="dsc-zrange">${tn(z.tS)}–${tn(z.tE)}</span><span class="dsc-zpct">${pct(z)} novas</span></div>`; };
     const disc = zones.filter(z => z.type === 'disc');
     const fam  = zones.filter(z => z.type === 'fam');
     const avgDensity = cum[n - 1] / n;
-    const ACCENT = `hsl(calc(var(--h) + 180),55%,68%)`;
     const contrastRatio = (disc[0]?.density ?? 0) > 0 && (fam[0]?.density ?? 0) > 0
       ? +((disc[0].density / fam[0].density).toFixed(1)) : null;
     const five = [
       {z: fam[0],  label: 'Familiar 1ª', numVal: fam[0]?.density ?? 0},
       {z: fam[1],  label: 'Familiar 2ª', numVal: fam[1]?.density ?? 0},
-      {z: null,    label: 'Média',        density: avgDensity, numVal: avgDensity, col: 'hsl(var(--h),55%,68%)'},
+      {z: null,    label: 'Média',        density: avgDensity, numVal: avgDensity, col: 'var(--ink)'},
       {z: disc[1], label: 'Expansão 2ª', numVal: disc[1]?.density ?? 0},
       {z: disc[0], label: 'Expansão 1ª', numVal: disc[0]?.density ?? 0},
-      {z: null,    label: 'Contraste',    val: contrastRatio ? `${contrastRatio}×` : '—', numVal: -1, col: ACCENT},
+      {z: null,    label: 'Contraste',    val: contrastRatio ? `${contrastRatio}×` : '—', numVal: -1, col: 'var(--ink)'},
     ].filter(p => p.z !== undefined).sort((a, b) => b.numVal - a.numVal);
     const fiveHtml = five.map(p => {
       const c = p.z ? zoneCol(p.z) : p.col;
-      const valStr = p.val ?? `${+((p.z ? p.z.density : p.density) * 100).toFixed(2)}%`;
+      const valStr = p.val ?? `${ptBR1((p.z ? p.z.density : p.density) * 100)}%`;
       const rangeStr = p.z ? `${tn(p.z.tS)}–${tn(p.z.tE)}` : (p.rangeStr ?? '');
       return `<div class="dsc-five-item" style="color:${c}"><span class="dsc-five-pct">${valStr}</span><span class="dsc-five-lbl">${p.label}</span>${rangeStr ? `<span class="dsc-five-range">${rangeStr}</span>` : ''}</div>`;
     }).join('');

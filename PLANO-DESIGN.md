@@ -7,8 +7,10 @@ Referências: Linear, Vercel e Raycast (interface quase toda neutra, com cor só
 
 ## STATUS DAS FASES
 - [x] FASE 1: CORES (commit 3db1e4b v1.9.5 — tokens semânticos completos)
-- [x] FASE 1.1: CORREÇÕES (commit pendente — CSS concluído)
-- [x] FASE 2: GRÁFICOS (commit pendente — JS concluído)
+- [x] FASE 1.1: CORREÇÕES (commit 9c55434 v2.0.0)
+- [x] FASE 2: GRÁFICOS (commit 9c55434 v2.0.0)
+- [x] FASE 2.1: GRÁFICOS RESTANTES (commit pendente)
+- [ ] FASE 2.2: CORREÇÕES E FUNDOS (em andamento)
 - [ ] FASE 3: TIPOGRAFIA
 - [ ] FASE 4: CARDS E CONTROLES
 - [ ] FASE 5: CELULAR E NAVEGAÇÃO
@@ -146,6 +148,41 @@ Bloco "Demais" / "Média" mantém cor neutra
 ### Investigar sem alterar
 - 18. "Músicas por gênero" Heavy Metal: tooltip mostra faixas dos artistas, não do gênero — confirmar causa
 - 19. Rodapé "Esc fecha filtros": Esc não limpa filtro de ano; clarificar comportamento previsto
+
+## FASE 2.2: CORREÇÕES E FUNDOS (pedido do usuário em 2026-12-23)
+
+### A. GRÁFICOS
+- [ ] A1. Genoma ("O genoma da playlist"): ainda azul/roxo — 1ª metade: título, linha, pontos, fill e %s em --ink-2; 2ª metade: mesmos em --accent-text; fill 15% opacidade em ambas
+- [ ] A2. "A playlist segue descobrindo artistas": desfazer divisão P1/P2 — curva inteira em --accent-text
+- [ ] A3. Mesmo gráfico: rótulos cortados ("Expa", "Familia") — mostrar "Expansão" e "Familiar" inteiros; se não couber, usar 11px ou colocar ao lado, nunca cortar
+- [ ] A4. Mesmo gráfico: "62%" fica sobre o rótulo "Familiar" — mover para baixo, junto ao eixo
+- [ ] A5. Roscas de "Explícitas são minoria": Duração ainda ciano, Linguagem ainda rosa — usar --accent-fill com opacidades 1/.70/.45/.25 (como em "Como são as faixas"); Origem já está certa
+- [ ] A6. "O gosto mudou de banda": blocos ainda azul antigo — usar SH5/SHt; "Média do catálogo" neutro
+- [ ] A7. Pontos decimais: "17.7×" → "17,7×", "3.3 músicas" → "3,3 músicas" — procurar outros toFixed() exibidos na tela
+- [ ] A8. "Cobertura de álbuns" (Insights, card 14): lista sem estilo, textos grudados — usar formato de linha com barra: álbum+artista à esq, "15/15 · 100%" à dir, sem itálico, 8 primeiros + "+ N álbuns"
+
+### B. FUNDOS NEUTROS (saturação máx 12%, luminosidade e transparência mantidas)
+Valores medidos no navegador com --h 244:
+- [ ] B1. .toolbar (barra fixa do topo): L≈52%
+- [ ] B2. .modal (Favoritas, Saúde, Criar imagem, Cor do site): L≈52%
+- [ ] B3. .pop (menus Banda/Artista e Álbum) e botões que os abrem: L≈55%
+- [ ] B4. #evo-q (campo de busca): L≈57%
+- [ ] B5. #npm-bg, #npm-browse-hdr: L≈39% e 44%; .npm-pl-card e .npm-pl-card-cover: L≈30%
+- [ ] B6. #mt-pg, #mt-hdr, #mt-tabs-wrap (Histórico): L≈39%
+- [ ] B7. Fundo da tela Tiers, tooltips e rodapé
+
+### C. TELAS
+- [ ] C1. Playlists em grade: cápsula vazia ao lado de "Todos os gêneros" — esconder quando sem número
+- [ ] C2. Histórico — padronizar etiquetas e chips: Entraram no top/Novas este mês → --accent-text; Sempre no top/Já na playlist → --ink-2; Saíram do top/Fora da playlist → --ink-3
+- [ ] C3. Histórico "Horário de escuta": 4 cores hoje → --accent-fill em todos, --highlight só no maior
+- [ ] C4. Tiers: Esc não fecha a tela — fazer fechar como no Histórico, exceto se menu/edição aberta
+- [ ] C5. "Cor do site": prévia mostra degradê antigo — mostrar 3 blocos: --accent-fill, --accent-text, --accent-soft
+
+Não mude: cores S/A/B… em Tiers, ouro/prata/bronze do top 3, EVO_COLORS.
+
+### D. INVESTIGAR E RESPONDER (sem alterar)
+- [ ] D1. "Músicas por gênero": tooltip de Heavy Metal mostra 313 (artistas), lista mostra 74 (gênero) — confirmar causa e propor correção
+- [ ] D2. Rodapé "Esc fecha filtros": Esc não limpa filtro de ano — clarificar comportamento previsto
 
 ## DIAGNÓSTICO
 1. Cor (problema principal): --accent é hsl(h, 82%, 38%). No azul (h=244) o contraste sobre o card é 1,6 e no roxo (h=273) é 2,1. O mínimo para texto é 4,5.
