@@ -586,7 +586,7 @@ function openDurReview(tracks) {
   const statusLabel = t => {
     const c = DUR_CHECK[durKey(t)];
     if (!c) return '<span class="muted">aguardando verificação…</span>';
-    if (c.status === "ok") return '<span style="color:var(--emerald)">✓ Confirmada pela Apple/MusicBrainz</span>';
+    if (c.status === "ok") return '<span style="color:#2e9e58">✓ Confirmada pela Apple/MusicBrainz</span>';
     if (c.status === "mismatch") return '<span style="color:#F87171">✗ Duração diverge das fontes</span>';
     return '<span class="muted">Fontes não encontraram a música</span>';
   };
@@ -1028,7 +1028,7 @@ function openRescanProgress(priorityKeys, total){
     bubble.id = "rescan-bubble";
     bubble.setAttribute("aria-label", "Revisão em andamento — clique para ver detalhes");
     bubble.style.cssText = "position:fixed;bottom:24px;right:24px;z-index:9999;background:linear-gradient(180deg,hsla(var(--h),43%,13%,.97),hsla(var(--h),50%,7%,.99));color:var(--ink);border:1px solid var(--line-2);border-radius:18px;padding:10px 16px 10px 10px;cursor:pointer;box-shadow:0 8px 32px -8px rgba(0,0,0,.55);display:flex;align-items:center;gap:10px;transition:box-shadow .2s";
-    bubble.innerHTML = `<svg viewBox="0 0 36 36" width="38" height="38" style="flex:none;overflow:visible"><circle cx="18" cy="18" r="14" fill="none" stroke="hsla(var(--h),40%,40%,.35)" stroke-width="3.2"/><circle id="rb-arc" cx="18" cy="18" r="14" fill="none" stroke="var(--glow)" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="0 ${CIRC}" transform="rotate(-90 18 18)" style="transition:stroke-dasharray .4s"/><text x="18" y="22" text-anchor="middle" font-size="8.5" font-weight="700" fill="var(--ink)" id="rb-pct">0%</text></svg><div style="min-width:0;text-align:left"><div style="font-size:12.5px;font-weight:700;white-space:nowrap">Revisão em andamento</div><div id="rb-sub" style="font-size:11px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px">aguardando…</div></div>`;
+    bubble.innerHTML = `<svg viewBox="0 0 36 36" width="38" height="38" style="flex:none;overflow:visible"><circle cx="18" cy="18" r="14" fill="none" stroke="hsla(var(--h),40%,40%,.35)" stroke-width="3.2"/><circle id="rb-arc" cx="18" cy="18" r="14" fill="none" stroke="var(--accent-text)" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="0 ${CIRC}" transform="rotate(-90 18 18)" style="transition:stroke-dasharray .4s"/><text x="18" y="22" text-anchor="middle" font-size="8.5" font-weight="700" fill="var(--ink)" id="rb-pct">0%</text></svg><div style="min-width:0;text-align:left"><div style="font-size:12.5px;font-weight:700;white-space:nowrap">Revisão em andamento</div><div id="rb-sub" style="font-size:11px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px">aguardando…</div></div>`;
     bubble.addEventListener("click", () => { hideBubble(); openModal_(); });
     document.body.appendChild(bubble);
     updateBubble();
@@ -1206,7 +1206,7 @@ function openCrossedData(groups){
     const autoStatusHtml = autoStatus === "loading"
       ? `<span class="muted" style="font-size:12px">Corrigindo…</span>`
       : autoStatus === "done"
-      ? `<span style="font-size:12px;color:var(--emerald)">✓ ${esc(autoMsg)}</span>`
+      ? `<span style="font-size:12px;color:#2e9e58">✓ ${esc(autoMsg)}</span>`
       : autoStatus === "no-token"
       ? autoMsg === "reconnect"
         ? `<span style="font-size:12px;color:var(--red)">Token inválido — </span><button class="gbtn" type="button" id="cx-sp-connect" style="font-size:12px">Reconectar Spotify</button>`
@@ -1227,7 +1227,7 @@ function openCrossedData(groups){
           const statusHtml = fix.status === "loading"
             ? `<span class="muted" style="font-size:12px">Verificando…</span>`
             : fix.status === "ok"
-            ? `<span style="font-size:12px;color:var(--emerald)">✓ ${esc(fix.data.title)} · ${esc(fix.data.album)}</span>`
+            ? `<span style="font-size:12px;color:#2e9e58">✓ ${esc(fix.data.title)} · ${esc(fix.data.album)}</span>`
             : fix.status === "err" && fix.msg !== "no-token"
             ? `<span style="font-size:12px;color:var(--red)">✗ ${esc(fix.msg)}</span>`
             : "";
@@ -1255,7 +1255,7 @@ function openCrossedData(groups){
           const allFixed = minority.every(a => a.tracks.every(t => localFixes.has(t.n)));
           return `<div class="alb-row">
             <div class="alb-main">
-              <div><strong>${esc(g.album)}</strong> <span class="muted">· ${faixas(g.tracks.length)}</span>${allFixed ? ` <span style="font-size:12px;color:var(--emerald)">✓ corrigido</span>` : ""}</div>
+              <div><strong>${esc(g.album)}</strong> <span class="muted">· ${faixas(g.tracks.length)}</span>${allFixed ? ` <span style="font-size:12px;color:#2e9e58">✓ corrigido</span>` : ""}</div>
               <div style="margin-top:4px"><span class="alb-new">${esc(majority.name)}</span> <span class="muted" style="font-size:12px">${faixas(majority.tracks.length)}</span>${minority.map(a => ` · <span class="${allFixed?"":"alb-old"}">${esc(a.name)}</span> <span class="muted" style="font-size:12px">${faixas(a.tracks.length)}</span>`).join("")}</div>
             </div>
             <div class="alb-btns"><button class="gbtn" type="button" data-local-exp="${gi}">Ver faixas</button></div>

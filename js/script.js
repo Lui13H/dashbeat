@@ -5478,7 +5478,7 @@ async function spotifyFetchProfile(token){
 const SPOTIFY_GLYPH = `<svg width="16" height="16" viewBox="0 0 24 24" fill="#1DB954" style="flex:none"><path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm5.503 17.308c-.217.356-.677.469-1.033.252-2.829-1.729-6.39-2.12-10.584-1.162-.407.094-.813-.158-.906-.566-.094-.407.158-.813.566-.906 4.593-1.05 8.528-.604 11.705 1.349.356.217.469.677.252 1.033zm1.472-3.272c-.273.444-.855.586-1.299.313-3.238-1.99-8.175-2.566-12.003-1.404-.499.152-1.025-.133-1.176-.631-.152-.499.133-1.025.631-1.176 4.38-1.33 9.814-.687 13.534 1.644.443.273.586.855.313 1.298zm.126-3.41c-3.882-2.305-10.292-2.518-14.004-1.391-.595.181-1.223-.157-1.404-.752-.181-.595.157-1.223.752-1.404 4.269-1.296 11.344-1.045 15.82 1.613.535.317.709 1.012.392 1.547-.317.535-1.012.709-1.547.392z"/></svg>`;
 function spotifyChipHtml(profile){
   const avatar = profile.avatar ? `<img src="${esc(profile.avatar)}" alt="" style="width:22px;height:22px;border-radius:50%;object-fit:cover;flex:none">`
-    : `<span style="width:22px;height:22px;border-radius:50%;background:var(--mint);color:hsl(var(--h),50%,5%);display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:11px;flex:none">${esc((profile.name || "?").slice(0, 1).toUpperCase())}</span>`;
+    : `<span style="width:22px;height:22px;border-radius:50%;background:var(--accent-fill);color:var(--on-accent);display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:11px;flex:none">${esc((profile.name || "?").slice(0, 1).toUpperCase())}</span>`;
   return `${SPOTIFY_GLYPH}${avatar}<span class="sp-name">${esc(profile.name || "Conta Spotify")}</span><button type="button" class="sp-logout-x" title="Sair da conta Spotify" aria-label="Sair da conta Spotify">${ICON.x}</button>`;
 }
 function renderSpAccountBar(){
@@ -5874,7 +5874,7 @@ function openSpotifyAppHelp({id = "", secret = "", onDone, returning = false} = 
       ${copyRow("App name", "name")}${copyRow("App description", "desc")}${copyRow("Redirect URI", "redirect")}
       <p class="mdesc">Depois de colar a Redirect URI, clique em <strong>Add</strong>. Em <strong>Which API/SDKs are you planning to use?</strong> marque <strong>Web API</strong>, aceite os termos e clique em <strong>Save</strong>.</p>
       <p class="muted">A Redirect URI é obrigatória no formulário do Spotify, mas esta ferramenta não usa — por isso qualquer valor válido serve.</p>`},
-    {t: "Cole o Client ID e o Secret", h: `${returning ? `<p class="mdesc">Você já usou um app do Spotify aqui antes, então abrimos o <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener" style="color:var(--mint)">painel do Spotify</a> direto em outra aba. Ainda não tem um app? Clique em <strong>Voltar</strong> para ver como criar.</p>` : ""}<p class="mdesc">Na tela do app, clique em <strong>Settings</strong>. Em <strong>Basic Information</strong> aparece o <strong>Client ID</strong>; clique em <strong>View client secret</strong> para ver o <strong>Client Secret</strong>. Cole os dois aqui:</p>
+    {t: "Cole o Client ID e o Secret", h: `${returning ? `<p class="mdesc">Você já usou um app do Spotify aqui antes, então abrimos o <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener" style="color:var(--accent-text)">painel do Spotify</a> direto em outra aba. Ainda não tem um app? Clique em <strong>Voltar</strong> para ver como criar.</p>` : ""}<p class="mdesc">Na tela do app, clique em <strong>Settings</strong>. Em <strong>Basic Information</strong> aparece o <strong>Client ID</strong>; clique em <strong>View client secret</strong> para ver o <strong>Client Secret</strong>. Cole os dois aqui:</p>
       <div class="wz-field"><label for="wz-id">Client ID</label><input type="text" id="wz-id" autocomplete="off" spellcheck="false" placeholder="32 letras/números"><small id="wz-id-st"></small></div>
       <div class="wz-field"><label for="wz-secret">Client Secret</label><input type="password" id="wz-secret" autocomplete="new-password" spellcheck="false" placeholder="32 letras/números"><small id="wz-secret-st"></small></div>
       <p class="sp-status" id="wz-status"></p>`}
@@ -6349,7 +6349,7 @@ function openImport(prefillText = null){
       else if (parsed && parsed.playlistAuthNeeded){ go.disabled = false; go.textContent = "Entrar com Spotify para verificar"; go.classList.remove("danger"); }
       else { go.disabled = true; go.textContent = mode === "add" ? "Adicionar" : "Substituir playlist"; go.classList.toggle("danger", mode === "replace"); }
       q("#im-prev").innerHTML = parsed && parsed.playlistAuthNeeded
-        ? `<div class="pv info" style="text-align:left;border-left:4px solid var(--mint);padding:14px;background:hsla(var(--h),84%,40%,.08);border-radius:8px">
+        ? `<div class="pv info" style="text-align:left;border-left:4px solid var(--accent-text);padding:14px;background:var(--accent-soft);border-radius:8px">
             <div style="font-weight:700;font-size:14px;margin-bottom:6px;color:var(--ink)">Apenas alguns usuários são habilitados a usar links de playlist.</div>
             <p style="margin:0 0 12px;font-size:13px;color:var(--ink-2)">Faça login com a sua conta do Spotify para verificar se você está apto:</p>
             <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
@@ -7555,7 +7555,7 @@ const THEME_PRESETS = [
   {h: 265, label: "Roxo"},
   {h: 320, label: "Rosa"},
 ];
-function applyThemeHue(h){ document.documentElement.style.setProperty("--h", h); }
+function applyThemeHue(h){ document.documentElement.style.setProperty("--h", h); const hue = ((Number(h) % 360) + 360) % 360; document.documentElement.toggleAttribute("data-warm-theme", hue >= 20 && hue <= 90); }
 function resetThemeHue(){ document.documentElement.style.removeProperty("--h"); }
 async function extractImgHue(url){
   return new Promise(res => {
