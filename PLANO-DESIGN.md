@@ -14,6 +14,7 @@ Referências: Linear, Vercel e Raycast (interface quase toda neutra, com cor só
 - [x] FASE 2.3: FUNDOS CORRIGIDOS E AJUSTES FINOS (commit 5028026 v2.3.0)
 - [x] FASE 2.4: SOBRAS
 - [x] FASE 3: TIPOGRAFIA
+- [ ] FASE 3.1: SOBRAS
 - [ ] FASE 4: CARDS E CONTROLES
 - [ ] FASE 5: CELULAR E NAVEGAÇÃO
 
@@ -252,6 +253,43 @@ Escala única, no :root:
 ### ANOTAR PARA A FASE 5 (não fazer agora)
 - "A playlist segue descobrindo artistas": em 375px, o gráfico encolhe e os cartões saem da tela. Deve empilhar em 1 coluna, gráfico em cima com largura total e cartões embaixo em 2 colunas. Em 768px, empilhar também.
 - 375px ainda tem rolagem lateral (365 de largura visível para 504 de conteúdo). Em 768px passa 5px (758 para 763).
+
+## FASE 3.1: SOBRAS (pedido do usuário em 2026-12-23)
+
+- [ ] S1. Cápsula vazia em Minhas Playlists (grade): medi no navegador e #npm-browse-count está com hidden=false, display:flex e texto "". Ou seja, a regra [hidden] do CSS está certa, mas o JS não marca hidden na visão em grade. Depois de todo ponto que muda o texto ou a visão, use: el.hidden = !el.textContent.trim(). Na lista, continua mostrando o total.
+- [ ] S2. #now-playing: na tela o fundo ainda parece azulado. Veja se outra regra (estado tocando, degradê ou sombra) vence o --surface-3.
+- [ ] S3. Saúde: "DE 100" encosta no número 96 dentro do anel. Deixe 4px ou mais entre eles, sem sair do anel.
+- [ ] S4. .cpk-title ("Cartões" e "Pôster de bandas") está em Arial. Use font-family: var(--body) e peso 700. Confira outros <button> sem font-family: inherit.
+- [ ] S5. Imagem exportada em Cartões: o número grande e o fundo ainda usam o azul antigo. Use os equivalentes de --accent-text e --accent-fill, já calculados se for canvas. Não mude layout nem fontes da imagem. Confira o tema Claro também.
+- [ ] S6. Insights simples, "Menos anos 90 com o tempo": ao lado de "2001 → 2005", a legenda quebra em 6 linhas. No rodapé dos cards, se a legenda ficar com menos de 140px, ela deve ir para baixo do número (flex-wrap: wrap; legenda com flex: 1 1 140px).
+
+## FASE 4: CARDS E CONTROLES (pedido do usuário em 2026-12-23)
+
+- [ ] 4.1 Velocidade: o seletor "1x" se repete em quase todo card, mas vale para o site todo. No Painel, deixe só o da Máquina do Tempo. Nos Insights não há Máquina do Tempo, então mantenha UM seletor lá, no card "A playlist segue descobrindo artistas". Todos continuam ligados à mesma velocidade.
+- [ ] 4.2 "Animar" em cada card: vira botão de ícone de 32x32px (só o símbolo), com aria-label e title "Animar este gráfico". Durante a animação, mostre claramente como parar ou cancelar, como hoje. O botão com texto na "onda da playlist" também vira ícone.
+- [ ] 4.3 "Limpar filtros": mantenha só o da barra do topo. Remova as cópias de dentro dos cards. Exceção: se um filtro deixar um card vazio, a mensagem de vazio pode ter o botão.
+- [ ] 4.4 Cabeçalho único em todos os cards do Painel:
+    - esquerda: sobretítulo (01 · LINHA DO TEMPO), título e, abaixo, a descrição em --fs-sm e --ink-3, sempre alinhada à esquerda
+    - direita, na mesma linha do título e sempre nesta ordem: "Ver insight", ícone Animar, Tela cheia (se houver)
+    - segunda linha: só os controles do próprio gráfico (Por ano/Por década, Bandas/Álbuns, Estilo, Cobertura/Faixas/Duração...)
+    Hoje "Ver insight" e a descrição mudam de lugar de um card para outro. Estrutura sugerida:
+
+    .card > header { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 4px 16px; align-items: start; }
+
+- [ ] 4.5 Cards sem controles não devem ter linha vazia no lugar deles.
+- [ ] 4.6 Espaçamento: padding de 20px em todos os cards, 16px entre cards e 16px entre cabeçalho e conteúdo. Raio de --radius nos cards e 12px nos blocos internos.
+- [ ] 4.7 "A playlist em partes" (Jornada): o 7º bloco fica sozinho na segunda linha. A partir de 1400px, use 7 colunas iguais. Abaixo disso, uma linha só com rolagem horizontal, scroll-snap e largura mínima de 170px por bloco, deixando parte do próximo visível.
+- [ ] 4.8 Insights técnicos: o card 09 deixa um buraco à direita. Faça ocupar as 2 colunas que sobram.
+- [ ] 4.9 Histórico: "Faixa viciante" fica sozinha numa linha de 3 colunas. Coloque lado a lado com "Em números", 1 coluna e 2 colunas. Se ficar apertado, "Faixa viciante" ocupa a linha inteira.
+- [ ] 4.10 Contorno animado do fundo: opacity .25, sem passar por cima de texto. Com prefers-reduced-motion, fica parado.
+- [ ] 4.11 Estados iguais em todos os botões: hover com fundo um passo mais claro, foco visível pelo teclado, ativo em --accent-soft com texto --accent-text, desabilitado com opacity .45.
+
+NÃO MEXER: cálculos, textos dos insights, tooltips, comportamento de clique e filtro dos gráficos, EVO_COLORS e cores de Tiers.
+
+### ANOTAR PARA A FASE 5 — 3.1/4 (não fazer agora)
+- Genoma em 375px: os textos do gráfico aparecem com 7.5px e a legenda sai da tela. Empilhar as duas metades.
+- "Artistas por década": as capas cortam na direita em 768 e 375px, e os botões do cabeçalho saem da tela em 375px.
+- "Cobertura por álbum" em 375px: 6 colunas cortam os nomes. Usar 3 colunas.
 
 ## DIAGNÓSTICO
 1. Cor (problema principal): --accent é hsl(h, 82%, 38%). No azul (h=244) o contraste sobre o card é 1,6 e no roxo (h=273) é 2,1. O mínimo para texto é 4,5.

@@ -8629,7 +8629,7 @@ function openExampleNotice(){
       return 0;
     });
     const hasFilter = !!(npmSearchQ || npmFilterArtist || selGenre);
-    if (npmBrowseCount) { npmBrowseCount.hidden = !hasFilter; if (hasFilter) npmBrowseCount.textContent = `${rows.length} de ${_T.length}`; }
+    if (npmBrowseCount) { npmBrowseCount.textContent = hasFilter ? `${rows.length} de ${_T.length}` : (_T.length ? `${_T.length}` : ''); npmBrowseCount.hidden = !npmBrowseCount.textContent.trim(); }
     if (npmBrowseClear) npmBrowseClear.hidden = !hasFilter;
     if (!rows.length){ npmBrowseList.innerHTML = '<tr><td colspan="6" class="npm-browse-empty">Nenhuma faixa encontrada</td></tr>'; return; }
 

@@ -378,7 +378,12 @@ async function paint(canvas, id, themeKey, fmt, d, name, tree){
   await fontsReady();
   const cardH = +(getComputedStyle(document.documentElement).getPropertyValue('--h').trim()) || 153;
   const themes = buildThemes(cardH);
-  const L = layout(fmt), t = themes[themeKey] || themes.escuro;
+  const L = layout(fmt);
+  const _cs = getComputedStyle(document.documentElement);
+  const _aText = _cs.getPropertyValue('--accent-text').trim() || `hsl(${cardH},75%,76%)`;
+  const _aFill = _cs.getPropertyValue('--accent-fill').trim() || `hsl(${cardH},65%,62%)`;
+  const _tBase = themes[themeKey] || themes.escuro;
+  const t = {..._tBase, accent: _tBase.light ? _aFill : _aText, accent2: _aFill};
   canvas.width = L.W; canvas.height = L.H;
   const ctx = canvas.getContext("2d");
   paintBg(ctx, t, L);
@@ -391,7 +396,11 @@ async function paintTreemapExport(canvas, fmtKey, d, tree, themeKey){
   canvas.width = f.w; canvas.height = f.h;
   const W = f.w, H = f.h;
   const hue = +(getComputedStyle(document.documentElement).getPropertyValue('--h').trim()) || 153;
-  const t = buildThemes(hue)[themeKey] || buildThemes(hue).escuro;
+  const _cs2 = getComputedStyle(document.documentElement);
+  const _aText2 = _cs2.getPropertyValue('--accent-text').trim() || `hsl(${hue},75%,76%)`;
+  const _aFill2 = _cs2.getPropertyValue('--accent-fill').trim() || `hsl(${hue},65%,62%)`;
+  const _tBase2 = buildThemes(hue)[themeKey] || buildThemes(hue).escuro;
+  const t = {..._tBase2, accent: _tBase2.light ? _aFill2 : _aText2, accent2: _aFill2};
   const ctx = canvas.getContext("2d");
   const pad = Math.round(Math.min(W, H) * .018);
   const bgG = ctx.createLinearGradient(0, 0, 0, H); bgG.addColorStop(0, t.bg0); bgG.addColorStop(1, t.bg1); ctx.fillStyle = bgG; ctx.fillRect(0, 0, W, H);

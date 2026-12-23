@@ -254,7 +254,7 @@ function ring(score){
   const r = 44, c = 2 * Math.PI * r, col = healthScoreColor(score);
   return `<svg class="sd-ring" viewBox="0 0 100 100" role="img" aria-label="Nota ${score} de 100"><circle cx="50" cy="50" r="${r}" fill="none" stroke="var(--line)" stroke-width="8"/>
     <circle cx="50" cy="50" r="${r}" fill="none" stroke="${col}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${(c * score / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 50 50)"/>
-    <text x="50" y="52" text-anchor="middle" dominant-baseline="middle" class="sd-score">${score}</text><text x="50" y="68" text-anchor="middle" class="sd-of">de 100</text></svg>`;
+    <text x="50" y="49" text-anchor="middle" dominant-baseline="middle" class="sd-score">${score}</text><text x="50" y="71" text-anchor="middle" class="sd-of">de 100</text></svg>`;
 }
 
 // "2001", "2001-05" ou "2001-05-17" (ou vazio); duração "3:45" ou segundos
