@@ -2036,3 +2036,59 @@ a.mt-fase-chip:hover{opacity:1;background:hsla(0,0%,100%,.07)}
 .mt-info-note-week{color:var(--accent-text);background:var(--accent-soft);border:1px solid var(--accent-soft)}
 .mt-info-note-rank{color:var(--ink-3);background:hsla(var(--h),20%,50%,.07);border:1px dashed hsla(var(--h),30%,55%,.2)}
 .mt-info-note-icon{flex-shrink:0;font-size:var(--fs-md);line-height:1.4}
+
+/* ========================= FASE 5 — RESPONSIVE FIXES ========================= */
+
+/* 5.8 — evo-none button wrap */
+#evo-none{white-space:normal;word-break:break-word}
+
+/* 5.14 — Tiers sticky label */
+.ti-board{overflow-x:auto}
+.ti-label{position:sticky;left:0;z-index:2}
+
+@media(max-width:900px){
+  /* 5.10 — discography column */
+  .disc-row{flex-direction:column}
+  .disc-row .mv.disc{width:100%;min-height:200px;align-self:stretch}
+}
+
+@media(max-width:768px){
+  /* 5.15 — touch targets */
+  .gbtn,.dbtn,.seg button,.tabs button,.chip{min-height:40px}
+}
+
+@media(max-width:600px){
+  /* 5.2 — tutorial button icon-only */
+  a.dbtn[href="tutorial.html"] span{font-size:0}
+  a.dbtn[href="tutorial.html"]::after{content:"←";font-size:var(--fs-sm)}
+  /* 5.3 — toolbar stacks */
+  .tabs-play{flex:1 1 100%}
+  .dtools{flex:1 1 100%}
+  /* 5.5 — DNA column */
+  .dna-halves{flex-direction:column}
+  .dna-sep{display:none}
+  .dna-axis-hint{grid-template-columns:repeat(2,auto)}
+  /* 5.11 — split-viz-heavy 1-col */
+  .ic .split.split-viz-heavy{grid-template-columns:1fr}
+}
+
+@media(max-width:480px){
+  /* 5.1 — chart header 1-col */
+  .chart header{grid-template-columns:1fr}
+  .card-hdr-right{grid-row:auto;grid-column:auto;flex-wrap:wrap}
+  /* 5.6+5.9 — decades header stack */
+  #card-decades header>div>div:last-child{flex-direction:column!important;align-items:flex-start!important;gap:6px!important}
+  #dec-title{white-space:normal!important}
+  /* 5.7 — covers grid 3-col */
+  .cov-wrap{grid-template-columns:repeat(3,minmax(0,1fr))}
+  /* 5.12 — fav-list-modal full width */
+  .fav-list-modal{min-width:0;max-width:100%}
+  /* 5.13 — mt-rec-time overflow */
+  .mt-rec-time{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+}
+
+@media(max-width:360px){
+  /* 5.4 — tm-speed */
+  #tm-speed{flex:1;min-width:0;flex-wrap:wrap}
+  #tm-speed button{flex:1;padding:8px 0}
+}

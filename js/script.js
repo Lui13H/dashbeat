@@ -3762,7 +3762,7 @@ function showTab(id){
   placePill(); hideTip();
   document.title = id === "insights" ? "Dashbeat — Insights" : "Dashbeat — Painel";
   try { history.replaceState(null, "", id === "insights" ? "#insights" : "#"); } catch (e) {}
-  if (id === "insights") animateInsights(); else requestAnimationFrame(() => { renderTree(); renderYears(rows()); drawEvo(); window.scrollTo({top: _panelScrollY, behavior: "smooth"}); });
+  if (id === "insights") { window.scrollTo(0, 0); animateInsights(); } else requestAnimationFrame(() => { renderTree(); renderYears(rows()); drawEvo(); window.scrollTo({top: _panelScrollY, behavior: "smooth"}); });
   dispatchEvent(new Event("fx:refresh"));
 }
 tabs.forEach(t => t.addEventListener("click", () => showTab(t.getAttribute("aria-controls"))));

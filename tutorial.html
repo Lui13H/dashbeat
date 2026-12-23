@@ -78,6 +78,15 @@
         ::-webkit-scrollbar-thumb:hover {
             background: #10B981;
         }
+        /* 5.17 — CTA button usa cor do tema */
+        .cta-tool {
+            background-color: hsl(var(--h,150), 65%, 42%);
+            box-shadow: 0 4px 14px -4px hsl(var(--h,150) 65% 40% / .4);
+            color: #fff;
+        }
+        .cta-tool:hover {
+            background-color: hsl(var(--h,150), 65%, 52%);
+        }
         .tab-content {
             display: none;
             animation: fadeIn 0.3s ease-in-out;
@@ -139,6 +148,12 @@
         <!-- Tab 1: Premium -->
         <section id="tab-premium" class="tab-content active">
             <div class="bg-base-200 border border-base-300 rounded-2xl p-6 md:p-10">
+
+                <div class="text-center pb-5 mb-5 border-b border-base-300">
+                    <a href="index.html?import=nova-playlist" class="cta-tool font-semibold py-2 px-5 rounded-full transition-transform transform hover:scale-105 text-sm inline-flex items-center justify-center mx-auto">
+                        Acessar Ferramenta <span class="ml-1.5">↗</span>
+                    </a>
+                </div>
 
                 <h3 class="text-xl font-bold mb-3 text-white">Como funciona?</h3>
                 <p class="text-base-400 leading-relaxed text-lg mb-6">
@@ -214,11 +229,6 @@
 
                 </div>
 
-                <div class="text-center pt-4">
-                    <a href="index.html?import=nova-playlist" class="bg-spotify hover:bg-spotify-light text-black font-semibold py-2 px-5 rounded-full transition-transform transform hover:scale-105 shadow-md shadow-spotify/20 text-sm inline-flex items-center justify-center mx-auto">
-                        Acessar Ferramenta <span class="ml-1.5">↗</span>
-                    </a>
-                </div>
 
             </div>
         </section>
