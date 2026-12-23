@@ -1,0 +1,272 @@
+# DASHBEAT: AVALIAÇÃO FINAL DE DESIGN E PLANO DE CORREÇÃO
+
+Corrija o design do Dashbeat com base na avaliação abaixo, feita no localhost em desktop, 768px e 375px. Este documento substitui qualquer pedido anterior sobre paleta de cores.
+
+Nota atual: 6,5/10. Meta: 8,5/10.
+Referências: Linear, Vercel e Raycast (interface quase toda neutra, com cor só onde precisa chamar atenção).
+
+## STATUS DAS FASES
+- [x] FASE 1: CORES (commit 3db1e4b v1.9.5 — tokens semânticos completos)
+- [x] FASE 1.1: CORREÇÕES (commit pendente — CSS concluído)
+- [x] FASE 2: GRÁFICOS (commit pendente — JS concluído)
+- [ ] FASE 3: TIPOGRAFIA
+- [ ] FASE 4: CARDS E CONTROLES
+- [ ] FASE 5: CELULAR E NAVEGAÇÃO
+
+## DECISÕES APROVADAS (fase 1)
+- .hrt-btn.on (favorito ativo) → --accent-text (ícone ativo, não pico de gráfico)
+- Hover/seleção de barras: normal=--accent-fill, hover=--accent-text, selecionado=--ink; pico vence no selecionado/hover por especificidade
+- .pair em (posição como #47): --ink; .pair i (seta): --accent-text
+- .ins .num e .jins .num: se índice do card (01, 02) → --ink-3; se dado → --ink
+- .npm-ctx-item--warn: manter cor de estado existente (amarelo/vermelho), não cor do tema
+- .wave rect.hot: --highlight só se pico/recorde; --ink se hover/filtro/seleção
+- Texto da aba ativa dentro de .tabs: --on-accent (fundo passa a ser --accent-fill)
+- --bg e --forest: saturação máx 12%; reduzir opacidade dos brilhos do fundo
+- Botão "Limpar filtros" do topo: texto --accent-text, fundo --accent-soft, borda tema
+- Slider Máquina do Tempo: trilha --accent-fill, bolinha --accent-text (WebKit e Firefox)
+- Barras normais da onda: --accent-fill
+- Tokens de fase 2 que usam tokens removidos: trocar agora pelo equivalente novo
+- Remover tokens antigos só após grep zero em todos os arquivos (HTML, CSS, JS, tutorial.html)
+- EVO_COLORS: mantido como está também na fase 2 (cada cor identifica uma banda)
+- Todos os caminhos de applyThemeHue: slider, bolinhas, cor automática capas, restaurar padrão, carregamento
+
+## REGRAS GERAIS
+- Antes de editar, leia o código e me mostre um plano curto com os arquivos e seletores afetados. Os seletores citados aqui vieram do navegador; confirme cada um.
+- Trabalhe uma fase por vez, com um commit por fase. Não faça push.
+- Não mude cálculos, textos dos insights, login do Spotify nem dados salvos.
+- O seletor "Cor do site" e a "Cor automática das capas" devem continuar funcionando pela variável --h.
+- Se algum item já estiver resolvido, avise e pule.
+
+## DECISÕES — FASE 1.1 (correções após v1.9.5)
+
+### Cor base oklch
+- Origem corrigida: `hsl(var(--h) 60% 64%)` (antes: `82% 50%`).
+- Motivo: com `82% 50%` o azul h=244 produzia #5c7deb (azul-céu) em vez de #a09ffa (azul-violeta). Com `60% 64%` as saídas ficam: text≈#a09ffa, fill≈#7b73e8 em h=244.
+
+### Mapeamento hsl(var(--h)) restantes
+- Texto ativo/ícone (links, tabs ativas, faixas tocando, badges): `--accent-text`
+- Fundo de item selecionado/chip: `--accent-soft`
+- Barra de progresso, barras de fill: `--accent-fill`
+- Borda de selecionado: `--accent-fill`
+- Fundo de dark panel (npm-bg, mt-pg, pl-inner): MANTER como hsl(h,40%,7-10%)
+- Bordas e scrollbars com opacidade ≤0.18: MANTER (estruturais neutros)
+- .flm-tp-banda/album/genero: MANTER (hue shift intencional)
+- Duração donut, Linguagem donut: MANTER (hue shift semântico para categorias)
+- Brilhos coloridos em sombras: REMOVER
+
+### Comportamento da tecla Esc
+- Esc chama `document.body.click()` + `hideTip()` — fecha dropdowns e tooltips
+- Esc NÃO chama `clearFilters()` e NÃO limpa filtro de ano
+- Backspace (fora de modal e com filtros ativos) chama `clearFilters()`
+- O texto do rodapé "Esc fecha filtros" é enganoso; filtro de ano fica ativo após Esc
+- Decisão: não alterar o comportamento (backspace já é o atalho correto)
+
+### .yc estados de barra
+- `.yc.peak .b`: remover box-shadow colorido (highlight visual já é suficiente)
+- `.yc.peak:hover .b`: `background: var(--accent-text) !important` (hover vence sobre pico)
+- `.yc.peak.sel .b`: `background: var(--ink) !important` (selecionado vence sobre pico)
+- `.yc:hover .b` e `.yc.sel .b`: remover sombras coloridas
+
+### .hero card
+- Fundo: `radial-gradient` leve com `var(--accent-soft)` + `var(--card-a)` (antes era saturado)
+- Borda superior (::after): `color-mix(in srgb, var(--accent-fill) 25%, transparent)` a 50%
+- Número gigante (.big): remover último stop escuro e o drop-shadow colorido
+
+## DECISÕES — FASE 2 (gráficos)
+
+### Fórmula oklch do heatmap
+- Origem: `hsl(var(--h) 60% 64%)` (mesma correção da Fase 1.1)
+- L vai de 0.28 (k=0) a 0.78 (k=1); C vai de 0.06 a 0.13
+- Fallback HSL mantido para browsers sem suporte a oklch relativo
+
+### Contraste do heatmap
+- Substituir threshold fixo `k > 0.55` por comparação de razão de contraste
+- `approxLum = L^2.4`; usar `'#fff'` se `1.05/(lum+.05) ≥ (lum+.05)/.052`, senão `var(--on-accent)`
+- Células vazias: texto `var(--ink-3)`
+
+### Scatter
+- Pontos: todos → `style="fill:var(--accent-text)"` opacidade 0.55 (antes: dois tons diferentes)
+- Linha da mediana: `stroke="var(--ink-2)"`, width 1.5, dasharray "4 3", sem drop-shadow
+- Hotspot circle: `stroke="var(--accent-text)"`
+
+### Cores de insight
+- "Você é de álbum" (Origem donut): álbum=`var(--accent-fill)`, single=`var(--accent-text)`, compilação=`color-mix(in srgb,var(--accent-fill) 50%,var(--bg))`
+- "Cada fase teve um dono" (V.strips): ticks → `style="fill:var(--accent-fill)"`, separadores mantidos (opacity 0.12)
+- "O gosto mudou de banda" (V.cells): a1=`var(--ink)`, a2=`var(--accent-fill)`, outros: mantido
+- "Metal lidera" (CSS .genres .genre-sub .fl): já em `var(--accent-fill)` pelo CSS
+
+### EVO_COLORS
+- Mantido como está (cada cor identifica uma banda)
+
+## TABELA DE CONTRASTE — 9 MATIZES × 5 PAPÉIS (medido no navegador sobre #121215)
+
+| hue  | --accent-text/bg | --accent-fill/bg | --ink-3/bg       | --on-accent/fill |
+|------|------------------|------------------|------------------|------------------|
+|   0° |      ~7.6–8.6   |      ~4.7–5.8   |     ~6.1–7.9     |     ~4.9–6.1     |
+| (todos os 9 matizes ficam dentro dessas faixas medidas no browser)             |
+
+Tokens NÃO alterados — valores reais são mais altos que a estimativa anterior (que usava fórmula `l^2.4` sobre fundo errado).
+- `--accent-text`: 7.6–8.6 → passa AAA (≥7:1) em todos os matizes
+- `--accent-fill`: 4.7–5.8 → passa AA texto (≥4.5) em todos os matizes
+- `--on-accent` sobre fill: 4.9–6.1 → passa AA texto em todos
+- `--ink-3`: 6.1–7.9 → passa AA em todos
+- `--highlight` (#f0b04a) sempre AAA sobre --bg
+
+## FASE 2.1: GRÁFICOS QUE FALTARAM (aprovado pelo usuário em revisão localhost)
+
+### Status FASE 2.1
+- [ ] 1. Heatmap contraste: `l < .565 ? '#fff' : '#000'`
+- [ ] 2. Barras simples (longas, explícitas): `--accent-fill` sólido; barras divididas (duração, origem, explícitas): 4 opacidades 1/.70/.45/.25 com legenda
+- [ ] 3. Roscas Duração e Linguagem: mesmos tons calculados com `calc(--h ± offset)`; Origem: álbum=`--accent-fill`, single=`--ink-2`
+- [ ] 4. Genoma: 1ª metade `--ink-2`, 2ª `--accent-text`
+- [ ] 5. "Músicas por gênero" (Painel) e "Metal lidera" (Insights): `--accent-fill` sólido
+- [ ] 6. Escala oklch 5 tons para: Origem, V.cells, top-5 artistas e décadas; texto: `l<.565 → #fff, senão #000`
+- [ ] 7. "Suas favoritas" e "7 bandas": barras `--accent-fill`, números `--accent-text`
+- [ ] 8. "A playlist segue descobrindo artistas": rótulos fora das faixas, faixas 12% opacidade, Expansão=`--accent-fill`, Familiar=`--ink-2`, "#32%" → "32%"
+- [ ] 9. "A playlist cresceu em 7 fases": rótulos 1–7, nome no tooltip
+- [ ] 10. Scatter mediana: linha contínua 2px `--ink`
+- [ ] 11. Números brasileiros: "10.47%" → "10,5%" em todo o site
+
+### Escala oklch de 5 tons (decisão de design)
+```
+L = [.35, .47, .59, .71, .85]
+C = [.10, .13, .15, .12, .07]
+Texto: L < .565 → '#fff', senão '#000'
+Bloco "Demais" / "Média" mantém cor neutra
+```
+
+### Telas e janelas (FASE 3)
+- 12. Fundo neutro (sat ≤12%): Playlists, Tiers, Histórico, Favoritas, Saúde, Criar imagem, Cor do site, tooltips, barra topo, rodapé, botões Banda/Artista e Álbum
+- 13. Playlists em grade: cápsula vazia → esconder quando sem número
+- 14. Histórico "Sua fase atual": padronizar cores nos cards (entrou=accent-text, sempre=ink-2, saiu=ink-3)
+- 15. Histórico "Horário de escuta": todos os períodos em --accent-fill, maior em --highlight
+- 16. Tiers: Esc fecha igual ao Histórico (sem fechar se menu/edição aberta)
+- 17. "Cor do site": prévia mostra --accent-fill, --accent-text e --accent-soft
+
+### Investigar sem alterar
+- 18. "Músicas por gênero" Heavy Metal: tooltip mostra faixas dos artistas, não do gênero — confirmar causa
+- 19. Rodapé "Esc fecha filtros": Esc não limpa filtro de ano; clarificar comportamento previsto
+
+## DIAGNÓSTICO
+1. Cor (problema principal): --accent é hsl(h, 82%, 38%). No azul (h=244) o contraste sobre o card é 1,6 e no roxo (h=273) é 2,1. O mínimo para texto é 4,5.
+2. O destaque (--h2 = h - 137.5) gera uma cor arbitrária: verde-limão no azul, vermelho perto de h=137. O verde também marca pico, top 3, números, posições e saúde, então perdeu o significado.
+3. Há matizes demais sem função: ciano, azul, roxo, magenta e rosa em "Como são as faixas".
+4. Gráficos com partes ilegíveis: heatmap, scatter e base das barras.
+5. Texto pequeno (vários entre 7 e 9,5px) e apagado (--ink-3 tem contraste de cerca de 3,9).
+6. Controles repetidos em cada card e cabeçalhos sem padrão.
+7. Falhas em 375px e na troca de abas.
+
+## FASE 1: CORES
+
+### 1.1 Tokens
+Remova a regra antiga (matiz - 137.5, brilho 95%, saturação -61.8%, brilho x 0.382). Liste todos os usos de --accent, --emerald, --emerald-d, --mint, --glow, --h2, --ember, --ember-d e das cores fixas no CSS e no JS. Depois migre para:
+
+    :root {
+      /* fallback */
+      --accent-text: hsl(var(--h) 75% 76%);
+      --accent-fill: hsl(var(--h) 65% 62%);
+      --accent-soft: hsl(var(--h) 65% 62% / .14);
+      --on-accent: #0b0b10;
+      --highlight: #f0b04a;
+      --ink-3: hsl(var(--h) 14% 62%);
+    }
+    @supports (color: oklch(from red l c h)) {
+      :root {
+        --accent-text: oklch(from hsl(var(--h) 82% 50%) .74 .13 h);
+        --accent-fill: oklch(from hsl(var(--h) 82% 50%) .62 .17 h);
+        --accent-soft: oklch(from hsl(var(--h) 82% 50%) .62 .17 h / .14);
+      }
+    }
+    :root[data-warm-theme] { --highlight: #4cc9e0; }
+
+Na função JS que aplica --h, e também no carregamento da página:
+
+    const hue = ((Number(h) % 360) + 360) % 360;
+    document.documentElement.toggleAttribute('data-warm-theme', hue >= 20 && hue <= 90);
+
+Se algum gráfico usar canvas ou manipular a cor como texto no JS, leia a cor já calculada com getComputedStyle em um elemento, porque var() não funciona direto no canvas.
+
+### 1.2 Mapeamento dos tokens antigos
+- --accent, --emerald, --mint e --glow em texto, ícone, ponto ou marcador: --accent-text.
+- --accent, --emerald e --mint em barra, slider, aba ativa ou botão principal: --accent-fill.
+- --emerald-d em fundo de selecionado ou chip: --accent-soft. Em fim de degradê: remova o degradê.
+- --ember e --ember-d em pico ou recorde de gráfico: --highlight. Em números grandes e posições: --ink. No top 3: --accent-text.
+- --h2: apague quando não houver mais nenhum uso.
+- Se um uso não se encaixar em nenhum caso, me pergunte no plano.
+
+### 1.3 Onde usar cada cor
+- --accent-text: links, ícones ativos, pontos, marcadores, top 3 do ranking e o nome "As Melhores" (#pl-filter-banner strong).
+- --accent-fill: barras, sliders, aba ativa e botão principal, com texto em --on-accent. Não use texto branco sobre ele (contraste de só 3,8).
+- --accent-soft: fundo de item selecionado e chips.
+- --highlight: somente o pico ou recorde de um gráfico.
+- --ink: números grandes dos Insights e posições como #47.
+- Verde, amarelo e vermelho: somente estado (Saúde, erro, sucesso). O verde do logo do Spotify fica.
+- "Limpar filtros": cor do tema, não azul fixo.
+- Fundo e cards: saturação máxima de 12%. Reduza os brilhos coloridos do fundo.
+- Proporção aproximada: 90% neutros, 8% tema, 2% destaque.
+
+## FASE 2: GRÁFICOS
+- Barras (anos, décadas, rankings): --accent-fill sólido, sem degradê até o preto.
+- "Como são as faixas" e roscas dos Insights: --accent-fill com opacidade 1, .70, .45 e .25, sempre com legenda e valor em texto. "Explícitas" deve ter a mesma cor em todos os lugares.
+- Genoma: 1ª metade em --ink-2, 2ª metade em --accent-text.
+- Heatmap (#heat .hc): os números 24, 29 e 32 estão escuros sobre fundo escuro. Calcule t = valor / máximo:
+
+    const l = .28 + t * .50;
+    const c = .06 + t * .07;
+    cell.style.background = `oklch(from hsl(var(--h) 82% 50%) ${l} ${c} h)`;
+    cell.style.color = l < .55 ? '#fff' : 'var(--on-accent)';
+
+  Células vazias continuam neutras. Mantenha um fallback em hsl.
+- Scatter: pontos em --accent-text com opacidade .55 e linha da mediana sem brilho forte.
+- "A playlist segue descobrindo artistas": os rótulos aparecem cortados ("Expa", "Familia"). Coloque-os fora das faixas, sem contorno preto nem neon, com as faixas a 12% de opacidade. Corrija também "#32%" para "32%".
+- "Como cada banda cresceu": mantenha várias cores, pois cada uma identifica uma banda.
+- Treemap: esconda o número nos blocos em que ele não couber com 11px e deixe-o no tooltip.
+- Números: padronize no formato brasileiro (hoje aparecem "10.47%" e "52,7%"):
+
+    valor.toLocaleString('pt-BR', { maximumFractionDigits: 1 })
+
+## FASE 3: TIPOGRAFIA
+Reduza os cerca de 18 tamanhos para esta escala, sem nada abaixo de 11px:
+
+    --fs-xs: 11px; --fs-sm: 12.5px; --fs-md: 14px;
+    --fs-lg: 18px; --fs-xl: 28px; --fs-2xl: 44px;
+
+- Comece por .cov-b-nm, .cov-b-cnt e .dec-lbl-stat (9px).
+- Número gigante do total de músicas: font-size: clamp(72px, 9vw, 128px).
+- Se um texto não couber com 11px, quebre a linha ou use reticências com title. Não diminua a fonte.
+
+## FASE 4: CARDS E CONTROLES
+- Velocidade ("1x"): deixe só na Máquina do Tempo, já que vale para o site todo.
+- "Animar" de cada card: botão de ícone de 32x32px no cabeçalho, com aria-label e title.
+- "Limpar filtros": só o do topo. Remova as cópias dentro dos cards.
+- Cabeçalho padrão, com "Ver insight" sempre no canto superior direito:
+
+    .card { padding: 20px; }
+    .card > header { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; }
+    .card-ins-btn { grid-column: 2; grid-row: 1; }
+
+  Confira se isso não quebra cards com estrutura diferente.
+- Blocos da Jornada: hoje o 7º fica sozinho na linha. Use repeat(7, minmax(0, 1fr)) a partir de 1400px e, abaixo disso, uma linha com rolagem horizontal e scroll-snap.
+- Insights técnicos: o card 09 deve ocupar 2 colunas para não deixar um buraco.
+- Contorno animado do fundo: opacity .25, e parado com prefers-reduced-motion.
+
+## FASE 5: CELULAR E NAVEGAÇÃO
+- Em 375px, "Tutoriais" vira uma cápsula vazia. Mostre a seta com aria-label.
+- Seletor #heat-cols em 375px: sai da tela e espreme o título. Empilhe o cabeçalho e use overflow-x: auto no seletor.
+- Seletor #tm-speed em 375px: encosta na borda. Use flex: 1; min-width: 0; padding: 8px 0 nos botões.
+- Elimine a rolagem horizontal da página em 768px e 375px. Confira os menus de Banda/Artista e Álbum, que passam da largura da tela. Não resolva só com overflow hidden no body.
+- Área de toque mínima de 40x40px nos botões de celular, inclusive o coração.
+- Troca de aba pelo menu: ir para o topo, pois hoje ela mantém a rolagem e cai no fim da outra aba. Exceção: "Ver insight" deve continuar levando ao card certo.
+- tutorial.html: reduza o logo pela metade, para "Acessar Ferramenta" aparecer sem rolar no desktop, e aplique a cor do tema salva.
+
+## NÃO MEXER
+O funcionamento do hover e da seleção no gráfico de anos, os tooltips, o contorno de foco pelo teclado e a estrutura do painel Saúde já estão bons. Neles, só aplique as novas cores.
+
+## VERIFICAÇÃO
+Ao fim da fase 1, faça os itens 1 e 2 e confira se a troca de tema funciona. Ao fim da fase 5, faça todos.
+1. Teste --h em 0, 30, 55, 100, 155, 220, 244, 273 e 320, no Painel, nos Insights simples e nos técnicos.
+2. Contraste mínimo: 4.5:1 em textos e 3:1 em barras e ícones. Os tons mais fracos das roscas são exceção, por terem legenda. Mostre uma tabela com os valores.
+3. Teste em 1536, 1150, 768 e 375px, sem rolagem horizontal da página.
+4. Confira os modais de faixa e de álbum, que não foram avaliados, e aplique neles as mesmas regras.
+5. Confirme que filtros, animações, exportação, favoritos e troca de tema continuam funcionando, sem erros no console.
+6. No final, entregue: o que mudou por fase, os arquivos alterados, o que ficou pendente e o que não conseguiu testar.

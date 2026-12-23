@@ -3867,16 +3867,16 @@ const V = {
     const bounds = IS.chap.slice(1).map(seg => tPos(seg[0]) - 1);
     return names.map(nm => {
       const a = IS.artMap.get(nm); if (!a) return "";
-      const ticks = a.rs.map(t => `<rect x="${tPos(t) - 1}" y="0" width="1" height="14" fill="hsl(var(--h),60%,64%)"/>`).join("");
-      const seps = bounds.map(x => `<rect x="${x}" y="0" width=".6" height="14" fill="hsla(var(--h),80%,98%,.18)"/>`).join("");
+      const ticks = a.rs.map(t => `<rect x="${tPos(t) - 1}" y="0" width="1" height="14" style="fill:var(--accent-fill)"/>`).join("");
+      const seps = bounds.map(x => `<rect x="${x}" y="0" width=".6" height="14" fill="hsla(var(--h),80%,98%,.12)"/>`).join("");
       return `<div class="strip"><div class="sl"><span>${esc(nm)}</span><em>#${tPos(a.rs[0])} → #${tPos(a.rs[a.rs.length - 1])} · ${faixas(a.c)}</em></div>
         <svg viewBox="0 0 ${NN} 14" preserveAspectRatio="none" class="strip-svg" aria-hidden="true"><rect width="${NN}" height="14" rx="3" fill="hsla(var(--h),60%,67%,.06)"/>${seps}${ticks}</svg></div>`;
     }).join("") + `<div class="sx"><span>#1</span><span>início → fim</span><span>#${NN}</span></div>`;
   },
   cells(win, a1, a2){
-    const col = t => hasBand(t, a1) ? "hsl(var(--h),80%,98%)" : hasBand(t, a2) ? "hsl(var(--h),82%,38%)" : "hsla(var(--h),60%,67%,.14)";
+    const col = t => hasBand(t, a1) ? "var(--ink)" : hasBand(t, a2) ? "var(--accent-fill)" : "hsla(var(--h),60%,67%,.14)";
     return `<div class="cells">${win.map(t => `<i style="background:${col(t)}" title="#${tPos(t)} ${esc(t.title)} — ${esc(t.artist)}"></i>`).join("")}</div>
-      <div class="lg"><span><i style="background:hsl(var(--h),80%,98%)"></i>${esc(a1)}</span>${a2 ? `<span><i style="background:hsl(var(--h),82%,38%)"></i>${esc(a2)}</span>` : ""}<span><i style="background:hsla(var(--h),60%,67%,.14)"></i>outros</span><span class="r">primeiras ${win.length} adições</span></div>`;
+      <div class="lg"><span><i style="background:var(--ink)"></i>${esc(a1)}</span>${a2 ? `<span><i style="background:var(--accent-fill)"></i>${esc(a2)}</span>` : ""}<span><i style="background:hsla(var(--h),60%,67%,.14)"></i>outros</span><span class="r">primeiras ${win.length} adições</span></div>`;
   },
   mbars(vals, labels, cap){
     const pm = Math.max(1, ...vals);
@@ -4363,9 +4363,9 @@ rule(() => {
   if (tyN >= 10){
     const domTy = ty.album >= ty.single ? "álbuns" : "singles";
     viz += V.insDonut("Origem", pc0(Math.max(ty.album, ty.single), tyN), domTy,
-      [[ty.album,       "hsl(calc(var(--h) + 54),65%,50%)", "Álbum"],
-       [ty.single,      "hsl(calc(var(--h) + 54),62%,63%)", "Single/EP"],
-       [ty.compilation, "hsl(calc(var(--h) + 54),68%,35%)", "Coletânea"]], tyN);
+      [[ty.album,       "var(--accent-fill)",                                    "Álbum"],
+       [ty.single,      "var(--accent-text)",                                    "Single/EP"],
+       [ty.compilation, "color-mix(in srgb,var(--accent-fill) 50%,var(--bg))", "Coletânea"]], tyN);
   }
   viz += V.insDonut("Linguagem", pc0(ex, MT.length), "explícitas",
     [[ex,             "hsl(calc(var(--h) + 75),65%,60%)", "Explícitas"],
@@ -4745,8 +4745,15 @@ function renderJourney(){
     let html = "";
     top.forEach((a, ai) => {
       html += `<div class="hn"><div class="hn-cov" id="hn-cov-${ai}"></div>${esc(a)}</div>`;
-      grid[ai].forEach((rs, bi) => { const k = rs.length / mx; const bg = rs.length ? `hsla(var(--h), 70%, ${18 + 50 * k}%, ${.35 + .65 * k})` : "hsla(var(--h),60%,67%,.04)";
-        html += `<div class="hc" data-a="${ai}" data-b="${bi}" data-bg="${bg}" style="background:hsla(var(--h),60%,67%,.04);color:${k > .55 ? "hsl(var(--h),90%,8%)" : "var(--ink)"}">${rs.length || ""}</div>`; });
+      grid[ai].forEach((rs, bi) => {
+        const k = rs.length / mx;
+        const l = .28 + k * .50, c = .06 + k * .07;
+        const hasRelOklch = CSS.supports("color", "oklch(from red l c h)");
+        const bg = rs.length ? (hasRelOklch ? `oklch(from hsl(var(--h) 60% 64%) ${l.toFixed(2)} ${c.toFixed(2)} h)` : `hsla(var(--h),70%,${Math.round(18+50*k)}%,${(.35+.65*k).toFixed(2)})`) : "hsla(var(--h),60%,67%,.04)";
+        const approxLum = Math.pow(l, 2.4);
+        const textColor = rs.length ? (1.05/(approxLum+.05) >= (approxLum+.05)/.052 ? '#fff' : 'var(--on-accent)') : 'var(--ink-3)';
+        html += `<div class="hc" data-a="${ai}" data-b="${bi}" data-bg="${bg}" style="background:hsla(var(--h),60%,67%,.04);color:${textColor}">${rs.length || ""}</div>`;
+      });
     });
     html += `<div></div>` + BL.map((seg, i) => `<div class="hx">${i % 3 === 0 ? "#" + tPos(seg[0]) : ""}</div>`).join("");
     const heat = $("#heat"); heat.style.gridTemplateColumns = `auto repeat(${BL.length},minmax(0,1fr))`; heat.innerHTML = html;
@@ -4793,11 +4800,11 @@ function drawScatter(){
   const ticks = [1, Math.round(NN / 4), Math.round(NN / 2), Math.round(NN * 3 / 4), NN];
   ticks.forEach((n, i, arr) => svg += `<text x="${X(n)}" y="${H - 6}" text-anchor="${i === 0 ? "start" : i === arr.length - 1 ? "end" : "middle"}">#${n}</text>`);
   const pivot = IS.dec.length > 1 ? IS.dec[Math.floor(IS.dec.length / 2)].d : 2000;
-  pts.forEach(t => svg += `<circle cx="${X(tPos(t))}" cy="${Y(t.year)}" r="3" fill="${t.year < pivot ? "hsl(var(--h),60%,64%)" : "hsl(var(--h),82%,38%)"}" opacity=".55"/>`);
+  pts.forEach(t => svg += `<circle cx="${X(tPos(t))}" cy="${Y(t.year)}" r="3" style="fill:var(--accent-text)" opacity=".55"/>`);
   const win = Math.max(5, Math.min(41, Math.floor(pts.length / 8) | 1));
   const med = pts.map((t, i) => { const w = pts.slice(Math.max(0, i - (win >> 1)), i + (win >> 1) + 1).map(x => x.year); return [X(tPos(t)), Y(median(w))]; });
-  svg += `<path d="M${med.map(p => p.map(v => v.toFixed(1)).join(",")).join("L")}" fill="none" stroke="hsl(var(--h),80%,98%)" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" style="filter:drop-shadow(0 0 6px hsla(var(--h),75%,82%,.6))"/>`;
-  svg += `<circle id="sc-hot" r="6" fill="none" stroke="hsl(var(--h),80%,98%)" stroke-width="2" opacity="0"/></svg>`;
+  svg += `<path d="M${med.map(p => p.map(v => v.toFixed(1)).join(",")).join("L")}" fill="none" stroke="var(--ink-2)" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="4 3"/>`;
+  svg += `<circle id="sc-hot" r="6" fill="none" stroke="var(--accent-text)" stroke-width="2" opacity="0"/></svg>`;
   box.innerHTML = svg;
   const s = box.querySelector("svg"), hot = s.querySelector("#sc-hot");
   s.addEventListener("pointermove", e => {
