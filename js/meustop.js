@@ -394,9 +394,9 @@ function buildNums(short,medium,longd,recent){
     const uT=new Set(recent.map(i=>i.track?.id).filter(Boolean));
     const uA=new Set(recent.flatMap(i=>(i.track?.artists||[]).map(a=>a.id)).filter(Boolean));
     const dur=recent.reduce((s,i)=>s+(i.track?.duration_ms||0),0);
-    const hrs=(dur/3600000).toFixed(1);
+    const hrs=(dur/3600000).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1});
     cards.push({v:uT.size,l:'Faixas únicas recentes'},{v:uA.size,l:'Artistas únicos recentes'});
-    if(+hrs>0) cards.push({v:`~${hrs}h`,l:'Horas estimadas (recente)'});
+    if(parseFloat(hrs.replace(',','.'))>0) cards.push({v:`~${hrs}h`,l:'Horas estimadas (recente)'});
   }
   if(short) cards.push({v:short.tracks.length,l:'No top do mês'},{v:short.artists.length,l:'Artistas no top do mês'});
   if(longd) cards.push({v:longd.tracks.length,l:'No top de sempre'},{v:longd.artists.length,l:'Artistas no top de sempre'});

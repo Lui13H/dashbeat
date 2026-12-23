@@ -2102,11 +2102,10 @@ function genreTip(g){
   const R = base.filter(t => getTrackGenreNames(t).includes(g));
   const withG = base.filter(t => getTrackGenres(t).length > 0).length;
   const W = R.reduce((s, t) => s + (getTrackGenres(t).find(([ng]) => ng === g)?.[1] ?? 0), 0);
-  const Wpct = withG > 0 ? Math.round(W / withG * 100) : 0;
   const Wstr = W < 0.5 ? '<1' : Math.round(W);
   const arts = [...groupBy(R, "artist")].map(([k, rs]) => [k, rs.length]).sort((a, b) => b[1] - a[1] || coll.compare(a[0], b[0]));
   return `<div class="eyebrow">Gênero</div><div class="t">${esc(capFirst(g))}</div>
-    <div class="k"><span>Peso na playlist</span><b>${Wstr}<small> ${Wpct}%</small></b></div>
+    <div class="k"><span>Peso na playlist</span><b>${Wstr} · ${pct(W, withG)}</b></div>
     <div class="k"><span>Faixas com este gênero</span><b>${R.length}</b></div>
     <hr><div class="eyebrow">Artistas · faixas com este gênero</div>
     ${arts.slice(0, 5).map(([a, n]) => `<div class="k"><span>${esc(a)}</span><b>${n}</b></div>`).join("")}${arts.length > 5 ? `<div class="k"><span>+ ${arts.length - 5} artistas</span></div>` : ""}`;

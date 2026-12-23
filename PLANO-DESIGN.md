@@ -11,7 +11,8 @@ Referências: Linear, Vercel e Raycast (interface quase toda neutra, com cor só
 - [x] FASE 2: GRÁFICOS (commit 9c55434 v2.0.0)
 - [x] FASE 2.1: GRÁFICOS RESTANTES (commit 5636f21 v2.1.0)
 - [x] FASE 2.2: CORREÇÕES E FUNDOS (commit 1ec0844 v2.2.0)
-- [x] FASE 2.3: FUNDOS CORRIGIDOS E AJUSTES FINOS (commit pendente v2.3.0)
+- [x] FASE 2.3: FUNDOS CORRIGIDOS E AJUSTES FINOS (commit 5028026 v2.3.0)
+- [x] FASE 2.4: SOBRAS
 - [ ] FASE 3: TIPOGRAFIA
 - [ ] FASE 4: CARDS E CONTROLES
 - [ ] FASE 5: CELULAR E NAVEGAÇÃO
@@ -211,6 +212,46 @@ Tokens de superfície (definidos em :root):
 ### 3. DECISÕES DAS INVESTIGAÇÕES
 - [x] 3.1 (D1) Tooltip de "Músicas por gênero": mostrar "Peso na playlist" (valor ponderado + %) e "Faixas com este gênero" (contagem bruta). Título da lista de artistas: "Artistas · faixas com este gênero"
 - [x] 3.2 (D2) Rodapé: trocar "Esc fecha filtros" por "Esc fecha menus · Backspace limpa filtros"
+
+## FASE 2.4: SOBRAS (pedido do usuário em 2026-12-23)
+
+- [x] S1. Minhas Playlists, visão em GRADE: a cápsula do contador ao lado de "Todos os gêneros" continua visível e vazia. Provável causa: o atributo hidden está sendo vencido por um display no CSS. Garanta display:none quando não houver texto. Na visão em lista ela deve continuar mostrando o total (ex.: 573).
+- [x] S2. Caixinha da música tocando, na barra do topo: fundo ainda azulado. Use --surface-3 e borda sutil. A linha de progresso continua em --accent-fill.
+- [x] S3. Tooltip de "Músicas por gênero": mostra "74 13%", mas a lista mostra 12,9%. Use "74 · 12,9%".
+- [x] S4. Histórico, "Em números": "~16.4h" vira "~16,4h".
+
+## FASE 3: TIPOGRAFIA (pedido do usuário em 2026-12-23)
+
+Escala única, no :root:
+    --fs-xs: 11px; --fs-sm: 12.5px; --fs-md: 14px;
+    --fs-lg: 18px; --fs-xl: 28px; --fs-2xl: 44px;
+
+- [ ] 3.1 Conversão no CSS e nos estilos criados pelo JS:
+    - de 7 a 11px: --fs-xs
+    - 11.5, 12 e 12.5px: --fs-sm
+    - 13, 13.5, 14 e 14.5px: --fs-md
+    - de 15 a 18px em títulos: --fs-lg. Em texto comum: --fs-md
+    - 22px: --fs-xl
+    - números dos KPIs: clamp(28px, 3vw, 44px)
+    - ícones (coração, setas) não entram na escala: mantenha o tamanho visual
+- [ ] 3.2 Número gigante do total (hoje perto de 178px em 1150 de largura): clamp(72px, 9vw, 128px). Reduza a altura do card se sobrar vazio, sem desalinhar dos KPIs ao lado.
+- [ ] 3.3 Lugares abaixo de 11px e o que fazer em cada um:
+    - .cov-b-nm e .cov-b-cnt (9px, 88 de cada): 11px, nome em no máximo 2 linhas com reticências e title
+    - .lbl do treemap (7 e 7.5px): 11px. Se não couber no bloco, esconda e deixe só no tooltip
+    - .yc .v e .yc .y (9.5px): 11px. Se os números sobre as barras se tocarem, mostre só o pico e o ano com hover ou selecionado. No eixo, mostre menos anos
+    - .dna-svg text (9px) e .dna-axis-hint (8.5px): 11px. A legenda pode quebrar em mais linhas
+    - .dec-art em, .dec-art span e .dec-lbl-stat (9 a 10.5px): 11px
+    - .eyebrow e .wave-mode button (10.5px): 11px
+    - "As Melhores · 572 faixas", no topo (10px): 11px
+- [ ] 3.4 Textos em SVG com viewBox: o que vale é o tamanho na TELA, não o font-size do código. Mínimo de 11px renderizados em 1150 e 1536 de largura.
+- [ ] 3.5 Aplique a mesma escala em: Insights simples e técnicos, Minhas Playlists, Favoritas, Tiers, Histórico, Gênero IA, Criar imagem, Baixar lista, Saúde, Cor do site, tooltips, menus e tutorial.html.
+    NÃO altere as fontes das imagens exportadas (Cartões e Pôster).
+- [ ] 3.6 Hierarquia: título de card em 18px e peso 700. Texto de apoio em 12.5px e --ink-3. Números com font-variant-numeric: tabular-nums em listas, rankings e tabelas. Altura de linha: 1.2 em títulos e 1.5 em parágrafos.
+- [ ] 3.7 Nada pode vazar, cortar ou sobrepor por causa do aumento. Se faltar espaço, quebre a linha ou aumente a altura do card. Não diminua a fonte.
+
+### ANOTAR PARA A FASE 5 (não fazer agora)
+- "A playlist segue descobrindo artistas": em 375px, o gráfico encolhe e os cartões saem da tela. Deve empilhar em 1 coluna, gráfico em cima com largura total e cartões embaixo em 2 colunas. Em 768px, empilhar também.
+- 375px ainda tem rolagem lateral (365 de largura visível para 504 de conteúdo). Em 768px passa 5px (758 para 763).
 
 ## DIAGNÓSTICO
 1. Cor (problema principal): --accent é hsl(h, 82%, 38%). No azul (h=244) o contraste sobre o card é 1,6 e no roxo (h=273) é 2,1. O mínimo para texto é 4,5.
