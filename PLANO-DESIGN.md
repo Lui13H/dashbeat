@@ -14,8 +14,8 @@ Referências: Linear, Vercel e Raycast (interface quase toda neutra, com cor só
 - [x] FASE 2.3: FUNDOS CORRIGIDOS E AJUSTES FINOS (commit 5028026 v2.3.0)
 - [x] FASE 2.4: SOBRAS
 - [x] FASE 3: TIPOGRAFIA
-- [ ] FASE 3.1: SOBRAS
-- [ ] FASE 4: CARDS E CONTROLES
+- [x] FASE 3.1: SOBRAS
+- [x] FASE 4: CARDS E CONTROLES
 - [ ] FASE 5: CELULAR E NAVEGAÇÃO
 
 ## DECISÕES APROVADAS (fase 1)

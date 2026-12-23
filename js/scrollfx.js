@@ -130,7 +130,7 @@
     // contorno neon — só arestas expostas
     const neon = `hsl(${cvH},100%,62%)`;
     cx.fillStyle = neon;
-    cx.shadowBlur = 1; cx.shadowColor = neon; cx.globalAlpha = 0.55;
+    cx.shadowBlur = 1; cx.shadowColor = neon; cx.globalAlpha = 0.25;
     for (let i = 0; i < BARS; i++){
       const top = H - bh[i] * maxH, x = i * bw;
       cx.fillRect(x, top, bw, 0.5);                                              // topo sempre

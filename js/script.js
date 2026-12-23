@@ -2947,14 +2947,15 @@ function cardUI(name){
   const c = CARDS[name], paused = !c.playing && c.n != null;
   for (const u of c.uis){
     // o botão principal nunca muda de lugar: Animar → Pausar → Retomar; o Cancelar aparece ao lado enquanto toca ou pausado
-    const html = c.playing ? `${TM_ICON.pause}<span>Pausar</span>` : `${TM_ICON.play}<span>${paused ? "Retomar" : "Animar"}</span>`;
-    if (u._html !== html){   // só reescreve o botão quando o estado muda (cardUI roda a cada quadro; trocar o conteúdo no meio de um clique perdia o clique)
+    const html = c.playing ? TM_ICON.pause : TM_ICON.play;
+    const lbl = c.playing ? "Pausar a animação deste gráfico" : paused ? "Retomar a animação deste gráfico" : "Animar este gráfico";
+    if (u._html !== html){
       u._html = html; u.play.innerHTML = html;
-      u.play.setAttribute("aria-label", c.playing ? "Pausar a animação deste gráfico" : paused ? "Retomar a animação deste gráfico" : "Animar só este gráfico");
+      u.play.setAttribute("aria-label", lbl); u.play.title = lbl;
     }
-    u.restart.style.display = c.playing || paused ? "" : "none";   // "Cancelar" aparece ao lado do botão principal
+    u.restart.hidden = !(c.playing || paused);   // "Cancelar" aparece ao lado do botão principal
     if (u.chip){
-      u.chip.style.display = c.n != null ? "" : "none";
+      u.chip.hidden = c.n == null;
       if (c.n != null){ const tx = `Até a #${c.n} ×`; if (u.chip.textContent !== tx) u.chip.textContent = tx; }
     }
   }
@@ -2990,20 +2991,22 @@ function makeSpeedSeg(){
   SPEED_SEGS.push(seg);
   return seg;
 }
-function makeCardControls(name, withChip = false, withSpeed = true){
+function makeCardControls(name, withChip = false, withSpeed = false, splitPlay = false){
   const mk = (cls, txt) => { const b = document.createElement("button"); b.type = "button"; b.className = "gbtn anim-btn " + cls; if (txt) b.textContent = txt; return b; };
   const grp = document.createElement("span"); grp.className = "anim-grp";
   const u = {play: mk("anim-play"), restart: mk("anim-restart", "Cancelar"), chip: withChip ? mk("anim-chip") : null};
+  u.play.title = "Animar este gráfico";
   u.restart.title = "Cancelar a animação e ir direto para o final";
-  u.restart.style.display = "none";
-  if (u.chip){ u.chip.title = "Voltar este gráfico para a playlist inteira"; u.chip.style.display = "none"; }
+  u.restart.hidden = true;
+  if (u.chip){ u.chip.title = "Voltar este gráfico para a playlist inteira"; u.chip.hidden = true; }
   u.play.addEventListener("click", () => { const c = CARDS[name]; if (c.playing) cardPause(name); else cardStart(name, c.n != null ? Math.max(1, c.n) : 1); });
-  u.restart.addEventListener("click", () => cardCancel(name));   // não recomeça: só cancela e vai pro final
+  u.restart.addEventListener("click", () => cardCancel(name));
   if (u.chip) u.chip.addEventListener("click", () => cardReset(name));
-  grp.append(u.play, u.restart); if (u.chip) grp.append(u.chip);
+  if (!splitPlay) grp.append(u.play);
+  grp.append(u.restart); if (u.chip) grp.append(u.chip);
   const speed = withSpeed ? makeSpeedSeg() : null; if (speed) grp.append(speed);
   CARDS[name].uis.push(u); cardUI(name);
-  return {grp, dispose: () => { const arr = CARDS[name].uis, i = arr.indexOf(u); if (i >= 0) arr.splice(i, 1); if (speed){ const k = SPEED_SEGS.indexOf(speed); if (k >= 0) SPEED_SEGS.splice(k, 1); } }};
+  return {play: u.play, grp, dispose: () => { const arr = CARDS[name].uis, i = arr.indexOf(u); if (i >= 0) arr.splice(i, 1); if (speed){ const k = SPEED_SEGS.indexOf(speed); if (k >= 0) SPEED_SEGS.splice(k, 1); } }};
 }
 const anyCardPlaying = () => Object.values(CARDS).some(c => c.playing);
 function cardSettle(){   // ao pausar: os quadrados terminam a troca em 0,35 s e o resto do painel volta ao normal
@@ -3064,16 +3067,13 @@ function cardToolsHost(host){
   if (!tools){ tools = document.createElement("div"); tools.className = "card-tools"; host.appendChild(tools); }
   return tools;
 }
-(function addClearButtons(){
-  for (const art of document.querySelectorAll("article.chart:not(#filtered-list-card):not(#evo-card):not(#card-dna)")){
-    const h = art.querySelector(":scope > header"); if (!h) continue;
-    const b = document.createElement("button");
-    b.type = "button"; b.className = "gbtn clr-btn"; b.hidden = true; b.textContent = "Limpar filtros";
-    b.title = "Tirar os filtros de banda, álbum, gênero e ano";
-    b.addEventListener("click", clearFilters);
-    cardToolsHost(h).appendChild(b);
-  }
-})();
+// coluna direita do cabeçalho: "Ver insight" (prepend) + ícone Animar + Tela cheia (append)
+function getHdrRight(header){
+  let r = header.querySelector(':scope > .card-hdr-right');
+  if (!r){ r = document.createElement('div'); r.className = 'card-hdr-right'; header.appendChild(r); }
+  return r;
+}
+// 4.3: botão "Limpar filtros" fica só na barra do topo; exceção na mensagem de vazio já existe em #empty-clear
 (function addCardButtons(){
   if (TM_N < 2 || TM_REDUCE) return;
   const nameOf = art => art.id === "evo-card" ? "evo" : art.querySelector("#years") ? "years" : art.querySelector("#tree") ? "tree" : art.querySelector("#albums") ? "albums"
@@ -3082,7 +3082,17 @@ function cardToolsHost(host){
   const wave = document.querySelector(".hero .wave-cap"); if (wave) targets.push([wave, "wave"]);
   for (const [host, name] of targets){
     if (!name) continue;
-    cardToolsHost(host).appendChild(makeCardControls(name, false, name !== "wave").grp);   // os botões entram na mesma fileira de controles do card, como qualquer outro
+    if (host.classList.contains("wave-cap")){
+      const ctrl = makeCardControls(name, false, false, false);  // play fica no grp (onda não tem header grid)
+      host.appendChild(ctrl.grp);
+    } else {
+      const ctrl = makeCardControls(name, false, false, true);  // splitPlay=true: play separado do grp
+      const right = getHdrRight(host);
+      right.appendChild(ctrl.play);  // ícone Animar → coluna direita
+      const treeExp = host.querySelector(':scope > .tree-exp');
+      if (treeExp) right.appendChild(treeExp);  // Tela cheia → último na coluna direita
+      cardToolsHost(host).appendChild(ctrl.grp); // Cancelar → segunda linha
+    }
   }
   document.addEventListener("visibilitychange", () => { if (document.hidden) for (const k in CARDS) if (CARDS[k].playing) cardPause(k); });
 })();
@@ -7768,7 +7778,8 @@ function boot(){
     const isEvo = id === "evo-card";
     const target = isEvo ? article.querySelector(".evo-right-tools") : article.querySelector("header");
     if (!target) return;
-    target.insertAdjacentHTML(isEvo ? "afterbegin" : "beforeend", `<button class="card-ins-btn" type="button" data-for="${topic}">Ver insight →</button>`);
+    if (isEvo){ target.insertAdjacentHTML("afterbegin", `<button class="card-ins-btn" type="button" data-for="${topic}">Ver insight →</button>`); }
+    else { const btn = document.createElement('button'); btn.className = 'card-ins-btn'; btn.type = 'button'; btn.dataset.for = topic; btn.textContent = 'Ver insight →'; getHdrRight(target).prepend(btn); }
   });
   syncInsightBtns();
   document.addEventListener("click", e => {

@@ -467,7 +467,7 @@ function render(){
   if(descob) html+=`<div class="mt-section mt-span-2"><div class="mt-sec-hdr"><span class="mt-sec-title">Descoberta recente</span><span class="mt-sec-sub">No top do mês mas não no top de 6 meses</span></div>${descob}</div>`;
   /* linha 3: faixa viciante (quando houver) */
   if(vic)    html+=`<div class="mt-section mt-span-2"><div class="mt-sec-hdr"><span class="mt-sec-title">Faixa viciante</span><span class="mt-sec-sub">Mais repetida nos últimos plays</span></div>${vic}</div>`;
-  if(nums)   html+=`<div class="mt-section mt-span-6"><div class="mt-sec-hdr"><span class="mt-sec-title">Em números</span></div>${nums}</div>`;
+  if(nums)   html+=`<div class="mt-section ${vic?'mt-span-4':'mt-span-6'}"><div class="mt-sec-hdr"><span class="mt-sec-title">Em números</span></div>${nums}</div>`;
 
   html+=`</div><div style="height:48px"></div>`;
   body.innerHTML=html;
