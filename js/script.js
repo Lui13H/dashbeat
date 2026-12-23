@@ -4856,15 +4856,17 @@ function renderDisc(){
   const el = $("#disc"); if (!el) return;
   const pl = state.upTo != null ? _activeByPl.filter(t => tPos(t) <= state.upTo) : _activeByPl;
   const seen = new Set(); const cum = pl.map(t => (seen.add(t.artist), seen.size));
-  const W = 300, n = cum.length, mx = cum[n - 1];
+  const contW = el.parentElement?.offsetWidth || 320;
+  const mobile = contW < 420;
+  const W = mobile ? 200 : 300, n = cum.length, mx = cum[n - 1];
   const H = Math.max(Math.round(W * 0.5), Math.min(W, Math.round(mx * W / Math.max(n, 1) + 8)));
   // Curva começa em (0, H-4) = origem do gráfico (0 faixas → 0 artistas)
   const pts = cum.map((c, i) => `${(i / Math.max(1, n - 1) * W).toFixed(1)},${(H - 4 - (c / mx) * (H - 8)).toFixed(1)}`);
   const P = `0,${(H - 4).toFixed(1)}L` + pts.join("L");
   const half = cum.findIndex(c => c >= Math.ceil(mx / 2));
   const halfX = (half / Math.max(1, n - 1) * W).toFixed(1);
-  const pad = 36;
-  const NSEG = 12;
+  const pad = mobile ? 28 : 36;
+  const NSEG = mobile ? 6 : 12;
   const segRates = Array.from({length: NSEG}, (_, s) => {
     const a = Math.floor(s * n / NSEG), b = Math.min(n - 1, Math.floor((s + 1) * n / NSEG) - 1);
     return (cum[b] - (a > 0 ? cum[a - 1] : 0)) / Math.max(1, b - a + 1);
@@ -5005,7 +5007,7 @@ function renderDisc(){
   }
 
   // Eixos e marcações — step "redondo" que dá 3–7 divisões
-  const niceStep = max => { for (const s of [100,50,25,20,10,5,2,1]) if (max/s>=3 && max/s<=7) return s; return 1; };
+  const niceStep = max => { const [lo,hi] = mobile ? [2,4] : [3,7]; for (const s of [100,50,25,20,10,5,2,1]) if (max/s>=lo && max/s<=hi) return s; return 1; };
   const xStep = niceStep(n), yStep = niceStep(mx);
   const aS = `hsla(var(--h),40%,70%,`; // prefixo de cor dos eixos
   let gridSvg = '', xLblSvg = '', yLblSvg = '';
@@ -5041,7 +5043,7 @@ function renderDisc(){
     const ty = (H - 4 - (v/mx)*(H-8)).toFixed(1);
     gridSvg += `<line x1="0" x2="${W}" y1="${ty}" y2="${ty}" stroke="${aS}.05)" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
     gridSvg += `<line x1="-3" x2="0" y1="${ty}" y2="${ty}" stroke="${aS}.35)" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
-    if (Math.abs(+ty - 10) >= 12 && Math.abs(+ty - (H - 4)) >= 12)
+    if (Math.abs(+ty - 10) >= 12 && Math.abs(+ty - (H - 4)) >= 12 && Math.abs(+ty - H/2) >= 14)
       yLblSvg += `<text font-size="9" fill="${aS}.4)" font-family="var(--body)" text-anchor="start" dominant-baseline="middle" x="${pad+W+6}" y="${ty}">${v}</text>`;
   }
   // Labels do ponto médio — desviam se colidirem com outros labels

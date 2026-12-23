@@ -438,6 +438,39 @@ Reduza os cerca de 18 tamanhos para esta escala, sem nada abaixo de 11px:
 ## NÃO MEXER
 O funcionamento do hover e da seleção no gráfico de anos, os tooltips, o contorno de foco pelo teclado e a estrutura do painel Saúde já estão bons. Neles, só aplique as novas cores.
 
+## FASE 5.1: CORREÇÕES PÓS-TESTE (320–1920px)
+
+### A. CAUSAS CONFIRMADAS
+- [x] A1. Rolagem lateral no Painel (365px visíveis, 507 de conteúdo em 375px): causador é .pop dentro de .ms-album. Fechado: display:none. Aberto até 600px: max-width:calc(100vw - 24px), alinhado para não passar da borda. Conferir também .ms-band em 320px.
+- [x] A2. Mini player (#now-playing): .np-controls com opacity:0 mas pointer-events:auto cobre botões em ≤768px. Escondido: visibility:hidden + pointer-events:none. Em toque: controles não dependem de hover.
+- [x] A3. "Artistas por década/época": .dec-wrap overflow-x:hidden com 729px em 299px visíveis (375px). Capas inacessíveis. Usar overflow-x:auto até 900px, scroll-snap por coluna, próxima parcialmente visível. Nas duas abas.
+- [x] A4. "Quem dominou cada trecho" (#heat-cols): NÃO corrigido. Até 600px: empilhar sobretítulo+título (largura total), seletor (flex:1 por botão), dica. Hoje título ocupa 6 linhas e seletor sai do card.
+
+### B. CELULAR E TABLET
+- [x] B1. Barra do topo até 900px: música tocando em linha própria, 4 botões na linha seguinte com larguras iguais. "Ferramentas" cai sozinho em 768 e 375px.
+- [x] B2. Legenda do Genoma: sai 48px do card em 320px e 8px em 1024px. Usar repeat(auto-fit, minmax(150px, 1fr)), min-width:0 e quebra de linha.
+- [x] B3. Favoritas em 375px: janela ainda rola lateralmente (454px em 360). Encontrar filho com largura fixa ou white-space:nowrap; aplicar min-width:0 com reticências.
+- [x] B4. Histórico em 375px: .mt-body passa 6px (366 em 360). Encontrar elemento e ajustar.
+- [x] B5. Tiers em 375px: letra da fileira (S, A…) some ao rolar. O sticky foi aplicado na horizontal; o problema é vertical. Usar position:sticky; top logo abaixo do cabeçalho. Reduzir faixa de 72 para ~44px.
+- [x] B6. "Segue descobrindo" em 375px: textos do gráfico < 11px. Aumentar altura e tamanho dos textos, mostrar menos marcações nos eixos.
+
+### C. DESKTOP
+- [x] C1. "Você adiciona em blocos" deixa coluna vazia à direita em 1150px. Verificar classes no DOM e fazer o card ocupar colunas 2 e 3.
+- [x] C2. "Segue descobrindo": eixo direita, "30" destacado por cima do "30" normal. Esconder marcação normal quando a menos de 14px da destacada.
+- [x] C3. Jornada em 1150px: cabem exatos 4 blocos e só aparece lasca do 5º. Deixar ~25% do próximo visível.
+
+### D. TUTORIAL.HTML
+- [x] D1. "Acessar Ferramenta" termina em 872px de altura em tela de 768px. Reduzir logo pela metade e espaços do topo até aparecer sem rolar em 1366×768.
+- [x] D2. Botão ficou azul-escuro (hsl(h 82% 38%)), numa página toda verde. Aplicar --accent-fill com texto --on-accent, e cor do tema em títulos, abas, bordas e fundo. Sem tema salvo: verde padrão. Logo pode continuar verde.
+
+### E. RESPONDER SEM ALTERAR
+- [x] E1. Dois itens sumiram após [hidden]{display:none!important}: botão "Fixar top" no card Evolução e busca com filtros na visão em grade de Minhas Playlists. Eram para estar ocultos? Em que situação cada um deve aparecer?
+
+### VERIFICAÇÃO
+- document.documentElement.scrollWidth - document.documentElement.clientWidth deve ser 0 em 320, 360, 375, 414, 768, 1024 e 1366px.
+- Mesma conta na área rolável das janelas Favoritas, Histórico e Tiers.
+- Em 375px: abrir e fechar os menus Banda/Artista e Álbum.
+
 ## VERIFICAÇÃO
 Ao fim da fase 1, faça os itens 1 e 2 e confira se a troca de tema funciona. Ao fim da fase 5, faça todos.
 1. Teste --h em 0, 30, 55, 100, 155, 220, 244, 273 e 320, no Painel, nos Insights simples e nos técnicos.

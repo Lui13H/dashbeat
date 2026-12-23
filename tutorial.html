@@ -78,7 +78,16 @@
         ::-webkit-scrollbar-thumb:hover {
             background: #10B981;
         }
-        /* 5.17 — CTA button usa cor do tema */
+        /* D2 — aplicar sistema --h em textos, bordas e abas */
+        .text-spotify { color: hsl(var(--h,150) 65% 65%) !important; }
+        .text-spotify-light { color: hsl(var(--h,150) 70% 75%) !important; }
+        .border-spotify { border-color: hsl(var(--h,150) 65% 42%) !important; }
+        .bg-spotify\/5 { background-color: hsl(var(--h,150) 60% 50% / .05) !important; }
+        .bg-spotify\/10 { background-color: hsl(var(--h,150) 60% 50% / .10) !important; }
+        ::selection { background-color: hsl(var(--h,150) 60% 42%); }
+        ::-webkit-scrollbar-thumb:hover { background: hsl(var(--h,150) 65% 42%) !important; }
+
+        /* D2 — CTA button */
         .cta-tool {
             background-color: hsl(var(--h,150), 65%, 42%);
             box-shadow: 0 4px 14px -4px hsl(var(--h,150) 65% 40% / .4);
@@ -86,6 +95,12 @@
         }
         .cta-tool:hover {
             background-color: hsl(var(--h,150), 65%, 52%);
+        }
+
+        /* D1 — reduzir cabeçalho em telas baixas (≤800px de altura) */
+        @media(max-height:800px){
+            header { padding-top: 1.5rem !important; padding-bottom: 1.5rem !important; }
+            header img { max-width: 320px !important; }
         }
         .tab-content {
             display: none;

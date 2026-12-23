@@ -2044,7 +2044,7 @@ a.mt-fase-chip:hover{opacity:1;background:hsla(0,0%,100%,.07)}
 
 /* 5.14 — Tiers sticky label */
 .ti-board{overflow-x:auto}
-.ti-label{position:sticky;left:0;z-index:2}
+.ti-label{position:sticky;left:0;top:60px;z-index:2;align-self:flex-start;width:44px;min-width:44px}
 
 @media(max-width:900px){
   /* 5.10 — discography column */
@@ -2067,7 +2067,6 @@ a.mt-fase-chip:hover{opacity:1;background:hsla(0,0%,100%,.07)}
   /* 5.5 — DNA column */
   .dna-halves{flex-direction:column}
   .dna-sep{display:none}
-  .dna-axis-hint{grid-template-columns:repeat(2,auto)}
   /* 5.11 — split-viz-heavy 1-col */
   .ic .split.split-viz-heavy{grid-template-columns:1fr}
 }
@@ -2091,4 +2090,70 @@ a.mt-fase-chip:hover{opacity:1;background:hsla(0,0%,100%,.07)}
   /* 5.4 — tm-speed */
   #tm-speed{flex:1;min-width:0;flex-wrap:wrap}
   #tm-speed button{flex:1;padding:8px 0}
+}
+
+/* ========================= FASE 5.1 — POST-TEST FIXES ========================= */
+
+/* A1 — .pop oculto quando fechado; entra com animação */
+.ms:not(.open) .pop{display:none}
+.ms.open .pop{animation:pop-in .22s var(--ease) forwards}
+@keyframes pop-in{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}
+@media(max-width:600px){
+  .ms.open .pop{position:fixed;left:12px;right:12px;width:auto;max-width:none;top:var(--pop-top,120px)}
+}
+
+/* A2 — np-controls sem pointer-events quando escondido */
+#np-controls{pointer-events:none}
+#now-playing:hover #np-controls,#now-playing:focus-within #np-controls{pointer-events:auto}
+@media(hover:none) and (max-width:768px){
+  #np-controls{max-height:46px!important;opacity:1!important;padding-bottom:8px!important;pointer-events:auto!important}
+}
+
+/* A3 — decades scroll horizontal ≤900px */
+@media(max-width:900px){
+  #card-decades .dec-wrap{overflow-x:auto;overflow-y:visible}
+}
+
+/* A4 — heat card header empilha ≤600px */
+@media(max-width:600px){
+  .jhead{flex-direction:column;gap:8px}
+  .jhead>div:last-child{flex-direction:column!important;align-items:flex-start!important;width:100%}
+  .jhead #heat-cols{display:flex;width:100%}
+  .jhead #heat-cols button{flex:1}
+  .hint2{text-align:left;max-width:100%}
+}
+
+/* B1 — toolbar: botões largura igual ≤900px */
+@media(max-width:900px){
+  .tabs-play{flex:1 1 100%}
+  .dtools{flex:1 1 100%;gap:4px}
+  .dtools>.dtool-grp{flex:1;min-width:0}
+  .dtools>button.dbtn:not([hidden]){flex:1;min-width:0}
+  .dtool-trg{width:100%;justify-content:center;padding-left:4px;padding-right:4px}
+}
+
+/* B2 — DNA legend auto-fit global */
+.dna-axis-hint{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.dna-axis-hint>span{min-width:0}
+
+/* B3 — Favoritas: controles responsivos ≤480px */
+@media(max-width:480px){
+  .flm-ctrl-row{flex-wrap:wrap}
+  .flm-ctrl-seg{min-width:0;flex-shrink:1}
+  .flm-search{min-width:0;width:100%}
+  .flm-type-row{gap:3px}
+}
+
+/* B4 — mt-body overflow ≤480px */
+@media(max-width:480px){
+  #mt-body{overflow-x:hidden}
+  .mt-two-col,.mt-insights-grid{max-width:100%}
+}
+
+/* C1 — gap coluna: grid auto-flow dense preenche buracos */
+.mix{grid-auto-flow:dense}
+
+/* C3 — Jornada: 4 capítulos + 25% peekando (900–1399px) */
+@media(min-width:900px) and (max-width:1399px){
+  .chap{flex:0 0 calc((100% - 40px) / 4.25);min-width:0}
 }
