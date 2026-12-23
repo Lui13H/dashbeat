@@ -4785,7 +4785,8 @@ function renderJourney(){
         html += `<div class="hc" data-a="${ai}" data-b="${bi}" data-bg="${bg}" style="background:hsla(var(--h),60%,67%,.04);color:${textColor}">${rs.length || ""}</div>`;
       });
     });
-    html += `<div></div>` + BL.map((seg, i) => `<div class="hx">${i % 3 === 0 ? "#" + tPos(seg[0]) : ""}</div>`).join("");
+    const narrowHeat = window.innerWidth <= 360;
+    html += `<div></div>` + BL.map((seg, i) => { const show = narrowHeat ? (i === 0 || i === BL.length - 1) : i % 3 === 0; return `<div class="hx">${show ? "#" + tPos(seg[0]) : ""}</div>`; }).join("");
     const heat = $("#heat"); heat.style.gridTemplateColumns = `auto repeat(${BL.length},minmax(0,1fr))`; heat.innerHTML = html;
     top.forEach((a, ai) => {
       const artObj = IS.artMap.get(a);
@@ -5030,12 +5031,13 @@ function renderDisc(){
   gridSvg += `<line x1="${midX}" y1="4" x2="${midX}" y2="${H-4}" stroke="${midCurveCol}" stroke-width="1" stroke-dasharray="4 4" opacity=".35" vector-effect="non-scaling-stroke"/>`;
   gridSvg += `<line x1="${midTrackLeftX}" y1="${midY}" x2="${W}" y2="${midY}" stroke="${midCurveCol}" stroke-width="1" stroke-dasharray="4 4" opacity=".35" vector-effect="non-scaling-stroke"/>`;
   gridSvg += `<text font-size="9" fill="${midCurveCol}" font-family="var(--body)" text-anchor="start" dominant-baseline="middle" x="${midTrackLeftX + 4}" y="${midY}">${midCurveTrackPct}%</text>`;
-  // Marcações do eixo X
+  // Marcações do eixo X — midLblHalf: zona de exclusão ao redor do rótulo central (maior no mobile)
+  const midLblHalf = mobile ? Math.round(("#" + Math.round(n/2) + " · " + midCurveArtPct + "%").length * 4.5 / 2) + 30 : 20;
   for (let v = xStep; v < n; v += xStep) {
     const tx = (v / (n-1) * W).toFixed(1);
     gridSvg += `<line x1="${tx}" x2="${tx}" y1="4" y2="${H-4}" stroke="${aS}.05)" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
     gridSvg += `<line x1="${tx}" x2="${tx}" y1="${H-4}" y2="${H-1}" stroke="${aS}.35)" stroke-width="1" vector-effect="non-scaling-stroke"/>`;
-    if (Math.abs(+tx) >= 20 && Math.abs(+tx - W) >= 20 && Math.abs(+tx - W/2) >= 20)
+    if (Math.abs(+tx) >= 20 && Math.abs(+tx - W) >= 20 && Math.abs(+tx - W/2) >= midLblHalf)
       xLblSvg += `<text font-size="9" fill="${aS}.4)" font-family="var(--body)" text-anchor="middle" x="${(pad + +tx).toFixed(1)}" y="${H+11}">#${v}</text>`;
   }
   // Marcações do eixo Y

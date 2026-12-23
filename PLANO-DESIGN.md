@@ -503,3 +503,24 @@ Ao fim da fase 1, faça os itens 1 e 2 e confira se a troca de tema funciona. Ao
 - document.documentElement.scrollWidth - document.documentElement.clientWidth deve ser 0 de 320 a 1366px.
 - Mesma conta em Favoritas, Historico e Tiers.
 
+
+## FASE 5.3: TESTADOS NO NAVEGADOR E PENDENTES
+
+### 1. CSS TESTADO EM 375px
+- [x] 1.1. Favoritas — rodape .flm-foot (437px em 326px): flex-wrap:wrap, .sp:none, .gbtn:flex 1 1 auto a <=600px.
+- [x] 1.2. Historico — .mt-nm estica .mt-col: min-width:0 na cadeia pai; .mt-nm display:block + ellipsis.
+- [x] 1.3. Tiers — sticky na fileira inteira nao funciona: mover sticky para .ti-label-txt com top:112px a <=600px; .ti-label vira position:relative.
+- [x] 1.4. Barra de botoes — grupo Playlist hidden ocupa 62px: .dtool-grp:has(>.dtool-trg[hidden]) display:none; a <=600px flex:1 1 0 em todos os botoes.
+- [x] 1.5. Legenda do Genoma — celular: 2 colunas com minmax(0,1fr) e white-space:normal a <=600px.
+
+### 2. AINDA FALTAM (correcao nao testada)
+- [x] 2.1. Decadas em 375px: segunda fileira cortada (overflow-y:hidden). A <=900px: body e dec-wrap com altura automatica.
+- [x] 2.2. Disc — #286 cobre #200 em 375px: esconder tick do eixo X a menos de ~62 SVG units do rotulo central (apenas mobile).
+- [x] 2.3. Ranking em 320px: .row-nm-txt sem ellipsis. Aplicar min-width:0 + overflow:hidden + text-overflow:ellipsis + white-space:nowrap; capa para 28px.
+- [x] 2.4. Heatmap em 320px: 4 rotulos se sobrepoem. A <=360px: mostrar apenas o primeiro e o ultimo.
+- [x] 2.5. tutorial.html: botao Acessar Ferramenta com rgb(47,37,177). Trocar para oklch(from hsl(var(--h,150) 60% 64%) .62 .17 h) e color:#0b0b10. Scrollbar tambem verde: usar matiz do tema.
+
+### 3. VERIFICACAO
+- Acima de 900px nada deve mudar, exceto 1.4 (grupo vazio) e tutorial.
+- Verificar em 320, 375 e 768px.
+
