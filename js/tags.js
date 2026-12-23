@@ -1,4 +1,4 @@
-/* tags.js — tag popover, import/export, toolbar button (Task 5) */
+﻿/* tags.js — tag popover, import/export, toolbar button (Task 5) */
 
 /* ---- tag pill color ---- */
 function tagColor(tag){
@@ -97,7 +97,7 @@ window.maybySuggestRemoveCategories = function({ getTags, removeAllTags, label, 
   const tags = getTags();
   if (!tags.length) return;
   const body = document.createElement("div");
-  body.innerHTML = `<p style="margin:0 0 12px;font-size:14px">Remover <strong>${esc(label)}</strong> das categorias?</p>
+  body.innerHTML = `<p style="margin:0 0 12px;font-size:var(--fs-md)">Remover <strong>${esc(label)}</strong> das categorias?</p>
     <div class="tms-pills" style="margin-bottom:18px">${tags.map(tag => `<span class="tag-pill" style="--tc:${tagColor(tag)}">${tag}</span>`).join("")}</div>
     <div style="display:flex;gap:8px;justify-content:flex-end">
       <button class="gbtn" type="button" id="rc-keep">Manter</button>
@@ -268,7 +268,7 @@ function importTagsFromFile(file){
               ? [item.artist, albSub].filter(Boolean).join(" · ")
               : "";
             const catHtml = item.cats.map(c =>
-              `<span class="tag-pill" style="--tc:${tagColor(c)};font-size:10px;padding:1px 6px">${esc(c)}</span>`
+              `<span class="tag-pill" style="--tc:${tagColor(c)};font-size:var(--fs-xs);padding:1px 6px">${esc(c)}</span>`
             ).join("");
             return `<div class="flm-item">
               <span class="flm-tp flm-tp-${item.type}">${TLBL[item.type]}</span>
@@ -356,17 +356,17 @@ function openImportFavoritesModal(onDone) {
   bodyEl.style.cssText = "display:flex;flex-direction:column;gap:14px";
 
   const desc = document.createElement("p");
-  desc.style.cssText = "color:#8fa59a;font-size:14px;margin:0";
+  desc.style.cssText = "color:#8fa59a;font-size:var(--fs-md);margin:0";
   desc.textContent = "Cole links de faixas, de uma playlist inteira do Spotify, ou nomes de músicas (um por linha). Todas as encontradas no seu catálogo serão favoritadas.";
 
   const ta = document.createElement("textarea");
   ta.rows = 5;
   ta.placeholder = "https://open.spotify.com/track/...\nhttps://open.spotify.com/playlist/...\nou Música - Artista";
   ta.setAttribute("autofocus", "");
-  ta.style.cssText = "width:100%;box-sizing:border-box;background:#06140f;border:1px solid #1a3a2e;border-radius:8px;padding:10px;color:#e8f2ed;font-size:13px;font-family:monospace;resize:vertical;outline:none;line-height:1.5";
+  ta.style.cssText = "width:100%;box-sizing:border-box;background:#06140f;border:1px solid #1a3a2e;border-radius:8px;padding:10px;color:#e8f2ed;font-size:var(--fs-md);font-family:monospace;resize:vertical;outline:none;line-height:1.5";
 
   const resDiv = document.createElement("div");
-  resDiv.style.cssText = "display:none;background:#0a1c16;border:1px solid #1a3a2e;border-radius:8px;padding:12px;font-size:13px;line-height:1.6;max-height:200px;overflow-y:auto";
+  resDiv.style.cssText = "display:none;background:#0a1c16;border:1px solid #1a3a2e;border-radius:8px;padding:12px;font-size:var(--fs-md);line-height:1.6;max-height:200px;overflow-y:auto";
 
   bodyEl.appendChild(desc);
   bodyEl.appendChild(ta);
@@ -405,10 +405,10 @@ function openImportFavoritesModal(onDone) {
         if (!bodyEl.querySelector("#ifav-authbox")) {
           const authBox = document.createElement("div");
           authBox.id = "ifav-authbox";
-          authBox.style.cssText = "background:#0a1c16;border:1px solid #1a3a2e;border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:10px;font-size:13px";
+          authBox.style.cssText = "background:#0a1c16;border:1px solid #1a3a2e;border-radius:8px;padding:12px;display:flex;flex-direction:column;gap:10px;font-size:var(--fs-md)";
           authBox.innerHTML = `<p style="color:#fbbf24;margin:0">Para importar playlists é necessário estar conectado ao Spotify.</p>
-            <button id="ifav-connect" type="button" style="display:inline-flex;align-items:center;gap:6px;background:#1DB954;color:#06140f;font-weight:700;font-size:13px;padding:7px 16px;border-radius:999px;border:none;cursor:pointer;width:fit-content">Conectar com Spotify →</button>
-            <p style="color:#8fa59a;margin:0;font-size:12px">Após conectar, volte aqui e tente novamente.</p>`;
+            <button id="ifav-connect" type="button" style="display:inline-flex;align-items:center;gap:6px;background:#1DB954;color:#06140f;font-weight:700;font-size:var(--fs-md);padding:7px 16px;border-radius:999px;border:none;cursor:pointer;width:fit-content">Conectar com Spotify →</button>
+            <p style="color:#8fa59a;margin:0;font-size:var(--fs-sm)">Após conectar, volte aqui e tente novamente.</p>`;
           bodyEl.appendChild(authBox);
           authBox.querySelector("#ifav-connect").addEventListener("click", () => {
             md.close();
@@ -436,7 +436,7 @@ function openImportFavoritesModal(onDone) {
     if (fetchError)    html += `<p style="color:#f87171;margin:0 0 4px">⚠ ${esc(fetchError)}</p>`;
     if (r.added)       html += `<p style="color:#1DB954;margin:0 0 4px">✓ ${r.added} música${r.added!==1?"s":""} favoritada${r.added!==1?"s":""}</p>`;
     if (r.alreadyFav)  html += `<p style="color:#8fa59a;margin:0 0 4px">↩ ${r.alreadyFav} já eram favoritas</p>`;
-    if (r.notFound.length) html += `<p style="color:#f87171;margin:0 0 4px">⚠ ${r.notFound.length} não encontrada${r.notFound.length!==1?"s":""} na sua playlist (não estão no seu catálogo):</p><ul style="margin:0 0 4px;padding-left:16px;font-size:12px;color:#f87171">${r.notFound.slice(0,20).map(x=>`<li>${esc(idToName.get(x) || x)}</li>`).join("")}${r.notFound.length>20?`<li>…e mais ${r.notFound.length-20}</li>`:""}</ul><div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><button type="button" id="ifav-add-to-pl-end" style="background:none;border:1px solid #f87171;color:#f87171;border-radius:6px;padding:5px 12px;font-size:12px;cursor:pointer">Adicionar ao final →</button>${sourceRows.length?`<button type="button" id="ifav-add-to-pl-pos" style="background:none;border:1px solid #1DB954;color:#1DB954;border-radius:6px;padding:5px 12px;font-size:12px;cursor:pointer">Inserir na posição certa →</button>`:""}</div>`;
+    if (r.notFound.length) html += `<p style="color:#f87171;margin:0 0 4px">⚠ ${r.notFound.length} não encontrada${r.notFound.length!==1?"s":""} na sua playlist (não estão no seu catálogo):</p><ul style="margin:0 0 4px;padding-left:16px;font-size:var(--fs-sm);color:#f87171">${r.notFound.slice(0,20).map(x=>`<li>${esc(idToName.get(x) || x)}</li>`).join("")}${r.notFound.length>20?`<li>…e mais ${r.notFound.length-20}</li>`:""}</ul><div style="display:flex;gap:6px;margin-top:6px;flex-wrap:wrap"><button type="button" id="ifav-add-to-pl-end" style="background:none;border:1px solid #f87171;color:#f87171;border-radius:6px;padding:5px 12px;font-size:var(--fs-sm);cursor:pointer">Adicionar ao final →</button>${sourceRows.length?`<button type="button" id="ifav-add-to-pl-pos" style="background:none;border:1px solid #1DB954;color:#1DB954;border-radius:6px;padding:5px 12px;font-size:var(--fs-sm);cursor:pointer">Inserir na posição certa →</button>`:""}</div>`;
     if (r.stale.length) html += `<p style="color:#fbbf24;margin:0">⚠ ${r.stale.length} favorita${r.stale.length!==1?"s":""} existente${r.stale.length!==1?"s":""} sem correspondência no catálogo atual</p>`;
     if (!html) html = `<p style="color:#8fa59a;margin:0">Nenhuma alteração realizada.</p>`;
     resDiv.style.display = "block";

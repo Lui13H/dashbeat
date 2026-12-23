@@ -452,7 +452,7 @@ function render(){
       const art=(t.artists||[]).map(a=>a.name).join(', ');
       return `<div class="mt-rec-item">${img}<div class="mt-info"><span class="mt-nm-sm">${esc(cleanName(t.name))}</span><span class="mt-sub">${esc(art)} · <span class="mt-rec-time">${relTime(item.played_at)}</span></span></div></div>`;
     }).filter(Boolean).join('');
-    html+=`<div class="mt-section mt-span-2"><div class="mt-sec-hdr"><span class="mt-sec-title">Escutado recentemente</span><button class="gbtn" type="button" id="mt-rec-all" style="font-size:12px">Ver todas</button><span class="mt-sec-sub">Últimas ${recent.length} reproduções</span></div><div class="mt-rec-list">${items}</div></div>`;
+    html+=`<div class="mt-section mt-span-2"><div class="mt-sec-hdr"><span class="mt-sec-title">Escutado recentemente</span><button class="gbtn" type="button" id="mt-rec-all" style="font-size:var(--fs-sm)">Ver todas</button><span class="mt-sec-sub">Últimas ${recent.length} reproduções</span></div><div class="mt-rec-list">${items}</div></div>`;
   }
 
   /* open 2-col grid for remaining insights */
@@ -481,12 +481,12 @@ function render(){
       const c=cover(t.album?.images,48);
       const img=c?`<img class="mt-cov mt-cov-sm" src="${c}" alt="" width="36" height="36" loading="lazy">`:`<div class="mt-cov mt-cov-sm mt-cov-empty"></div>`;
       const art=(t.artists||[]).map(a=>a.name).join(', ');
-      return `<div class="mt-rec-item"><span class="muted" style="font-size:11px;min-width:22px;text-align:right">${i+1}</span>${img}<div class="mt-info"><span class="mt-nm-sm">${esc(cleanName2(t.name))}</span><span class="mt-sub">${esc(art)} · <span class="mt-rec-time">${relTime(item.played_at)}</span></span></div></div>`;
+      return `<div class="mt-rec-item"><span class="muted" style="font-size:var(--fs-xs);min-width:22px;text-align:right">${i+1}</span>${img}<div class="mt-info"><span class="mt-nm-sm">${esc(cleanName2(t.name))}</span><span class="mt-sub">${esc(art)} · <span class="mt-rec-time">${relTime(item.played_at)}</span></span></div></div>`;
     }).filter(Boolean).join('');
     const bd=document.createElement('div');
     bd.style.marginTop='-10px';
     bd.innerHTML=`<div class="mt-rec-list tbscroll" style="max-height:70vh;overflow-y:auto;padding-right:4px;grid-template-columns:repeat(3,1fr)">${rows}</div>`;
-    openModal({title:'Escutado recentemente', headerExtra:`<span style="color:var(--ink-3);font-size:12.5px">${all.length} reproduções</span>`, body:bd, size:'md'});
+    openModal({title:'Escutado recentemente', headerExtra:`<span style="color:var(--ink-3);font-size:var(--fs-sm)">${all.length} reproduções</span>`, body:bd, size:'md'});
   });
 
   /* wire snapshot navigation */

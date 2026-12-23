@@ -308,9 +308,9 @@ function openSingles(tracks){
     body.innerHTML = `<div class="confirm"><p>A Apple achou estas faixas dentro de um álbum. Escolha o que fazer com cada uma — <strong>não pesa na nota</strong>.</p>
       <div class="du-rows">${list.map(t => { const a = ASING[singleKey(t)]; return `<div class="alb-row" data-n="${t.n}">
         <div class="alb-main">
-          <strong>${esc(t.title)}</strong> <span class="muted" style="font-size:12px">· ${esc(t.artist)}</span><br>
+          <strong>${esc(t.title)}</strong> <span class="muted" style="font-size:var(--fs-sm)">· ${esc(t.artist)}</span><br>
           <span class="alb-old">${esc(t.albumRaw === NI ? "—" : t.albumRaw)} (${TYPE_PT[t.m.ty] || t.m.ty})</span><br>
-          <strong class="alb-new">${esc(a.album)}</strong>${a.tn && a.tt ? ` <span class="muted" style="font-size:12px">· faixa ${a.tn} de ${a.tt}</span>` : ""}
+          <strong class="alb-new">${esc(a.album)}</strong>${a.tn && a.tt ? ` <span class="muted" style="font-size:var(--fs-sm)">· faixa ${a.tn} de ${a.tt}</span>` : ""}
         </div>
         <div class="alb-btns">
           <button class="gbtn nm-red"  type="button" data-skip="${t.n}" title="Confirmar que é single">É single</button>
@@ -642,7 +642,7 @@ function openGenreDivergence(issues){
   body.innerHTML = `<div class="confirm"><p>O Spotify classifica estes artistas num gênero diferente do que a Apple ou o MusicBrainz indicam. Pode ser que a classificação do Spotify esteja errada ou seja simplesmente mais específica — <strong>não pesa na nota</strong>.</p>
     <div class="du-rows">${issues.map(x => `<div class="alb-row">
       <div class="alb-main">
-        <strong>${esc(x.artist)}</strong> <span class="muted" style="font-size:12px">· ${faixas(x.tracks.length)}</span><br>
+        <strong>${esc(x.artist)}</strong> <span class="muted" style="font-size:var(--fs-sm)">· ${faixas(x.tracks.length)}</span><br>
         <span class="alb-new">Spotify: ${esc(x.spGenres.slice(0, 3).join(", "))}</span><br>
         ${x.conflicts.map(c => `<span class="alb-old">${esc(c.src)}: ${esc(c.genres.slice(0, 3).join(", "))}</span>`).join("<br>")}
       </div>
@@ -676,13 +676,13 @@ function openTrackTitleUndo(back){
   const rb = () => {
     const twNote = x => {
       const tw = BY_PLAYLIST.filter(t => t.n !== x.n && suggestCleanTrackTitle(t.title) === null && normC(t.title) === normC(x.clean));
-      return tw.length ? `<span class="muted" style="font-size:11px;display:block;margin-top:2px">\u26a0 vers\u00e3o limpa j\u00e1 na playlist: <em>${esc(tw.map(t => `#${t.n} ${t.title}`).join(", "))}</em></span>` : "";
+      return tw.length ? `<span class="muted" style="font-size:var(--fs-xs);display:block;margin-top:2px">\u26a0 vers\u00e3o limpa j\u00e1 na playlist: <em>${esc(tw.map(t => `#${t.n} ${t.title}`).join(", "))}</em></span>` : "";
     };
     body.innerHTML = `<div class="confirm"><div class="du-rows">${TRACK_TITLE_CLEAN.map(e => `<div class="alb-row">
         <div class="alb-main">
           <span class="alb-old">${esc(e.raw)}</span><br>
           <strong class="alb-new">${esc(e.clean)}</strong>
-          <span class="muted" style="font-size:12px"> \u00b7 ${esc(e.artist)} \u00b7 #${e.n}</span>
+          <span class="muted" style="font-size:var(--fs-sm)"> \u00b7 ${esc(e.artist)} \u00b7 #${e.n}</span>
           ${twNote(e)}
         </div>
         <div class="alb-btns"><button class="gbtn" type="button" data-cfm-n="${e.n}">Confirmar</button><button class="gbtn nm-red" type="button" data-undo-n="${e.n}">\u21a9 Desfazer</button></div>
@@ -751,7 +751,7 @@ function openAlbumNameUndo(back){
         <div class="alb-main">
           <span class="alb-old">${esc(e.raw)}</span> <span class="alb-arrow">\u2192</span>
           <strong class="alb-new">${esc(e.clean)}</strong>
-          <span class="muted" style="font-size:12px"> \u00b7 ${faixas((e.tracks||[]).length)}</span>
+          <span class="muted" style="font-size:var(--fs-sm)"> \u00b7 ${faixas((e.tracks||[]).length)}</span>
         </div>
         <div class="alb-btns"><button class="gbtn" type="button" data-cfm-i="${i}">Confirmar</button><button class="gbtn nm-red" type="button" data-undo-i="${i}">\u21a9 Desfazer</button></div>
       </div>`).join("")}</div></div>`;
@@ -813,7 +813,7 @@ function openResetAdjustments(parentMd){
       <li>Versões confirmadas de faixas</li>
       <li>Datas automáticas buscadas pela Apple</li>
     </ul>
-    <p class="muted" style="font-size:12px;margin-top:10px">A página vai recarregar.</p>
+    <p class="muted" style="font-size:var(--fs-sm);margin-top:10px">A página vai recarregar.</p>
     <div class="rst-foot">
       <button type="button" class="gbtn" id="rst-cancel">Cancelar</button>
       <button type="button" class="gbtn rst-confirm-btn" id="rst-confirm">Limpar tudo</button>
@@ -862,7 +862,7 @@ function openHealthHistory(){
 
   // títulos de faixas limpos (sufixo removido)
   if (TRACK_TITLE_CLEAN.length){
-    catSecs.Música.push(`<div class="sh-sec"><div class="sh-h"><b>Títulos limpos</b><small>${TRACK_TITLE_CLEAN.length} faixa${TRACK_TITLE_CLEAN.length!==1?"s":""}</small></div><ul class="sh-list">${TRACK_TITLE_CLEAN.map(e=>`<li><span class="sh-lbl"><span style="text-decoration:line-through;opacity:.55">${esc(e.raw)}</span> → <strong>${esc(e.clean)}</strong> <span style="font-size:11px;opacity:.6">· ${esc(e.artist)}</span></span></li>`).join("")}</ul></div>`);
+    catSecs.Música.push(`<div class="sh-sec"><div class="sh-h"><b>Títulos limpos</b><small>${TRACK_TITLE_CLEAN.length} faixa${TRACK_TITLE_CLEAN.length!==1?"s":""}</small></div><ul class="sh-list">${TRACK_TITLE_CLEAN.map(e=>`<li><span class="sh-lbl"><span style="text-decoration:line-through;opacity:.55">${esc(e.raw)}</span> → <strong>${esc(e.clean)}</strong> <span style="font-size:var(--fs-xs);opacity:.6">· ${esc(e.artist)}</span></span></li>`).join("")}</ul></div>`);
   }
 
   // títulos ignorados na Saúde
@@ -944,21 +944,21 @@ function openRescanProgress(priorityKeys, total){
   // noDate: Map de k → {k,main,album} — álbuns sem data encontrada até agora (removido quando acha)
   state.noDate = new Map();
 
-  const rowChange = c => `<li style="font-size:12px;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;padding:3px 0;border-bottom:1px solid var(--line)"><strong style="flex-shrink:0">${esc(c.album)}</strong><span style="color:var(--ink-3)">${esc(c.main)}</span><span style="margin-left:auto;white-space:nowrap;color:var(--ink-3)">${esc(c.oldDate||"—")} → <strong style="color:var(--ok,#3a3)">${esc(c.newDate)}</strong></span><span style="font-size:10px;color:var(--ink-3);letter-spacing:.04em">[${esc(c.source)}]</span></li>`;
+  const rowChange = c => `<li style="font-size:var(--fs-sm);display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;padding:3px 0;border-bottom:1px solid var(--line)"><strong style="flex-shrink:0">${esc(c.album)}</strong><span style="color:var(--ink-3)">${esc(c.main)}</span><span style="margin-left:auto;white-space:nowrap;color:var(--ink-3)">${esc(c.oldDate||"—")} → <strong style="color:var(--ok,#3a3)">${esc(c.newDate)}</strong></span><span style="font-size:var(--fs-xs);color:var(--ink-3);letter-spacing:.04em">[${esc(c.source)}]</span></li>`;
 
   function buildBody(){
     const body = document.createElement("div");
     const ndList = [...state.noDate.values()];
     body.innerHTML = `<style>.rp-spin{display:inline-block;animation:rp-rot .8s linear infinite}@keyframes rp-rot{to{transform:rotate(360deg)}}</style>
       <div style="border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:14px">
-        ${SRC.map((s, i) => { const st = state.sources[s]; return `<div style="display:grid;grid-template-columns:100px 1fr auto;align-items:center;gap:8px;padding:7px 12px;${i?"border-top:1px solid var(--line)":""}"><span style="font-size:12px;font-weight:700;color:var(--ink-3)">${s}</span><span id="rps-${sid(s)}-alb" style="font-size:12px;color:var(--ink-3);overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${esc(st.finished?"concluído":st.album)}</span><span style="display:flex;align-items:center;gap:5px"><span id="rps-${sid(s)}-icon" class="${st.finished?"":"rp-spin"}" style="font-size:14px">${st.finished?"✓":"↺"}</span><span id="rps-${sid(s)}-cnt" style="font-size:11px;color:var(--ink-3);white-space:nowrap">${st.done}/${total}</span></span></div>`; }).join("")}
+        ${SRC.map((s, i) => { const st = state.sources[s]; return `<div style="display:grid;grid-template-columns:100px 1fr auto;align-items:center;gap:8px;padding:7px 12px;${i?"border-top:1px solid var(--line)":""}"><span style="font-size:var(--fs-sm);font-weight:700;color:var(--ink-3)">${s}</span><span id="rps-${sid(s)}-alb" style="font-size:var(--fs-sm);color:var(--ink-3);overflow:hidden;white-space:nowrap;text-overflow:ellipsis">${esc(st.finished?"concluído":st.album)}</span><span style="display:flex;align-items:center;gap:5px"><span id="rps-${sid(s)}-icon" class="${st.finished?"":"rp-spin"}" style="font-size:var(--fs-md)">${st.finished?"✓":"↺"}</span><span id="rps-${sid(s)}-cnt" style="font-size:var(--fs-xs);color:var(--ink-3);white-space:nowrap">${st.done}/${total}</span></span></div>`; }).join("")}
       </div>
       <div id="rp-cw"${state.changes.length?"":" hidden"}>
-        <div id="rp-ch" style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);margin-bottom:6px">Alterações encontradas (${state.changes.length})</div>
+        <div id="rp-ch" style="font-size:var(--fs-xs);font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);margin-bottom:6px">Alterações encontradas (${state.changes.length})</div>
         <ul id="rp-cl" style="list-style:none;padding:0;margin:0 0 12px;max-height:180px;overflow-y:auto;display:flex;flex-direction:column">${state.changes.map(rowChange).join("")}</ul>
       </div>
       <div id="rp-ew"${ndList.length?"":" hidden"}>
-        <div id="rp-eh" style="font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);margin-bottom:6px">Sem data encontrada (${ndList.length})</div>
+        <div id="rp-eh" style="font-size:var(--fs-xs);font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);margin-bottom:6px">Sem data encontrada (${ndList.length})</div>
         <ul id="rp-el" style="list-style:none;padding:0;margin:0 0 12px;max-height:160px;overflow-y:auto;display:flex;flex-direction:column"></ul>
       </div>`;
     // popula a lista de erros com referências DOM guardadas no handler
@@ -966,7 +966,7 @@ function openRescanProgress(priorityKeys, total){
     const elList = body.querySelector("#rp-el");
     for (const x of ndList){
       const li = document.createElement("li");
-      li.style.cssText = "font-size:12px;padding:3px 0;border-bottom:1px solid var(--line);color:var(--ink-3)";
+      li.style.cssText = "font-size:var(--fs-sm);padding:3px 0;border-bottom:1px solid var(--line);color:var(--ink-3)";
       li.textContent = `${x.album} · ${x.main}`;
       elList.appendChild(li); ndEls.set(x.k, li);
     }
@@ -997,7 +997,7 @@ function openRescanProgress(priorityKeys, total){
         const ew = body.querySelector("#rp-ew"), eh = body.querySelector("#rp-eh");
         ew.hidden = false;
         const li = document.createElement("li");
-        li.style.cssText = "font-size:12px;padding:3px 0;border-bottom:1px solid var(--line);color:var(--ink-3)";
+        li.style.cssText = "font-size:var(--fs-sm);padding:3px 0;border-bottom:1px solid var(--line);color:var(--ink-3)";
         li.textContent = `${album} · ${main}`;
         elList.appendChild(li); ndEls.set(k, li);
         if (eh) eh.textContent = `Sem data encontrada (${state.noDate.size})`;
@@ -1028,7 +1028,7 @@ function openRescanProgress(priorityKeys, total){
     bubble.id = "rescan-bubble";
     bubble.setAttribute("aria-label", "Revisão em andamento — clique para ver detalhes");
     bubble.style.cssText = "position:fixed;bottom:24px;right:24px;z-index:9999;background:linear-gradient(180deg,hsla(var(--h),43%,13%,.97),hsla(var(--h),50%,7%,.99));color:var(--ink);border:1px solid var(--line-2);border-radius:18px;padding:10px 16px 10px 10px;cursor:pointer;box-shadow:0 8px 32px -8px rgba(0,0,0,.55);display:flex;align-items:center;gap:10px;transition:box-shadow .2s";
-    bubble.innerHTML = `<svg viewBox="0 0 36 36" width="38" height="38" style="flex:none;overflow:visible"><circle cx="18" cy="18" r="14" fill="none" stroke="hsla(var(--h),40%,40%,.35)" stroke-width="3.2"/><circle id="rb-arc" cx="18" cy="18" r="14" fill="none" stroke="var(--accent-text)" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="0 ${CIRC}" transform="rotate(-90 18 18)" style="transition:stroke-dasharray .4s"/><text x="18" y="22" text-anchor="middle" font-size="8.5" font-weight="700" fill="var(--ink)" id="rb-pct">0%</text></svg><div style="min-width:0;text-align:left"><div style="font-size:12.5px;font-weight:700;white-space:nowrap">Revisão em andamento</div><div id="rb-sub" style="font-size:11px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px">aguardando…</div></div>`;
+    bubble.innerHTML = `<svg viewBox="0 0 36 36" width="38" height="38" style="flex:none;overflow:visible"><circle cx="18" cy="18" r="14" fill="none" stroke="hsla(var(--h),40%,40%,.35)" stroke-width="3.2"/><circle id="rb-arc" cx="18" cy="18" r="14" fill="none" stroke="var(--accent-text)" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="0 ${CIRC}" transform="rotate(-90 18 18)" style="transition:stroke-dasharray .4s"/><text x="18" y="22" text-anchor="middle" font-size="8.5" font-weight="700" fill="var(--ink)" id="rb-pct">0%</text></svg><div style="min-width:0;text-align:left"><div style="font-size:var(--fs-sm);font-weight:700;white-space:nowrap">Revisão em andamento</div><div id="rb-sub" style="font-size:var(--fs-xs);color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px">aguardando…</div></div>`;
     bubble.addEventListener("click", () => { hideBubble(); openModal_(); });
     document.body.appendChild(bubble);
     updateBubble();
@@ -1100,8 +1100,8 @@ function openSameYearDetail(x){
     const conflict = conflictAlbums.has(a.name);
     return `<div class="alb-row"${conflict ? ' style="background:color-mix(in srgb,var(--warn,#f59e0b) 10%,transparent);border-left:3px solid var(--warn,#f59e0b);padding-left:9px"' : ''}>
       <div class="alb-main">
-        <strong>${esc(a.name)}</strong>${conflict ? ' <span style="font-size:11px;font-weight:700;color:var(--warn,#f59e0b);letter-spacing:.04em">MESMO ANO</span>' : ''}
-        <span class="muted" style="font-size:12px"> · ${a.year} · ${faixas(a.tracks.length)}</span>
+        <strong>${esc(a.name)}</strong>${conflict ? ' <span style="font-size:var(--fs-xs);font-weight:700;color:var(--warn,#f59e0b);letter-spacing:.04em">MESMO ANO</span>' : ''}
+        <span class="muted" style="font-size:var(--fs-sm)"> · ${a.year} · ${faixas(a.tracks.length)}</span>
       </div>
     </div>`;
   }).join("")}</div></div>`;
@@ -1204,46 +1204,46 @@ function openCrossedData(groups){
     const totalSave = verifiedCount + localFixes.size;
     const pendingCount = apiTracks.filter(x => !fixes.get(x.t.n) || fixes.get(x.t.n).status !== "ok").length;
     const autoStatusHtml = autoStatus === "loading"
-      ? `<span class="muted" style="font-size:12px">Corrigindo…</span>`
+      ? `<span class="muted" style="font-size:var(--fs-sm)">Corrigindo…</span>`
       : autoStatus === "done"
-      ? `<span style="font-size:12px;color:#2e9e58">✓ ${esc(autoMsg)}</span>`
+      ? `<span style="font-size:var(--fs-sm);color:#2e9e58">✓ ${esc(autoMsg)}</span>`
       : autoStatus === "no-token"
       ? autoMsg === "reconnect"
-        ? `<span style="font-size:12px;color:var(--red)">Token inválido — </span><button class="gbtn" type="button" id="cx-sp-connect" style="font-size:12px">Reconectar Spotify</button>`
-        : `<span style="font-size:12px;color:var(--red)">Spotify não conectado — </span><button class="gbtn" type="button" id="cx-sp-connect" style="font-size:12px">Conectar Spotify</button>`
+        ? `<span style="font-size:var(--fs-sm);color:var(--red)">Token inválido — </span><button class="gbtn" type="button" id="cx-sp-connect" style="font-size:var(--fs-sm)">Reconectar Spotify</button>`
+        : `<span style="font-size:var(--fs-sm);color:var(--red)">Spotify não conectado — </span><button class="gbtn" type="button" id="cx-sp-connect" style="font-size:var(--fs-sm)">Conectar Spotify</button>`
       : autoStatus === "err"
-      ? `<span style="font-size:12px;color:var(--red)">✗ ${esc(autoMsg)}</span>`
+      ? `<span style="font-size:var(--fs-sm);color:var(--red)">✗ ${esc(autoMsg)}</span>`
       : "";
     body.innerHTML = `
       ${apiTracks.length ? `
         <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap">
           <button class="pbtn" type="button" id="cx-auto-btn">${pendingCount > 0 ? "Buscar automaticamente" : "Buscar novamente"}</button>
-          ${autoStatusHtml ? `<div style="font-size:13px">${autoStatusHtml}</div>` : ""}
+          ${autoStatusHtml ? `<div style="font-size:var(--fs-md)">${autoStatusHtml}</div>` : ""}
         </div>
       ` : ""}
       <div class="du-rows">
         ${apiTracks.map(({t}) => {
           const fix = fixes.get(t.n) || {};
           const statusHtml = fix.status === "loading"
-            ? `<span class="muted" style="font-size:12px">Verificando…</span>`
+            ? `<span class="muted" style="font-size:var(--fs-sm)">Verificando…</span>`
             : fix.status === "ok"
-            ? `<span style="font-size:12px;color:#2e9e58">✓ ${esc(fix.data.title)} · ${esc(fix.data.album)}</span>`
+            ? `<span style="font-size:var(--fs-sm);color:#2e9e58">✓ ${esc(fix.data.title)} · ${esc(fix.data.album)}</span>`
             : fix.status === "err" && fix.msg !== "no-token"
-            ? `<span style="font-size:12px;color:var(--red)">✗ ${esc(fix.msg)}</span>`
+            ? `<span style="font-size:var(--fs-sm);color:var(--red)">✗ ${esc(fix.msg)}</span>`
             : "";
           return `<div class="alb-row" style="flex-direction:column;align-items:stretch;gap:6px">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
               <div><strong>#${t.n}</strong> <span class="muted">· ${esc(t.artist)}</span>${statusHtml ? " " + statusHtml : ""}</div>
               <div style="display:flex;gap:4px;flex-shrink:0">
-                ${fix.status === "ok" ? `<button class="gbtn" type="button" ${fix.preview ? `data-preview="${t.n}" data-url="${esc(fix.preview)}"` : "disabled title=\"Prévia indisponível\""} style="font-size:13px;min-width:28px;opacity:${fix.preview?1:.35}">${playingN === t.n ? "⏸" : "▶"}</button>` : ""}
-                ${fix.status !== "ok" ? `<button class="gbtn" type="button" data-manual="${t.n}" style="font-size:11px">${(fix._manual || false) ? "Ocultar" : "Link manual"}</button>` : ""}
-                <button class="gbtn" type="button" data-edit="${t.n}" style="font-size:11px">Editar</button>
+                ${fix.status === "ok" ? `<button class="gbtn" type="button" ${fix.preview ? `data-preview="${t.n}" data-url="${esc(fix.preview)}"` : "disabled title=\"Prévia indisponível\""} style="font-size:var(--fs-md);min-width:28px;opacity:${fix.preview?1:.35}">${playingN === t.n ? "⏸" : "▶"}</button>` : ""}
+                ${fix.status !== "ok" ? `<button class="gbtn" type="button" data-manual="${t.n}" style="font-size:var(--fs-xs)">${(fix._manual || false) ? "Ocultar" : "Link manual"}</button>` : ""}
+                <button class="gbtn" type="button" data-edit="${t.n}" style="font-size:var(--fs-xs)">Editar</button>
               </div>
             </div>
             ${fix._manual || fix.status === "err" ? `<div style="display:flex;gap:6px;align-items:center">
               <input type="text" class="cx-link-inp" data-n="${t.n}"
                 placeholder="https://open.spotify.com/track/…" autocomplete="off" spellcheck="false"
-                style="flex:1;padding:5px 8px;font-size:13px;background:var(--inp-bg,var(--bg2));border:1px solid var(--line);border-radius:6px;color:inherit;outline:none;min-width:0"
+                style="flex:1;padding:5px 8px;font-size:var(--fs-md);background:var(--inp-bg,var(--bg2));border:1px solid var(--line);border-radius:6px;color:inherit;outline:none;min-width:0"
                 value="${esc(fix.link || "")}">
               <button class="gbtn" type="button" data-verify="${t.n}" style="flex-shrink:0">Verificar</button>
             </div>` : ""}
@@ -1255,14 +1255,14 @@ function openCrossedData(groups){
           const allFixed = minority.every(a => a.tracks.every(t => localFixes.has(t.n)));
           return `<div class="alb-row">
             <div class="alb-main">
-              <div><strong>${esc(g.album)}</strong> <span class="muted">· ${faixas(g.tracks.length)}</span>${allFixed ? ` <span style="font-size:12px;color:#2e9e58">✓ corrigido</span>` : ""}</div>
-              <div style="margin-top:4px"><span class="alb-new">${esc(majority.name)}</span> <span class="muted" style="font-size:12px">${faixas(majority.tracks.length)}</span>${minority.map(a => ` · <span class="${allFixed?"":"alb-old"}">${esc(a.name)}</span> <span class="muted" style="font-size:12px">${faixas(a.tracks.length)}</span>`).join("")}</div>
+              <div><strong>${esc(g.album)}</strong> <span class="muted">· ${faixas(g.tracks.length)}</span>${allFixed ? ` <span style="font-size:var(--fs-sm);color:#2e9e58">✓ corrigido</span>` : ""}</div>
+              <div style="margin-top:4px"><span class="alb-new">${esc(majority.name)}</span> <span class="muted" style="font-size:var(--fs-sm)">${faixas(majority.tracks.length)}</span>${minority.map(a => ` · <span class="${allFixed?"":"alb-old"}">${esc(a.name)}</span> <span class="muted" style="font-size:var(--fs-sm)">${faixas(a.tracks.length)}</span>`).join("")}</div>
             </div>
             <div class="alb-btns"><button class="gbtn" type="button" data-local-exp="${gi}">Ver faixas</button></div>
           </div>
           <div id="cx-local-${gi}" hidden style="margin-bottom:6px">
             ${g.tracks.map(t => `<div class="alb-row" style="margin-left:16px;border-left:2px solid var(--line);padding-left:10px">
-              <div class="alb-main"><div><strong>#${t.n}</strong> ${esc(t.title)}</div><div style="font-size:12px" class="muted">${esc(t.artist)}</div></div>
+              <div class="alb-main"><div><strong>#${t.n}</strong> ${esc(t.title)}</div><div style="font-size:var(--fs-sm)" class="muted">${esc(t.artist)}</div></div>
               <div class="alb-btns"><button class="gbtn" type="button" data-edit="${t.n}">Editar</button></div>
             </div>`).join("")}
           </div>`;
@@ -1805,9 +1805,9 @@ function openSameYear(groups){
           <div><strong>${esc(x.art)}</strong> <span class="muted">· ${x.year}</span></div>
           <div style="margin-top:6px">${x.albums.map((a, ai) => `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:4px">
             <span class="alb-art">${esc(a.name)} · <span id="sy-date-${gi}-${ai}">${esc(a.date)}</span></span>
-            <div id="sy-af-${gi}-${ai}" hidden style="font-size:12px"></div>
-            <button class="gbtn" type="button" data-search="${gi}-${ai}" style="font-size:12px;padding:2px 8px">Buscar</button>
-            <button class="gbtn" type="button" data-edit="${gi}-${ai}" style="font-size:12px;padding:2px 8px">Editar</button>
+            <div id="sy-af-${gi}-${ai}" hidden style="font-size:var(--fs-sm)"></div>
+            <button class="gbtn" type="button" data-search="${gi}-${ai}" style="font-size:var(--fs-sm);padding:2px 8px">Buscar</button>
+            <button class="gbtn" type="button" data-edit="${gi}-${ai}" style="font-size:var(--fs-sm);padding:2px 8px">Editar</button>
           </div>`).join("")}</div>
         </div>
         <div class="alb-btns">
@@ -1881,8 +1881,8 @@ function openDuplicateIds(groups){
       <div class="du-rows">${list.map((g, gi) => {
         const keep = smartKeep(g.tracks);
         return `<div class="alb-row" data-gi="${gi}">
-          <div class="alb-main"><strong>${esc(g.tracks[0].title)}</strong><span class="muted" style="font-size:12px"> · ${esc(g.tracks[0].artist)}</span></div>
-          <div style="margin-top:6px">${g.tracks.map(t => `<label style="display:flex;align-items:center;gap:6px;cursor:pointer;padding:3px 0"><input type="radio" name="di-${gi}" value="${t.n}"${t.n === keep.n ? " checked" : ""}> <span style="font-size:13px">#${t.n}${typeof FAVS !== "undefined" && FAVS.has(t.n) ? " &#9829;" : ""}${typeof TAGS !== "undefined" && TAGS.has(t.n) ? " [etiqueta]" : ""}</span></label>`).join("")}</div>
+          <div class="alb-main"><strong>${esc(g.tracks[0].title)}</strong><span class="muted" style="font-size:var(--fs-sm)"> · ${esc(g.tracks[0].artist)}</span></div>
+          <div style="margin-top:6px">${g.tracks.map(t => `<label style="display:flex;align-items:center;gap:6px;cursor:pointer;padding:3px 0"><input type="radio" name="di-${gi}" value="${t.n}"${t.n === keep.n ? " checked" : ""}> <span style="font-size:var(--fs-md)">#${t.n}${typeof FAVS !== "undefined" && FAVS.has(t.n) ? " &#9829;" : ""}${typeof TAGS !== "undefined" && TAGS.has(t.n) ? " [etiqueta]" : ""}</span></label>`).join("")}</div>
           <div class="alb-btns" style="margin-top:6px"><button class="gbtn" type="button" data-rm="${gi}">Remover duplicata</button></div>
         </div>`;
       }).join("")}</div></div>`;
@@ -1934,7 +1934,7 @@ function openHealth(){
     const m = META[it.k];
     if (!it.count) {
       const resp = wasAddressed(it);
-      const okBtn = it.k === "tn" && TRACK_TITLE_CLEAN.length ? `<div class="sd-act"><button class="gbtn" type="button" data-act="tn-undo">Conferir (${TRACK_TITLE_CLEAN.length})</button></div>` : it.k === "nm" && ALB_CLEAN.length ? `<div class="sd-act"><button class="gbtn" type="button" data-act="nm-undo">Conferir (${ALB_CLEAN.length})</button></div>` : it.k === "h" && Object.keys(ALIAS).length ? `<div class="sd-act"><button class="gbtn" type="button" data-act="spell" data-k="h">Nomes juntados (${Object.keys(ALIAS).length})</button></div>` : it.k === "cx" && it.pending ? `<div class="sd-act"><span class="muted" style="font-size:12px">verificando catálogos…</span></div>` : "";
+      const okBtn = it.k === "tn" && TRACK_TITLE_CLEAN.length ? `<div class="sd-act"><button class="gbtn" type="button" data-act="tn-undo">Conferir (${TRACK_TITLE_CLEAN.length})</button></div>` : it.k === "nm" && ALB_CLEAN.length ? `<div class="sd-act"><button class="gbtn" type="button" data-act="nm-undo">Conferir (${ALB_CLEAN.length})</button></div>` : it.k === "h" && Object.keys(ALIAS).length ? `<div class="sd-act"><button class="gbtn" type="button" data-act="spell" data-k="h">Nomes juntados (${Object.keys(ALIAS).length})</button></div>` : it.k === "cx" && it.pending ? `<div class="sd-act"><span class="muted" style="font-size:var(--fs-sm)">verificando catálogos…</span></div>` : "";
       return `<li class="sd-i ok${resp?" sd-resp":""}"><span class="sd-dot" aria-hidden="true">✓</span><div class="sd-tx"><b>${m.t}</b>${resp?`<span class="sd-resp-lbl">Respondido</span>`:""}<span>${m.ok}</span></div><span class="sd-lv">${LEVEL.ok}</span>${okBtn}</li>`;
     }
     const btn = m.act === "upd" ? `<button class="gbtn" type="button" data-act="upd">Atualizar dados</button>`
@@ -2032,7 +2032,7 @@ function openHealth(){
       const total = albumKeys.size;
       const est = Math.max(1, Math.round(total * 3.2 / 60));
       const confBody = document.createElement("div"); confBody.className = "confirm";
-      confBody.innerHTML = `<p>O site vai re-buscar datas em <strong>${total} álbum${total !== 1 ? "ns" : ""}</strong> usando Apple Music, MusicBrainz, Deezer e TheAudioDB — <strong>sem usar o Spotify</strong>.</p>${priorityKeys.size ? `<p>Os <strong>${priorityKeys.size} álbun${priorityKeys.size !== 1 ? "s" : ""} com alertas abertos</strong> vão primeiro na fila.</p>` : ""}<p class="muted" style="font-size:13px">A fila respeita os limites de cada API (~3s por álbum). Estimativa: ~${est} min. O site continua funcionando normalmente enquanto processa.</p><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px"><button class="gbtn" type="button" id="rc-cancel">Cancelar</button><button class="pbtn" type="button" id="rc-go">Iniciar varredura</button></div>`;
+      confBody.innerHTML = `<p>O site vai re-buscar datas em <strong>${total} álbum${total !== 1 ? "ns" : ""}</strong> usando Apple Music, MusicBrainz, Deezer e TheAudioDB — <strong>sem usar o Spotify</strong>.</p>${priorityKeys.size ? `<p>Os <strong>${priorityKeys.size} álbun${priorityKeys.size !== 1 ? "s" : ""} com alertas abertos</strong> vão primeiro na fila.</p>` : ""}<p class="muted" style="font-size:var(--fs-md)">A fila respeita os limites de cada API (~3s por álbum). Estimativa: ~${est} min. O site continua funcionando normalmente enquanto processa.</p><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px"><button class="gbtn" type="button" id="rc-cancel">Cancelar</button><button class="pbtn" type="button" id="rc-go">Iniciar varredura</button></div>`;
       const confMd = openModal({title: "Revisar todos os dados", body: confBody, size: "sm"});
       confBody.querySelector("#rc-cancel").addEventListener("click", () => confMd.close());
       confBody.querySelector("#rc-go").addEventListener("click", () => { confMd.close(); md.close(); openRescanProgress(priorityKeys, total); });

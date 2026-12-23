@@ -1,4 +1,4 @@
-/* tiers.js — Task 57: TierMaker da playlist */
+﻿/* tiers.js — Task 57: TierMaker da playlist */
 (function(){
 'use strict';
 
@@ -612,7 +612,7 @@ function openTiers(){
   const wrap=document.createElement('div'); wrap.className='ti-wrap';
   const board=document.createElement('div'); board.className='ti-board';
   const pool=document.createElement('div'); pool.className='ti-pool';
-  pool.innerHTML='<div class="ti-pool-hd">Não classificados</div><div class="ti-pool-items" data-pool="1"></div><p class="ti-pool-ph" style="color:var(--ink-3);font-size:12px;margin:4px 0 0">Todos os itens já foram classificados.</p>';
+  pool.innerHTML='<div class="ti-pool-hd">Não classificados</div><div class="ti-pool-items" data-pool="1"></div><p class="ti-pool-ph" style="color:var(--ink-3);font-size:var(--fs-sm);margin:4px 0 0">Todos os itens já foram classificados.</p>';
   wrap.appendChild(board); wrap.appendChild(pool);
   body.appendChild(wrap);
   pg.appendChild(body);
