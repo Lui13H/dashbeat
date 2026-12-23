@@ -648,4 +648,13 @@ function openTiers(){
 window.openTiers = openTiers;
 window.closeTiers = closeTiers;
 
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  const pg = document.getElementById('tiers-pg');
+  if (!pg || !pg.classList.contains('ti-pg-on')) return;
+  if (document.querySelector('.mbg.on') || document.querySelector('.ms.open')) return;
+  e.stopPropagation();
+  closeTiers(false);
+}, true);
+
 })();
