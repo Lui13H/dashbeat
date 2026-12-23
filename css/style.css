@@ -2228,3 +2228,10 @@ a.mt-fase-chip:hover{opacity:1;background:hsla(0,0%,100%,.07)}
   .row-nm-txt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .row-cov{width:28px!important;height:28px!important}
 }
+
+/* 5.4-mobile — np-dock-slot quebra linha em ≤600px com música tocando */
+@media(max-width:600px){
+  .dtools{flex-wrap:wrap}
+  .dtools > #np-dock-slot:not(:empty){flex:1 1 100%;min-width:0}
+  #np-dock-slot #now-playing{width:100%!important;max-width:none;box-sizing:border-box}
+}
