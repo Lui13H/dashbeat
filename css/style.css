@@ -1,4 +1,4 @@
-:root{
+﻿:root{
   --h:153;
   --bg:hsl(var(--h),12%,2%);
   --forest:hsl(var(--h),12%,6%);
@@ -2003,7 +2003,7 @@ a.mt-fase-chip:hover{opacity:1;background:hsla(0,0%,100%,.07)}
   .mt-rec-list{grid-template-columns:repeat(3,1fr)}
   #mt-hdr{padding:8px 12px}
   #mt-body{padding:0 10px 12px}
-  .mt-tabs{width:100%}
+  .mt-tabs{width:100%;box-sizing:border-box}
   .mt-tab-btn{flex:1;text-align:center;padding:7px 10px;font-size:var(--fs-sm)}
   .mt-time-tiles{min-height:140px}
 }
@@ -2043,8 +2043,7 @@ a.mt-fase-chip:hover{opacity:1;background:hsla(0,0%,100%,.07)}
 #evo-none{white-space:normal;word-break:break-word}
 
 /* 5.14 — Tiers sticky label */
-.ti-board{overflow-x:auto}
-.ti-label{position:sticky;left:0;top:60px;z-index:2;align-self:flex-start;width:44px;min-width:44px}
+.ti-label{position:sticky;left:0;top:60px;z-index:2;align-self:stretch;width:44px;min-width:44px}
 
 @media(max-width:900px){
   /* 5.10 — discography column */
@@ -2111,7 +2110,7 @@ a.mt-fase-chip:hover{opacity:1;background:hsla(0,0%,100%,.07)}
 
 /* A3 — decades scroll horizontal ≤900px */
 @media(max-width:900px){
-  #card-decades .dec-wrap{overflow-x:auto;overflow-y:visible}
+  #card-decades .dec-wrap{overflow-x:auto;overflow-y:hidden}
 }
 
 /* A4 — heat card header empilha ≤600px */
@@ -2140,13 +2139,14 @@ a.mt-fase-chip:hover{opacity:1;background:hsla(0,0%,100%,.07)}
 @media(max-width:480px){
   .flm-ctrl-row{flex-wrap:wrap}
   .flm-ctrl-seg{min-width:0;flex-shrink:1}
-  .flm-search{min-width:0;width:100%}
+  .flm-search{flex:1 1 100%;min-width:0}
+  .flm-ctrl-seg{max-width:100%}
+  .seg-btns{overflow-x:auto;max-width:100%}
   .flm-type-row{gap:3px}
 }
 
 /* B4 — mt-body overflow ≤480px */
 @media(max-width:480px){
-  #mt-body{overflow-x:hidden}
   .mt-two-col,.mt-insights-grid{max-width:100%}
 }
 
@@ -2156,4 +2156,23 @@ a.mt-fase-chip:hover{opacity:1;background:hsla(0,0%,100%,.07)}
 /* C3 — Jornada: 4 capítulos + 25% peekando (900–1399px) */
 @media(min-width:900px) and (max-width:1399px){
   .chap{flex:0 0 calc((100% - 40px) / 4.25);min-width:0}
+}
+
+/* ========================= FASE 5.2 — CORREÇÕES E ACABAMENTOS ========================= */
+
+/* 1.1 — np-dock-slot: oculto quando vazio */
+#np-dock-slot:empty{display:none}
+
+/* 2.3 — blocos: ocupa 2 colunas (evita buraco) */
+@media(min-width:1060px){
+  #mix article[data-ins="blocos"]{grid-column:span 2}
+}
+
+/* 3.2 — DNA legend: column-gap maior */
+.dna-axis-hint{column-gap:12px}
+
+/* 3.4 — 320px: heat-cols e ranking */
+@media(max-width:320px){
+  #heat-cols button{min-width:0;padding:4px 6px;font-size:var(--fs-xs)}
+  .row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 }

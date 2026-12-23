@@ -4273,7 +4273,7 @@ rule(() => {
       return `<div class="hrow"><div class="hl"><span>${esc(x.artist)} <em>${sub}</em></span><b>${pct}</b></div><div class="ht"><i style="width:${x.score * 100}%"></i></div></div>`;
     }).join("");
   const bodyTxt = top1 ? `<p>${esc(top1.artist)} lidera: ${top1.at} faixa${top1.at !== 1 ? 's' : ''} em ${top1.clusterCount} cluster${top1.clusterCount !== 1 ? 's' : ''}, gravitação ${Math.round(top1.score * 100)}%.${top2 ? ` ${esc(top2.artist)} aparece logo atrás com ${top2.at} faixas.` : ''}</p>` : '';
-  return {tech: true, kind: "pl", theme: 5, score: f >= .25 ? 68 : 48, pairWith: "disc-row", rowBreak: true,
+  return {tech: true, kind: "pl", theme: 5, score: f >= .25 ? 68 : 48, pairWith: "disc-row", rowBreak: true, insId: "blocos",
     title: f >= .3 ? "Você adiciona em blocos, não em singles" : f >= .15 ? "Maratonas pontuais no meio de faixas soltas" : "Você monta a playlist música a música",
     body: bodyTxt,
     viz: groupedViz, kick: [pc0(inBig, NN), `das faixas entraram em sequências do mesmo artista`]};
@@ -4688,7 +4688,7 @@ function renderCards(){
   const tag = k => k === "cat" ? `<span class="tag">Catálogo</span>` : k === "pl" ? `<span class="tag pl">Playlist</span>` : `<span class="tag">Catálogo</span> <span class="tag pl">Playlist</span>`;
   $("#mix").innerHTML = cards.map((c, i) => {
     const wide = c.wide || c.full;
-    return `<article class="card ic${wide ? " wide" : ""}${c.full ? " full" : ""} rise" style="--d:${i + 3}"${c.panelCard ? ` data-panel="${c.panelCard}"` : ""}>
+    return `<article class="card ic${wide ? " wide" : ""}${c.full ? " full" : ""} rise" style="--d:${i + 3}"${c.panelCard ? ` data-panel="${c.panelCard}"` : ""}${c.insId ? ` data-ins="${c.insId}"` : ""}>
       <div class="num">${String(i + 1).padStart(2, "0")} ${tag(c.kind)}</div><h3>${esc(c.title)}</h3>
       ${c.noSplit ? `<div class="disc-row"><div class="mv${c.mvClass ? " " + c.mvClass : ""}">${c.viz}</div><div class="disc-side">${c.body}</div></div>` : wide ? `<div class="split${c.splitClass ? " " + c.splitClass : ""}"><div class="mv${c.mvClass ? " " + c.mvClass : ""}">${c.viz}</div>${c.body}</div>` : `<div class="mv${c.mvClass ? " " + c.mvClass : ""}">${c.viz}</div>${c.body}`}
       <div class="kick"><b>${esc(c.kick[0])}</b><span>${esc(c.kick[1])}</span></div></article>`;
@@ -4856,7 +4856,7 @@ function renderDisc(){
   const el = $("#disc"); if (!el) return;
   const pl = state.upTo != null ? _activeByPl.filter(t => tPos(t) <= state.upTo) : _activeByPl;
   const seen = new Set(); const cum = pl.map(t => (seen.add(t.artist), seen.size));
-  const contW = el.parentElement?.offsetWidth || 320;
+  const contW = el.parentElement?.offsetWidth || 0; if (contW === 0) return;
   const mobile = contW < 420;
   const W = mobile ? 200 : 300, n = cum.length, mx = cum[n - 1];
   const H = Math.max(Math.round(W * 0.5), Math.min(W, Math.round(mx * W / Math.max(n, 1) + 8)));
@@ -5007,7 +5007,7 @@ function renderDisc(){
   }
 
   // Eixos e marcações — step "redondo" que dá 3–7 divisões
-  const niceStep = max => { const [lo,hi] = mobile ? [2,4] : [3,7]; for (const s of [100,50,25,20,10,5,2,1]) if (max/s>=lo && max/s<=hi) return s; return 1; };
+  const niceStep = max => { const [lo,hi] = mobile ? [2,4] : [3,7]; for (const s of [500,200,100,50,25,20,10,5,2,1]) if (max/s>=lo && max/s<=hi) return s; return 1; };
   const xStep = niceStep(n), yStep = niceStep(mx);
   const aS = `hsla(var(--h),40%,70%,`; // prefixo de cor dos eixos
   let gridSvg = '', xLblSvg = '', yLblSvg = '';
@@ -5074,11 +5074,11 @@ function renderDisc(){
   // Seta horizontal → (eixo músicas) — abaixo dos labels do eixo X
   axisArrowsSvg += `<line x1="0" y1="${arrowBotY}" x2="${W - 10}" y2="${arrowBotY}" stroke="${axCol}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
   axisArrowsSvg += `<path d="M${W-12},${arrowBotY-4} L${W},${arrowBotY} L${W-12},${arrowBotY+4}" fill="none" stroke="${axCol}" stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
-  axisArrowsSvg += `<text font-size="9" fill="${axCol}" font-family="var(--body)" text-anchor="middle" dominant-baseline="hanging" x="${(W/2).toFixed(1)}" y="${arrowBotY + 4}">músicas</text>`;
+  if (!mobile) axisArrowsSvg += `<text font-size="9" fill="${axCol}" font-family="var(--body)" text-anchor="middle" dominant-baseline="hanging" x="${(W/2).toFixed(1)}" y="${arrowBotY + 4}">músicas</text>`;
   // Seta vertical ↑ (eixo artistas) — à direita dos labels do eixo Y
   axisArrowsSvg += `<line x1="${arrowRightX}" y1="${H-4}" x2="${arrowRightX}" y2="12" stroke="${axCol}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
   axisArrowsSvg += `<path d="M${arrowRightX-4},12 L${arrowRightX},4 L${arrowRightX+4},12" fill="none" stroke="${axCol}" stroke-width="1.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
-  axisArrowsSvg += `<text font-size="9" fill="${axCol}" font-family="var(--body)" text-anchor="middle" dominant-baseline="middle" transform="rotate(90,${arrowRightX+5},${arrowMidY})" x="${arrowRightX+5}" y="${arrowMidY}">artistas</text>`;
+  if (!mobile) axisArrowsSvg += `<text font-size="9" fill="${axCol}" font-family="var(--body)" text-anchor="middle" dominant-baseline="middle" transform="rotate(90,${arrowRightX+5},${arrowMidY})" x="${arrowRightX+5}" y="${arrowMidY}">artistas</text>`;
 
   el.innerHTML = `<svg viewBox="0 0 ${W + pad * 2} ${H + pad}" style="width:100%;height:100%;display:block;overflow:visible" aria-label="Artistas acumulados ao longo da playlist">
     <defs>
@@ -5199,6 +5199,7 @@ function animateInsights(){
     document.querySelectorAll("#insights .fav-arc[data-arc]").forEach(el => el.setAttribute("stroke-dasharray", el.dataset.arc));
     document.querySelectorAll("#heat .hc").forEach((el, k) => setTimeout(() => el.style.background = el.dataset.bg, k * 6));
     drawScatter();
+    try { renderDisc(); } catch(e){ console.error('renderDisc:', e); }
   }));
 }
 

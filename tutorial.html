@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
@@ -53,15 +53,21 @@
         }
     </script>
     <style>
-        /* mesmo clima do painel: fundo verde-floresta com brilhos suaves e títulos em Sora */
+        /* mesmo clima do painel: cores seguem --h (tema salvo) */
         body.bg-base-100 {
             background:
-                radial-gradient(1100px 700px at 8% -10%, rgba(16,185,129,.22), transparent 60%),
-                radial-gradient(900px 700px at 105% 10%, rgba(5,95,70,.30), transparent 60%),
-                radial-gradient(1200px 900px at 50% 120%, rgba(6,78,59,.35), transparent 60%),
-                linear-gradient(180deg, #04100C 0%, #030605 55%, #020504 100%);
+                radial-gradient(1100px 700px at 8% -10%, hsl(var(--h,150) 65% 50% / .18), transparent 60%),
+                radial-gradient(900px 700px at 105% 10%, hsl(var(--h,150) 70% 25% / .25), transparent 60%),
+                radial-gradient(1200px 900px at 50% 120%, hsl(var(--h,150) 60% 20% / .28), transparent 60%),
+                hsl(var(--h,150) 15% 2%);
             background-attachment: fixed;
         }
+        /* 2.4 — bg-base-200/300 e border-base-300 seguem --h */
+        .bg-base-200 { background-color: hsl(var(--h,150) 25% 7%) !important; }
+        .bg-base-300 { background-color: hsl(var(--h,150) 25% 11%) !important; }
+        .border-base-300 { border-color: hsl(var(--h,150) 30% 16%) !important; }
+        .hover\:bg-base-400:hover { background-color: hsl(var(--h,150) 15% 55%) !important; }
+        .text-base-400 { color: hsl(var(--h,150) 25% 65%) !important; }
         h1, h2, h3 { font-family: 'Sora', 'Manrope', system-ui, sans-serif; }
         /* Custom scrollbar for webkit */
         ::-webkit-scrollbar {

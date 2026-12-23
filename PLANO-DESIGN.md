@@ -1,4 +1,4 @@
-# DASHBEAT: AVALIAÇÃO FINAL DE DESIGN E PLANO DE CORREÇÃO
+﻿# DASHBEAT: AVALIAÇÃO FINAL DE DESIGN E PLANO DE CORREÇÃO
 
 Corrija o design do Dashbeat com base na avaliação abaixo, feita no localhost em desktop, 768px e 375px. Este documento substitui qualquer pedido anterior sobre paleta de cores.
 
@@ -479,3 +479,27 @@ Ao fim da fase 1, faça os itens 1 e 2 e confira se a troca de tema funciona. Ao
 4. Confira os modais de faixa e de álbum, que não foram avaliados, e aplique neles as mesmas regras.
 5. Confirme que filtros, animações, exportação, favoritos e troca de tema continuam funcionando, sem erros no console.
 6. No final, entregue: o que mudou por fase, os arquivos alterados, o que ficou pendente e o que não conseguiu testar.
+
+## FASE 5.2: REGRESSOES E ACABAMENTOS
+
+### 1. REGRESSOES DA FASE 5.1
+- [x] 1.1. renderDisc: grafico entra em modo mobile no desktop. Causas: (a) fallback 320 < 420 aciona mobile quando aba esta oculta; (b) niceStep sem 500 e 200 retorna 1 em playlists grandes no range mobile [2,4]; (c) renderDisc nao e chamado de animateInsights. Corrigir: fallback 0 + return antecipado; adicionar 500 e 200 ao array; chamar renderDisc de dentro do double-RAF em animateInsights; ocultar labels musicas/artistas no mobile.
+- [x] 1.2. Favoritas: barra de busca encolheu para 32px. Trocar width:100% por flex:1 1 100% no .flm-search a <=480px.
+- [x] 1.3. Tiers: faixa colorida desapareceu (align-self:flex-start encurtou) e sticky vertical quebrou (overflow-x:auto no ti-board criou scroll container). Remover overflow-x:auto do ti-board; mudar align-self para stretch no ti-label.
+
+### 2. AINDA NAO RESOLVIDOS
+- [x] 2.1. Favoritas: janela ainda rola lateralmente (454px em 360px). Adicionar overflow-x:auto no .seg-btns a <=480px e max-width:100% no .flm-ctrl-seg.
+- [x] 2.2. Historico: mt-body passa 6px (366px em 360px). Corrigir mt-tabs com box-sizing:border-box; remover overflow-x:hidden do B4.
+- [x] 2.3. Voce adiciona em blocos: deixa coluna vazia. Adicionar insId blocos ao card; data-ins no article; CSS grid-column:span 2 a >=1060px.
+- [x] 2.4. tutorial.html: botao e fundos nao seguem o tema. Sobrescrever bg-base-100/200/300 e border-base-300 com hsl(var(--h,150)). Logo permanece verde.
+
+### 3. ACABAMENTO NO CELULAR
+- [x] 3.1. Barra do topo: botoes sem icone centralizado quando np-dock-slot vazio. Adicionar display:none em :empty; garantir align-items:center nos botoes.
+- [x] 3.2. Legenda do Genoma: column-gap muito pequeno em 1024px. Adicionar column-gap:12px.
+- [x] 3.3. Decadas: overflow-y:visible no A3 e coagido para auto, gerando scrollbar vertical. Trocar por overflow-y:hidden.
+- [x] 3.4. 320px: botoes #heat-cols espremidos; nome do ranking sem reticencias. Adicionar min-width:0, padding reduzido e text-overflow:ellipsis.
+
+### VERIFICACAO
+- document.documentElement.scrollWidth - document.documentElement.clientWidth deve ser 0 de 320 a 1366px.
+- Mesma conta em Favoritas, Historico e Tiers.
+
