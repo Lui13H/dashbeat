@@ -2108,20 +2108,28 @@ a.mt-fase-chip:hover{opacity:1;background:hsla(0,0%,100%,.07)}
   #np-controls{max-height:46px!important;opacity:1!important;padding-bottom:8px!important;pointer-events:auto!important}
 }
 
-/* A3 — decades scroll horizontal ≤900px; 2.1 — altura automática para mostrar 2 fileiras */
+/* A3/5.4-2 — decades ≤900px: altura automática, arraste horizontal */
 @media(max-width:900px){
-  #card-decades .body{overflow:visible}
-  #card-decades .dec-wrap{overflow-x:auto;overflow-y:visible;height:auto}
-}
+  #card-decades{height:auto;max-height:none}
+  #card-decades .body{flex:none;height:auto;overflow:visible}
+  #card-decades .decades,#card-decades .dec-wrap{height:auto;max-height:none;overflow-x:auto;overflow-y:hidden}
+  #card-decades .dec-matrix{height:auto!important;grid-template-rows:none!important;grid-auto-rows:auto}
 }
 
 /* A4 — heat card header empilha ≤600px */
 @media(max-width:600px){
-  .jhead{flex-direction:column;gap:8px}
-  .jhead>div:last-child{flex-direction:column!important;align-items:flex-start!important;width:100%}
-  .jhead #heat-cols{display:flex;width:100%}
-  .jhead #heat-cols button{flex:1}
+  .jhead{flex-direction:column;align-items:stretch;gap:8px}
+  .jhead>div{width:100%}
+  #heat-cols{display:flex;width:100%;box-sizing:border-box}
+  #heat-cols button{flex:1 1 0;min-width:0;padding-left:4px;padding-right:4px}
   .hint2{text-align:left;max-width:100%}
+}
+
+/* 5.4-3 — Épocas desktop: card cresce para mostrar fileiras inteiras */
+@media(min-width:901px){
+  #card-decades:has(.dec-matrix-pairs){max-height:none;overflow:visible}
+  #card-decades:has(.dec-matrix-pairs) .body{overflow:visible}
+  #card-decades:has(.dec-matrix-pairs) .dec-wrap{overflow:visible}
 }
 
 /* B1 — toolbar: botões largura igual ≤900px */
@@ -2194,7 +2202,7 @@ a.mt-fase-chip:hover{opacity:1;background:hsla(0,0%,100%,.07)}
 
 /* 1.3 — Tiers: sticky na letra, não na faixa inteira */
 @media(max-width:600px){
-  .ti-label{position:relative;top:auto;width:44px;min-width:44px;flex:0 0 44px;align-self:stretch;align-items:flex-start;padding-left:0;padding-right:0}
+  .ti-label{position:relative;top:auto;width:44px!important;min-width:44px!important;flex:0 0 44px!important;align-self:stretch;align-items:flex-start;padding-left:0;padding-right:0}
   .ti-label-txt{position:sticky;top:112px;padding-top:12px}
 }
 

@@ -524,3 +524,16 @@ Ao fim da fase 1, faça os itens 1 e 2 e confira se a troca de tema funciona. Ao
 - Acima de 900px nada deve mudar, exceto 1.4 (grupo vazio) e tutorial.
 - Verificar em 320, 375 e 768px.
 
+
+## FASE 5.4: ULTIMA RODADA — 4 ITENS
+
+- [x] 1. REGRESSAO jhead: regras A4 nao eliminam scroll. A <=600px: .jhead align-items:stretch; .jhead>div width:100%; #heat-cols display:flex + box-sizing:border-box; #heat-cols button flex:1 1 0 + min-width:0 + padding 4px. Verificar com scrollWidth-clientWidth=0 em 375 e 414px.
+- [x] 2. Decadas <=900px: capas cortadas e scroll vertical. Regra A3 substituta: #card-decades height:auto;max-height:none; .body flex:none;height:auto;overflow:visible; .decades e .dec-wrap height:auto;max-height:none;overflow-x:auto;overflow-y:hidden; .dec-matrix height:auto!important;grid-template-rows:none!important;grid-auto-rows:auto. Tambem remover o } espurio que ficou apos a regra A3.
+- [x] 3. Decadas desktop (>900px), aba Epocas: terceira fileira cortada. Adicionar regra com :has(.dec-matrix-pairs) em @media(min-width:901px): card max-height:none;overflow:visible; .body overflow:visible; .dec-wrap overflow:visible.
+- [x] 4. Tiers <=600px: .ti-label ainda 72px pois tiers.js seta inline style. Adicionar !important em width/min-width/flex na regra 1.3 do FASE 5.3.
+
+### VERIFICACAO
+- scrollWidth-clientWidth=0 em 320, 375, 414 e 768px no Painel e nos Insights tecnicos.
+- Acima de 900px nada muda exceto item 3 (Epocas) e item 4 (Tiers).
+- Nao testado na tela.
+
