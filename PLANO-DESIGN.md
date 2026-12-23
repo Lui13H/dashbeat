@@ -9,8 +9,9 @@ Referências: Linear, Vercel e Raycast (interface quase toda neutra, com cor só
 - [x] FASE 1: CORES (commit 3db1e4b v1.9.5 — tokens semânticos completos)
 - [x] FASE 1.1: CORREÇÕES (commit 9c55434 v2.0.0)
 - [x] FASE 2: GRÁFICOS (commit 9c55434 v2.0.0)
-- [x] FASE 2.1: GRÁFICOS RESTANTES (commit pendente)
-- [ ] FASE 2.2: CORREÇÕES E FUNDOS (em andamento)
+- [x] FASE 2.1: GRÁFICOS RESTANTES (commit 5636f21 v2.1.0)
+- [x] FASE 2.2: CORREÇÕES E FUNDOS (commit 1ec0844 v2.2.0)
+- [x] FASE 2.3: FUNDOS CORRIGIDOS E AJUSTES FINOS (commit pendente v2.3.0)
 - [ ] FASE 3: TIPOGRAFIA
 - [ ] FASE 4: CARDS E CONTROLES
 - [ ] FASE 5: CELULAR E NAVEGAÇÃO
@@ -183,6 +184,33 @@ Não mude: cores S/A/B… em Tiers, ouro/prata/bronze do top 3, EVO_COLORS.
 ### D. INVESTIGAR E RESPONDER (sem alterar)
 - [x] D1. "Músicas por gênero": tooltip de Heavy Metal mostra 313 (artistas), lista mostra 74 (gênero) — confirmar causa e propor correção
 - [x] D2. Rodapé "Esc fecha filtros": Esc não limpa filtro de ano — clarificar comportamento previsto
+
+## FASE 2.3: FUNDOS CORRIGIDOS E AJUSTES FINOS (pedido do usuário em 2026-12-23)
+
+Tokens de superfície (definidos em :root):
+- --surface-0: hsl(var(--h) 10% 4%)   /* barras fixas */
+- --surface-1: hsl(var(--h) 10% 6%)   /* fundo de telas cheias */
+- --surface-2: hsl(var(--h) 10% 8%)   /* janelas, menus, tooltips */
+- --surface-3: hsl(var(--h) 10% 11%)  /* botões, campos e cards sobre eles */
+
+### 1. FUNDOS
+- [x] 1.1 .toolbar.bar-on: hsl(var(--h) 10% 4% / .88). Na tela a barra ainda aparece azul-escura. Veja se outra regra ou um pseudo-elemento está por cima.
+- [x] 1.2 .modal, .pop, .dtool-drop e .tip: --surface-2, com a borda sutil atual
+- [x] 1.3 .dbtn (Minhas Playlists, Análises, Exportar, Ferramentas, Tutoriais, Voltar, Atualizar): --surface-3
+- [x] 1.4 Botões Banda/Artista e Álbum (ainda azulados), .evo-pick input, campos de busca e seletores: --surface-3
+- [x] 1.5 #npm-bg: --surface-1. #npm-browse-hdr: --surface-0. .npm-pl-card e .npm-pl-card-cover: --surface-3
+- [x] 1.6 #mt-pg, #mt-hdr e #mt-tabs-wrap: --surface-1. Os cards do Histórico: --surface-2
+- [x] 1.7 #tiers-pg e #tiers-hdr: --surface-1. A área "Não classificados" ficou azul-escura: --surface-2
+- [x] 1.8 Rodapé: --surface-0
+- [x] 1.9 Blocos dentro das janelas (opções de Criar imagem, listas de Favoritas e de Saúde): --surface-3 ou transparente, nunca mais claro que isso
+
+### 2. AJUSTES EM "A PLAYLIST SEGUE DESCOBRINDO ARTISTAS"
+- [x] 2.1 "Expansão" e "Familiar" ficaram grandes demais (SVG ampliado) — reduzir até ~12px na tela
+- [x] 2.2 "62%" encosta no "#287" — deixar pelo menos 6px entre eles ou juntar: "#287 · 62%"
+
+### 3. DECISÕES DAS INVESTIGAÇÕES
+- [x] 3.1 (D1) Tooltip de "Músicas por gênero": mostrar "Peso na playlist" (valor ponderado + %) e "Faixas com este gênero" (contagem bruta). Título da lista de artistas: "Artistas · faixas com este gênero"
+- [x] 3.2 (D2) Rodapé: trocar "Esc fecha filtros" por "Esc fecha menus · Backspace limpa filtros"
 
 ## DIAGNÓSTICO
 1. Cor (problema principal): --accent é hsl(h, 82%, 38%). No azul (h=244) o contraste sobre o card é 1,6 e no roxo (h=273) é 2,1. O mínimo para texto é 4,5.

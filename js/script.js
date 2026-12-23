@@ -2098,10 +2098,17 @@ function renderRank(){
 /* ---------------- chart 5: genres · chart 6: track profile ---------------- */
 const capFirst = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 function genreTip(g){
-  const R = rows(true, true, false).filter(t => getTrackGenreNames(t).includes(g));
+  const base = rows(true, true, false);
+  const R = base.filter(t => getTrackGenreNames(t).includes(g));
+  const withG = base.filter(t => getTrackGenres(t).length > 0).length;
+  const W = R.reduce((s, t) => s + (getTrackGenres(t).find(([ng]) => ng === g)?.[1] ?? 0), 0);
+  const Wpct = withG > 0 ? Math.round(W / withG * 100) : 0;
+  const Wstr = W < 0.5 ? '<1' : Math.round(W);
   const arts = [...groupBy(R, "artist")].map(([k, rs]) => [k, rs.length]).sort((a, b) => b[1] - a[1] || coll.compare(a[0], b[0]));
   return `<div class="eyebrow">Gênero</div><div class="t">${esc(capFirst(g))}</div>
-    <div class="k"><span>Faixas</span><b>${R.length}</b></div><hr><div class="eyebrow">Artistas</div>
+    <div class="k"><span>Peso na playlist</span><b>${Wstr}<small> ${Wpct}%</small></b></div>
+    <div class="k"><span>Faixas com este gênero</span><b>${R.length}</b></div>
+    <hr><div class="eyebrow">Artistas · faixas com este gênero</div>
     ${arts.slice(0, 5).map(([a, n]) => `<div class="k"><span>${esc(a)}</span><b>${n}</b></div>`).join("")}${arts.length > 5 ? `<div class="k"><span>+ ${arts.length - 5} artistas</span></div>` : ""}`;
 }
 function renderDecades(){
@@ -4929,7 +4936,7 @@ function renderDisc(){
       phaseArtRanges.push([yTop, yBot]);
       const discLbl = z.label.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
       const dlx = (-(sw + 4)).toFixed(1), dly = discCy.toFixed(1);
-      if (discLbl) phaseSvg += `<text transform="rotate(-90,${dlx},${dly})" x="${dlx}" y="${dly}" text-anchor="middle" dominant-baseline="central" font-size="11" font-family="var(--body)" font-weight="800" fill="${col}">${discLbl}</text>`;
+      if (discLbl) phaseSvg += `<text transform="rotate(-90,${dlx},${dly})" x="${dlx}" y="${dly}" text-anchor="middle" dominant-baseline="central" font-size="8" font-family="var(--body)" font-weight="800" fill="${col}">${discLbl}</text>`;
     } else {
       const bottomY = Math.max(...Array.from({length: tE-tS+1}, (_,k) => tY(tS+k)));
       const stripH = 10;
@@ -4943,7 +4950,7 @@ function renderDisc(){
       phaseMusX.push(famCx);
       phaseMusRanges.push([px1, px2]);
       const famLbl = z.label.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-      if (famLbl) phaseSvg += `<text x="${famCx.toFixed(1)}" y="${(-(stripH + 3)).toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-size="11" font-family="var(--body)" font-weight="800" fill="${col}">${famLbl}</text>`;
+      if (famLbl) phaseSvg += `<text x="${famCx.toFixed(1)}" y="${(-(stripH + 3)).toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-size="8" font-family="var(--body)" font-weight="800" fill="${col}">${famLbl}</text>`;
     }
   });
 
@@ -5011,7 +5018,6 @@ function renderDisc(){
   // Linhas tracejadas; pct% do artista fica abaixo do eixo x (evita colisão com rótulos de fases no topo)
   gridSvg += `<line x1="${midX}" y1="4" x2="${midX}" y2="${H-4}" stroke="${midCurveCol}" stroke-width="1" stroke-dasharray="4 4" opacity=".35" vector-effect="non-scaling-stroke"/>`;
   gridSvg += `<line x1="${midTrackLeftX}" y1="${midY}" x2="${W}" y2="${midY}" stroke="${midCurveCol}" stroke-width="1" stroke-dasharray="4 4" opacity=".35" vector-effect="non-scaling-stroke"/>`;
-  gridSvg += `<text font-size="6.5" fill="${midCurveCol}" font-family="var(--body)" text-anchor="middle" dominant-baseline="hanging" x="${midX}" y="${H}">${midCurveArtPct}%</text>`;
   gridSvg += `<text font-size="6.5" fill="${midCurveCol}" font-family="var(--body)" text-anchor="start" dominant-baseline="middle" x="${midTrackLeftX + 4}" y="${midY}">${midCurveTrackPct}%</text>`;
   // Marcações do eixo X
   for (let v = xStep; v < n; v += xStep) {
@@ -5032,7 +5038,7 @@ function renderDisc(){
   // Labels do ponto médio — desviam se colidirem com outros labels
   // Ticks próximos de W/2 omitidos; label do pico fica acima do gráfico — sem colisão possível
   const xMidCollides = false;
-  xLblSvg += `<text font-size="6.5" fill="hsl(var(--h),55%,68%)" font-family="var(--body)" text-anchor="middle" x="${(pad + W/2).toFixed(1)}" y="${xMidCollides ? H+21 : H+11}">#${Math.round(n/2)}</text>`;
+  xLblSvg += `<text font-size="6.5" fill="hsl(var(--h),55%,68%)" font-family="var(--body)" text-anchor="middle" x="${(pad + W/2).toFixed(1)}" y="${xMidCollides ? H+21 : H+11}">#${Math.round(n/2)} · ${midCurveArtPct}%</text>`;
   const yMidTy = (H-4+4)/2;
   const yMidCollides = (() => {
     for (let v = yStep; v < mx; v += yStep) { if (Math.abs(yMidTy - (H-4-(v/mx)*(H-8))) < 12) return true; }
