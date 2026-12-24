@@ -594,6 +594,36 @@ Ao fim da fase 1, faça os itens 1 e 2 e confira se a troca de tema funciona. Ao
   query ficar vazia.
   Arquivo: js/script.js
 
+## FASE 5.13 (commit local — sync spotify, tocar filtro, ajustes genres/cobertura)
+
+- [x] SYNC: sync.js + sync.css — detecta faixas adicionadas/removidas na playlist do Spotify,
+  exibe banner discreto, modal de diff, atualiza painel, desfazer com barra temporária.
+  Gancho: window._syncRows, window.syncDoUpdate. Botao: #dt-sync em Ferramentas.
+  Arquivos: js/sync.js (novo), css/sync.css (novo), js/script.js, index.html
+
+- [x] TOCAR: tocar.js + tocar.css — botoes "Tocar estas N" e aleatório no card filtrado,
+  clicar capa/título toca a partir daquela faixa, Enter em faixa focalizada, destaque
+  da faixa tocando, botão compacto ao lado de Limpar filtros. Max 100 URIs + fila do excedente.
+  Gancho: tocarOnRender (fim de renderFilteredList), tocarNowPlayingChanged (poll NP),
+  window.playFilteredTracks, window.nowPlayingId.
+  Arquivos: js/tocar.js (novo), css/tocar.css (novo), js/script.js
+
+- [x] AJUSTES gêneros: "Tambem aparece como" normaliza comparacao (evita duplicata "Metal").
+  Barras de proporção na seção. Nova seção "Outras bandas com esse estilo" ao focar gênero.
+  Click em banda filtra painel. Arquivo: js/script.js, css/style.css
+
+- [x] AJUSTES cobertura mobile: cov-has-few toggle em #card-albums; @media 640px retira
+  position:absolute quando poucos álbuns. Arquivo: js/script.js, css/style.css
+
+- [x] AJUSTES genres height fill: .genre-wide .body flex-column; #genres flex-scroll.
+  Arquivo: css/style.css
+
+- [x] AJUSTES logo tutorial: saturate(1.4) no filtro do .logo-banner.
+  Arquivo: tutorial.html
+
+- [x] AJUSTES scroll closeNpPage: usar window.setTabScroll em vez de atribuição direta.
+  Arquivo: js/script.js
+
 ## FASE 5.12 (commit local — espacos vazios v2, logo tutorial, scroll insights)
 
 - [x] 1A: cov-few layout corrigido (grid-column:1/-1 no cov-wrap, capa 96px,

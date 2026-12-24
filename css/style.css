@@ -2315,3 +2315,17 @@ a.mt-fase-chip:hover{opacity:1;background:hsla(0,0%,100%,.07)}
 .genres-also-row .nm{font:500 var(--fs-sm) var(--body);color:var(--ink-2)}
 .genres-also-row .vl{font:600 var(--fs-sm) var(--body);color:var(--ink-3)}
 .genres-also-note{font:400 var(--fs-xs) var(--body);color:var(--ink-3);opacity:.55;margin:8px 0 0}
+/* genres height fill */
+.genre-wide .body{display:flex;flex-direction:column}
+.genre-wide .body > .genres{flex:1;min-height:0;overflow-y:auto}
+/* genres-other-row */
+.genres-other-bands{margin-top:14px;padding-top:14px;border-top:1px solid var(--line-2)}
+.genres-other-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 8px;padding:4px 0;cursor:pointer}
+.genres-other-row:hover .nm{color:var(--accent-text)}
+.genres-other-row .nm{font:500 var(--fs-sm) var(--body);color:var(--ink-2)}
+.genres-other-row .vl{font:600 var(--fs-sm) var(--body);color:var(--ink-3)}
+/* mobile: cobertura com poucos álbuns não precisa de posição absoluta */
+@media(max-width:640px){
+  #card-albums.cov-has-few{min-height:0}
+  #card-albums.cov-has-few .cov-body{position:static;inset:auto}
+}

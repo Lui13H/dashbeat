@@ -94,7 +94,7 @@
         ::selection { background-color: hsl(var(--h,150) 60% 42%); }
         ::-webkit-scrollbar-thumb:hover { background: hsl(var(--h,150) 65% 42%) !important; }
         /* D3 — logo banner segue o tema (hue-rotate da base 153 = verde) */
-        .logo-banner { filter: hue-rotate(calc((var(--h,153) - 153) * 1deg)); transition: filter 0s; }
+        .logo-banner { filter: hue-rotate(calc((var(--h,153) - 153) * 1deg)) saturate(1.4); transition: filter 0s; }
 
         /* D2 — CTA button */
         .cta-tool {

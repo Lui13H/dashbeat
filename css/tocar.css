@@ -1,0 +1,84 @@
+/* tocar.css — estilos do módulo de reprodução do filtro */
+
+/* ── botões de ação no card "Músicas no filtro atual" ── */
+.tocar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px 16px;
+}
+
+.tocar-btn-shuf {
+  flex: none;
+  padding: 10px 12px;
+  min-width: 0;
+  font-size: var(--fs-md);
+}
+
+/* ── overlay ▶ na capa ao hover (escopo no card filtrado) ── */
+#filtered-list-card .dec-tl-cov,
+#filtered-list-card .fl-large-cov {
+  position: relative; /* necessário para o ::after absoluto */
+  cursor: pointer;
+}
+
+#filtered-list-card .dec-tl-cov::after,
+#filtered-list-card .fl-large-cov::after {
+  content: '▶';
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, .5);
+  color: rgba(255, 255, 255, .9);
+  font-size: 13px;
+  border-radius: inherit;
+  opacity: 0;
+  transition: opacity .15s ease;
+  pointer-events: none;
+}
+
+#filtered-list-card .dec-tl-cov:hover::after,
+#filtered-list-card .fl-large-cov:hover::after {
+  opacity: 1;
+}
+
+/* título também sinaliza clicável */
+#filtered-list-card .dec-tl-nm,
+#filtered-list-card .fl-large-nm {
+  cursor: pointer;
+}
+
+#filtered-list-card .dec-tl-nm:hover,
+#filtered-list-card .fl-large-nm:hover {
+  color: var(--accent-text);
+}
+
+/* ── faixa tocando: highlight visual ── */
+.fl-row.tocar-playing,
+.fl-large-row.tocar-playing {
+  background: var(--accent-soft);
+  border-radius: 10px;
+}
+
+.fl-row.tocar-playing .dec-tl-nm,
+.fl-large-row.tocar-playing .fl-large-nm {
+  color: var(--accent-text);
+}
+
+/* ── botão compacto ao lado de "Limpar filtros" ── */
+.tocar-compact-btn {
+  gap: 5px;
+  font-size: var(--fs-sm);
+  padding: 9px 12px;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .tocar-compact-txt {
+    display: none;
+  }
+  .tocar-compact-btn {
+    padding: 9px 10px;
+  }
+}

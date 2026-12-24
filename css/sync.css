@@ -1,0 +1,186 @@
+/* sync.css — banner e estilos do aviso de playlist desatualizada */
+
+/* ── Banner ── */
+.sync-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 16px;
+  margin: 0 0 12px;
+  border-radius: 12px;
+  background: var(--surface-3);
+  border: 1px solid var(--line-2);
+  font-size: var(--fs-sm);
+  font-family: var(--body);
+  animation: sync-slide-in .3s ease;
+}
+
+@keyframes sync-slide-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.sync-banner-icon {
+  font-size: 18px;
+  flex: none;
+  line-height: 1;
+}
+
+.sync-banner-msg {
+  flex: 1;
+  min-width: 160px;
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  font-family: var(--body);
+}
+
+.sync-banner-msg strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.sync-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sync-banner-actions button {
+  border: 0;
+  cursor: pointer;
+  font: 600 var(--fs-sm) var(--body);
+  border-radius: 8px;
+  padding: 6px 12px;
+  transition: opacity .2s, background .2s;
+}
+
+.sync-btn-view {
+  background: var(--accent-fill);
+  color: #fff;
+}
+.sync-btn-view:hover {
+  opacity: .85;
+}
+
+.sync-btn-dismiss {
+  background: none;
+  color: var(--ink-3);
+  border: 1px solid var(--line-2) !important;
+}
+.sync-btn-dismiss:hover {
+  color: var(--ink);
+  background: hsla(0,0%,100%,.05);
+}
+
+/* ── Diff list (usado dentro do modal) ── */
+.sync-diff-section {
+  margin: 0 0 14px;
+}
+
+.sync-diff-section-title {
+  font: 700 var(--fs-xs) var(--body);
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin: 0 0 6px;
+}
+
+.sync-diff-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sync-diff-item {
+  font-size: var(--fs-sm);
+  font-family: var(--body);
+  line-height: 1.4;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line-2);
+}
+
+.sync-diff-item:last-child {
+  border-bottom: 0;
+}
+
+.sync-diff-added   { color: var(--green, #4ade80); }
+.sync-diff-removed { color: var(--red-txt, #f87171); }
+.sync-diff-changed { color: var(--ink-2); }
+.sync-diff-dup     { color: var(--accent-text); }
+
+.sync-diff-item .sync-diff-meta {
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+  margin-top: 2px;
+}
+
+/* ── Undo bar ── */
+.sync-undo-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  margin: 0 0 10px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--line-2);
+  font-size: var(--fs-sm);
+  font-family: var(--body);
+  animation: sync-slide-in .3s ease;
+}
+
+.sync-undo-bar span {
+  flex: 1;
+  color: var(--ink-2);
+}
+
+.sync-undo-bar button {
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font: 600 var(--fs-sm) var(--body);
+  color: var(--accent-text);
+  padding: 4px 8px;
+  border-radius: 7px;
+  transition: background .2s;
+}
+
+.sync-undo-bar button:hover {
+  background: hsla(0,0%,100%,.06);
+}
+
+.sync-undo-timer {
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+
+/* ── Loading spinner inline ── */
+.sync-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+  font-family: var(--body);
+}
+
+.sync-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--line-2);
+  border-top-color: var(--accent-fill);
+  border-radius: 50%;
+  animation: sync-spin .7s linear infinite;
+  flex: none;
+}
+
+@keyframes sync-spin {
+  to { transform: rotate(360deg); }
+}

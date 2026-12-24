@@ -1974,6 +1974,7 @@ function renderAlbumCoverage(){
   }
   // Quando poucos álbuns (≤3) ou apenas singles: mostrar lista detalhada em vez de barras
   const allAlbList = [...withPct.map(x => ({...x, isSingle: false})), ...singles.map(x => ({album: x.album, artist: x.artist, n: 1, tt: (ALBTOTS[albtotKey(x.artist, x.album)] || {}).tt || null, isSingle: true, title: x.title, year: x.year}))];
+  document.getElementById('card-albums')?.classList.toggle('cov-has-few', allAlbList.length <= 3 || !withPct.length);
   if (allAlbList.length <= 3 || !withPct.length) {
     el.innerHTML = `<div class="cov-few">${allAlbList.map((x, i) => {
       const pctTxt = x.tt ? `${x.n} de ${x.tt} faixa${x.tt !== 1 ? 's' : ''}` : `${x.n} faixa${x.n !== 1 ? 's' : ''}`;
@@ -2635,17 +2636,35 @@ function renderGenres(){
         const seen = new Set();
         for (const [g] of getTrackGenres(t)){ if (!seen.has(g)){ seen.add(g); rawCounts.set(g, (rawCounts.get(g) || 0) + 1); } }
       }
-      const knownKeys = new Set([...flatSubs.map(s => s.k), ...sortedBuckets.map(([k]) => k)]);
-      const extra = [...rawCounts.entries()].filter(([g]) => !knownKeys.has(g) && rawCounts.get(g) > 0).sort((a, b) => b[1] - a[1]);
+      const _norm = s => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").trim();
+      const knownKeysNorm = new Set([...flatSubs.map(s => _norm(s.k)), ...sortedBuckets.map(([k]) => _norm(k))]);
+      const extra = [...rawCounts.entries()].filter(([g]) => !knownKeysNorm.has(_norm(g)) && rawCounts.get(g) > 0).sort((a, b) => b[1] - a[1]);
       if (extra.length) {
+        const extraMax = extra.reduce((m,[,n])=>Math.max(m,n), 1);
         html += `<div class="genres-also"><p class="genres-also-hdr">Também aparece como</p>`;
-        extra.forEach(([g, n]) => { html += `<div class="genres-also-row" data-genre="${esc(g)}"><span class="nm">${esc(capFirst(g))}</span><span class="vl">${n}</span></div>`; });
+        extra.forEach(([g, n]) => { const w=Math.round(n/extraMax*100); html += `<div class="genres-also-row" data-genre="${esc(g)}"><span class="nm">${esc(capFirst(g))}</span><span class="vl">${n}</span><div class="tr"><div class="fl" style="${gFlBg(w)}"></div></div></div>`; });
         html += `<p class="genres-also-note">Uma faixa pode ter vários gêneros.</p></div>`;
+      }
+      if (focusKey && focusKey !== '__outros__') {
+        const _allWithG = rows(false, false, false);
+        const _otherBandCnt = new Map();
+        for (const _t of _allWithG) {
+          if (_t.bands.some(b => state.bands.has(b))) continue;
+          if (!getTrackGenres(_t).some(([g]) => genreToRoot(g) === focusKey)) continue;
+          const _b = _t.bands[0]; if (_b) _otherBandCnt.set(_b, (_otherBandCnt.get(_b)||0)+1);
+        }
+        const _topBands = [..._otherBandCnt.entries()].sort((a,b)=>b[1]-a[1]).slice(0,8);
+        if (_topBands.length) {
+          html += `<div class="genres-also genres-other-bands"><p class="genres-also-hdr">Outras bandas com esse estilo</p>`;
+          _topBands.forEach(([b,n]) => { html += `<div class="genres-other-row" data-band="${esc(b)}"><span class="nm">${esc(capFirst(b))}</span><span class="vl">${n}</span></div>`; });
+          html += `</div>`;
+        }
       }
     }
     el.innerHTML = html;
     el.querySelectorAll(".row[data-genre]").forEach(r => bindTip(r, () => genreTip(r.dataset.genre)));
     el.querySelectorAll(".genres-also-row[data-genre]").forEach(r => r.addEventListener("click", () => toggle("genre", r.dataset.genre)));
+    el.querySelectorAll(".genres-other-row[data-band]").forEach(r => r.addEventListener("click", () => toggle("band", r.dataset.band)));
     $("#gen-hint").innerHTML = `${flatSubs.length} subgênero${flatSubs.length !== 1 ? 's' : ''}${upd}`;
     return;
   }
@@ -2949,6 +2968,7 @@ function renderFilteredList(R){
       getCover(artist, album, url => { if (!url) return; const bg = `url("${url.replace(/"/g, '\\"')}")`; els.forEach(el => { el.style.backgroundImage = bg; }); });
     });
   }
+  if (window.tocarOnRender) window.tocarOnRender(card, sortedR);
 }
 
 document.getElementById("fl-sort-seg").addEventListener("click", e => {
@@ -7822,6 +7842,8 @@ $("#dt-update").addEventListener("click", openDataUpdate);
 $("#dt-export").hidden = !STORE;
 $("#dt-export-pl").hidden = !STORE;
 $("#dt-update").hidden = !STORE || !BY_PLAYLIST.some(needsUpdate) && !genreTargets(BY_PLAYLIST.map(t => ({artist: t.artist, meta: t.m}))).length;
+const _syncIcon = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M13 8A5 5 0 1 1 8 3h3m0 0-2-2m2 2-2 2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const _dtSync = $("#dt-sync"); if (_dtSync){ _dtSync.innerHTML = `${_syncIcon}<span>Sync Spotify</span>`; _dtSync.hidden = !STORE; }
 $("#foot-src").textContent = STORE ? `Catálogo: ${faixas(NN)} · editado neste navegador · ${new Date(STORE.updated || Date.now()).toLocaleDateString("pt-BR")}` : `Catálogo: ${faixas(NN)} · lista fornecida · sem dados externos`;
 
 /* ---------------- boot ---------------- */
@@ -7923,7 +7945,15 @@ function boot(){
     history.replaceState({}, "", location.pathname + (qs ? "?" + qs : "") + location.hash);
     if (untouched) openImport();   // quem já tem dados (playlist própria ou qualquer decisão guardada) não leva modal nenhum ao entrar
   } else if (untouched) openExampleNotice();
+  window._syncRows = BY_PLAYLIST.map(t => ({id: t.m&&t.m.id, n: t.n, title: t.title, artist: t.artistRaw, album: t.albumRaw, date: t.dateRaw, sec: t.sec, m: t.m}));
 }
+window.syncDoUpdate = function(newRows){
+  if (!Array.isArray(newRows)||!newRows.length){ toast('Nenhuma faixa para atualizar.'); return; }
+  const obj = readStore()||{rows:[]};
+  obj.rows = newRows;
+  if (writeStore(obj)){ setFlash('Playlist atualizada ✓'); location.reload(); }
+  else toast('Erro ao salvar a atualização.');
+};
 /* o aviso "esta playlist é só um exemplo" só vale pra quem ainda não mexeu em nada nos dados do exemplo:
    qualquer decisão guardada (álbuns, duplicadas, covers, versões, nomes juntados, sugestões recusadas) já conta como mexida */
 const TOUCH_KEYS = ["album-merges", "dups-ignored", "dups-versions", "dups-confirmed", "artist-alias", "dups-joined", "apple-singles-ignored"];
@@ -9784,7 +9814,7 @@ function openExampleNotice(){
     if (!npmBg || !npmIsOpen) return;
     npmIsOpen = false;
     document.body.classList.remove('npm-page-open');
-    _panelScrollY = _npmOpenScrollY;
+    window.setTabScroll(_npmOpenScrollY);
     npmBg.classList.remove('npm-on');
     if (npmRafId){ cancelAnimationFrame(npmRafId); npmRafId = null; }
     setTimeout(() => { if (!npmIsOpen) npmBg.hidden = true; }, 280);
@@ -10304,6 +10334,7 @@ function openExampleNotice(){
       _npSkipPending = false;
       if (isNewTrack){
         lastTrackId = track.id;
+        window.nowPlayingId = track.id; if (window.tocarNowPlayingChanged) window.tocarNowPlayingChanged(track.id);
         npmSyncPlayingRows();
         npProg.style.transition = 'none';
         npProg.style.width = pct;
@@ -10746,6 +10777,11 @@ function openExampleNotice(){
     }, {threshold: [0, 0.5, 1]}).observe(npFiltersEl);
   }
 
+  window.nowPlayingId = null;
+  window.playFilteredTracks = async (uris, shuffle) => {
+    const tk = await spotifyUserToken(); if (!tk){ toast('Conecte o Spotify para reproduzir.'); return; }
+    await spPlayWithFallback(tk, {uris: uris.slice(0, 100)}, shuffle, 'https://open.spotify.com/', shuffle ? 'Aleatório iniciado ✓' : 'Faixas iniciadas ✓');
+  };
   poll();
   setInterval(poll, 5000);
 })();

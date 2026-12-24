@@ -1,0 +1,569 @@
+/* sync.js — detecta e gerencia playlist desatualizada
+ * Contrato:
+ *   window._syncRows     = [{id, n, title, artist, album, date}, ...]  (exposto por script.js após boot)
+ *   window.spotifyUserToken()  = função async do script.js
+ *   state.playlistSpId   = ID Spotify da playlist (global em script.js)
+ *   window.openModal({title, body, foot, size})  = abre modal (script.js)
+ *   window.toast(msg)    = exibe toast (script.js)
+ *   window.syncDoUpdate(newRows)  = aplica atualização (implementado pelo coordenador em script.js,
+ *                                   ou fallback simples neste arquivo caso não exista)
+ */
+(function () {
+  'use strict';
+
+  /* ── utilidades ── */
+
+  function norm(s) {
+    if (!s) return '';
+    return String(s)
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function esc(s) {
+    return String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function showToast(msg) {
+    if (typeof window.toast === 'function') window.toast(msg);
+    else console.info('[sync]', msg);
+  }
+
+  /* ── banner ── */
+
+  function getBannerMount() {
+    // Insere o banner no topo do #painel, antes do primeiro filho
+    const painel = document.getElementById('painel');
+    if (!painel) return null;
+    let mount = document.getElementById('sync-banner-mount');
+    if (!mount) {
+      mount = document.createElement('div');
+      mount.id = 'sync-banner-mount';
+      painel.insertBefore(mount, painel.firstChild);
+    }
+    return mount;
+  }
+
+  function removeBanner() {
+    const mount = document.getElementById('sync-banner-mount');
+    if (mount) mount.innerHTML = '';
+  }
+
+  function removeUndoBar() {
+    const bar = document.getElementById('sync-undo-bar');
+    if (bar) bar.remove();
+  }
+
+  function showBanner(diff) {
+    const mount = getBannerMount();
+    if (!mount) return;
+
+    const parts = [];
+    if (diff.added.length)   parts.push(`+${diff.added.length}`);
+    if (diff.removed.length) parts.push(`-${diff.removed.length}`);
+    if (diff.changed.length) parts.push(`~${diff.changed.length} mudança${diff.changed.length > 1 ? 's' : ''}`);
+    if (diff.dupes.length)   parts.push(`${diff.dupes.length} duplicada${diff.dupes.length > 1 ? 's' : ''} no Spotify`);
+    const summary = parts.join(', ');
+
+    mount.innerHTML = `
+      <div class="sync-banner" id="sync-banner" role="alert">
+        <span class="sync-banner-icon" aria-hidden="true">&#9888;&#65039;</span>
+        <span class="sync-banner-msg"><strong>Sua playlist mudou no Spotify:</strong> ${esc(summary)}</span>
+        <div class="sync-banner-actions">
+          <button class="sync-btn-view" id="sync-btn-view" type="button">Ver mudanças</button>
+          <button class="sync-btn-dismiss" id="sync-btn-dismiss" type="button">Agora não</button>
+        </div>
+      </div>`;
+
+    document.getElementById('sync-btn-view').addEventListener('click', function () {
+      openDiffModal(diff);
+    });
+    document.getElementById('sync-btn-dismiss').addEventListener('click', function () {
+      removeBanner();
+    });
+  }
+
+  /* ── modal de diff ── */
+
+  function buildDiffBody(diff) {
+    let html = '';
+
+    if (diff.added.length) {
+      html += `<div class="sync-diff-section">
+        <div class="sync-diff-section-title">Entraram (${diff.added.length})</div>
+        <ul class="sync-diff-list">`;
+      diff.added.forEach(function (t) {
+        html += `<li class="sync-diff-item sync-diff-added">
+          <strong>${esc(t.title)}</strong>
+          <div class="sync-diff-meta">${esc(t.artist)}${t.album ? ' — ' + esc(t.album) : ''}${t.date ? ' (' + esc(t.date) + ')' : ''}</div>
+        </li>`;
+      });
+      html += '</ul></div>';
+    }
+
+    if (diff.removed.length) {
+      html += `<div class="sync-diff-section">
+        <div class="sync-diff-section-title">Saíram (${diff.removed.length})</div>
+        <ul class="sync-diff-list">`;
+      diff.removed.forEach(function (t) {
+        html += `<li class="sync-diff-item sync-diff-removed">
+          <strong>${esc(t.title)}</strong>
+          <div class="sync-diff-meta">${esc(t.artist)}${t.album ? ' — ' + esc(t.album) : ''}${t.date ? ' (' + esc(t.date) + ')' : ''}</div>
+        </li>`;
+      });
+      html += '</ul></div>';
+    }
+
+    if (diff.dupes.length) {
+      html += `<div class="sync-diff-section">
+        <div class="sync-diff-section-title">Duplicadas no Spotify (${diff.dupes.length})</div>
+        <ul class="sync-diff-list">`;
+      diff.dupes.forEach(function (t) {
+        html += `<li class="sync-diff-item sync-diff-dup">
+          <strong>${esc(t.title)}</strong>
+          <div class="sync-diff-meta">${esc(t.artist)} — aparece ${t.count}× na playlist do Spotify</div>
+        </li>`;
+      });
+      html += '</ul></div>';
+    }
+
+    if (diff.changed.length) {
+      html += `<div class="sync-diff-section">
+        <div class="sync-diff-section-title">Mudanças de metadados (${diff.changed.length})</div>
+        <ul class="sync-diff-list">`;
+      diff.changed.forEach(function (t) {
+        const changes = t.changes.join(' · ');
+        html += `<li class="sync-diff-item sync-diff-changed">
+          <strong>${esc(t.title)}</strong>
+          <div class="sync-diff-meta">${esc(t.artist)} — ${esc(changes)}</div>
+        </li>`;
+      });
+      html += '</ul></div>';
+    }
+
+    if (!html) html = '<p style="color:var(--ink-3);font-size:var(--fs-sm)">Nenhuma diferença encontrada.</p>';
+    return html;
+  }
+
+  function openDiffModal(diff) {
+    if (typeof window.openModal !== 'function') {
+      alert('Função openModal não disponível.');
+      return;
+    }
+
+    const body = buildDiffBody(diff);
+
+    const foot = document.createElement('div');
+    foot.style.cssText = 'display:flex;justify-content:flex-end;gap:8px;';
+    const btnUpdate = document.createElement('button');
+    btnUpdate.textContent = 'Atualizar painel';
+    btnUpdate.style.cssText = 'border:0;cursor:pointer;font:600 var(--fs-sm) var(--body);border-radius:8px;padding:8px 16px;background:var(--accent-fill);color:#fff;';
+    const btnClose = document.createElement('button');
+    btnClose.textContent = 'Fechar';
+    btnClose.style.cssText = 'border:1px solid var(--line-2);cursor:pointer;font:600 var(--fs-sm) var(--body);border-radius:8px;padding:8px 14px;background:none;color:var(--ink-3);';
+    foot.appendChild(btnClose);
+    foot.appendChild(btnUpdate);
+
+    const md = window.openModal({
+      title: 'Mudanças na playlist',
+      body: body,
+      foot: foot,
+      size: 'md'
+    });
+
+    btnClose.addEventListener('click', function () { md.close(); });
+    btnUpdate.addEventListener('click', function () {
+      md.close();
+      doUpdate(diff);
+    });
+  }
+
+  /* ── atualização ── */
+
+  function doUpdate(diff) {
+    // Salvar cópia para desfazer usando window._syncRows
+    const undoData = JSON.stringify(window._syncRows || []);
+    localStorage.setItem('sync:undo', undoData);
+
+    // Chamar syncDoUpdate se o coordenador a implementou
+    if (typeof window.syncDoUpdate === 'function') {
+      try {
+        window.syncDoUpdate(diff.spotifyRows);
+      } catch (e) {
+        console.error('[sync] syncDoUpdate falhou:', e);
+        showToast('Erro ao atualizar o painel: ' + (e.message || e));
+        return;
+      }
+    } else {
+      // Sem syncDoUpdate disponível — avisar e não alterar nada
+      console.warn('[sync] window.syncDoUpdate não está disponível. Atualização não aplicada.');
+      showToast('Atualização pendente: syncDoUpdate não implementado ainda.');
+      return;
+    }
+
+    removeBanner();
+    showUndoBar();
+  }
+
+  function showUndoBar() {
+    removeUndoBar();
+    const painel = document.getElementById('painel');
+    if (!painel) return;
+
+    let seconds = 60;
+    const bar = document.createElement('div');
+    bar.id = 'sync-undo-bar';
+    bar.className = 'sync-undo-bar';
+    bar.innerHTML = `
+      <span>Playlist atualizada.</span>
+      <button id="sync-undo-btn" type="button">Desfazer</button>
+      <span class="sync-undo-timer" id="sync-undo-timer">${seconds}s</span>`;
+
+    // Inserir após o banner mount (ou antes do primeiro filho)
+    const mount = document.getElementById('sync-banner-mount');
+    if (mount && mount.nextSibling) {
+      painel.insertBefore(bar, mount.nextSibling);
+    } else {
+      painel.insertBefore(bar, painel.firstChild);
+    }
+
+    document.getElementById('sync-undo-btn').addEventListener('click', function () {
+      clearInterval(timer);
+      undoUpdate();
+    });
+
+    const timer = setInterval(function () {
+      seconds--;
+      const timerEl = document.getElementById('sync-undo-timer');
+      if (timerEl) timerEl.textContent = seconds + 's';
+      if (seconds <= 0) {
+        clearInterval(timer);
+        removeUndoBar();
+        localStorage.removeItem('sync:undo');
+      }
+    }, 1000);
+  }
+
+  function undoUpdate() {
+    const raw = localStorage.getItem('sync:undo');
+    if (!raw) { showToast('Nada para desfazer.'); return; }
+    let saved;
+    try { saved = JSON.parse(raw); } catch (e) { showToast('Erro ao desfazer.'); return; }
+
+    if (typeof window.syncDoUpdate === 'function') {
+      // Reconstruir formato de linhas a partir do backup _syncRows
+      // saved = [{id, n, title, artist, album, date, ...}]
+      // syncDoUpdate espera newRows no formato [n, title, artist, album, sec, date, {m}]
+      const rows = saved.map(function (t) {
+        const row = [t.n, t.title, t.artist, t.album, t.sec || 0, t.date];
+        if (t.m) row.push(t.m);
+        return row;
+      });
+      try {
+        window.syncDoUpdate(rows);
+        showToast('Desfeito — playlist restaurada.');
+      } catch (e) {
+        showToast('Erro ao desfazer: ' + (e.message || e));
+        return;
+      }
+    } else {
+      showToast('syncDoUpdate não disponível para desfazer.');
+      return;
+    }
+
+    localStorage.removeItem('sync:undo');
+    removeUndoBar();
+  }
+
+  /* ── busca de faixas no Spotify (paginada) ── */
+
+  async function fetchAllSpotifyTracks(token, playlistId) {
+    const tracks = [];
+    let url = `https://api.spotify.com/v1/playlists/${encodeURIComponent(playlistId)}/tracks?limit=100&fields=next,items(track(id,name,artists,album(name),album(release_date),duration_ms))`;
+
+    while (url) {
+      const resp = await fetch(url, {
+        headers: { Authorization: 'Bearer ' + token }
+      });
+
+      if (!resp.ok) {
+        const text = await resp.text().catch(() => '');
+        throw new Error(`Spotify API ${resp.status}: ${text.slice(0, 200)}`);
+      }
+
+      const data = await resp.json();
+      const items = data.items || [];
+      for (const item of items) {
+        if (item && item.track && item.track.id) {
+          tracks.push(item.track);
+        }
+      }
+      url = data.next || null;
+    }
+
+    return tracks;
+  }
+
+  /* ── comparação ── */
+
+  function extractYear(releaseDate) {
+    if (!releaseDate) return '';
+    return String(releaseDate).slice(0, 4);
+  }
+
+  function buildDiff(localRows, spTracks) {
+    // Mapear faixas locais por ID Spotify e por chave normalizada
+    const localById = new Map();
+    const localByKey = new Map();
+
+    for (const row of localRows) {
+      const id = row.id || (row.m && row.m.id) || '';
+      const key = norm(row.title) + '||' + norm(row.artist) + '||' + norm(row.album);
+      if (id) {
+        if (!localById.has(id)) localById.set(id, []);
+        localById.get(id).push(row);
+      } else {
+        if (!localByKey.has(key)) localByKey.set(key, []);
+        localByKey.get(key).push(row);
+      }
+    }
+
+    // Contagem de IDs no Spotify (detectar duplicatas)
+    const spIdCount = new Map();
+    for (const t of spTracks) {
+      spIdCount.set(t.id, (spIdCount.get(t.id) || 0) + 1);
+    }
+
+    // Faixas únicas do Spotify (para comparação de metadados)
+    const spUnique = new Map();
+    for (const t of spTracks) {
+      if (!spUnique.has(t.id)) spUnique.set(t.id, t);
+    }
+
+    // IDs presentes no Spotify
+    const spIdSet = new Set(spTracks.map(t => t.id));
+
+    // Duplicadas no Spotify
+    const dupes = [];
+    for (const [id, count] of spIdCount) {
+      if (count > 1) {
+        const t = spUnique.get(id);
+        dupes.push({
+          id: id,
+          title: t.name,
+          artist: (t.artists || []).map(a => a.name).join(', '),
+          count: count
+        });
+      }
+    }
+
+    // Faixas removidas: local tem ID mas Spotify não tem
+    const removed = [];
+    const matchedLocalIds = new Set();
+
+    for (const [id, rows] of localById) {
+      if (!spIdSet.has(id)) {
+        for (const row of rows) {
+          removed.push({ id, title: row.title, artist: row.artist, album: row.album, date: row.date });
+        }
+      } else {
+        for (const row of rows) matchedLocalIds.add(id + '||' + row.n);
+      }
+    }
+
+    // Faixas sem ID local: tentar casar por key
+    const unmatchedLocal = [];
+    for (const [key, rows] of localByKey) {
+      // Tentar encontrar um track no Spotify com mesma key
+      let found = false;
+      for (const t of spUnique.values()) {
+        const spKey = norm(t.name) + '||' +
+          norm((t.artists || []).map(a => a.name).join(', ')) + '||' +
+          norm(t.album ? t.album.name : '');
+        if (spKey === key) { found = true; break; }
+      }
+      if (!found) {
+        for (const row of rows) {
+          unmatchedLocal.push({
+            title: row.title, artist: row.artist, album: row.album, date: row.date,
+            warn: 'Sem ID Spotify — comparação por título/artista/álbum'
+          });
+        }
+      }
+    }
+
+    removed.push(...unmatchedLocal);
+
+    // Faixas adicionadas: Spotify tem track que não está no local
+    const localAllIds = new Set(localRows.map(r => r.id || (r.m && r.m.id) || '').filter(Boolean));
+    const localAllKeys = new Set();
+    for (const row of localRows) {
+      const key = norm(row.title) + '||' + norm(row.artist) + '||' + norm(row.album);
+      localAllKeys.add(key);
+    }
+
+    const added = [];
+    const seenAdded = new Set();
+    for (const t of spTracks) {
+      if (!localAllIds.has(t.id)) {
+        const spKey = norm(t.name) + '||' +
+          norm((t.artists || []).map(a => a.name).join(', ')) + '||' +
+          norm(t.album ? t.album.name : '');
+        if (!localAllKeys.has(spKey) && !seenAdded.has(t.id)) {
+          seenAdded.add(t.id);
+          added.push({
+            id: t.id,
+            title: t.name,
+            artist: (t.artists || []).map(a => a.name).join(', '),
+            album: t.album ? t.album.name : '',
+            date: extractYear(t.album ? t.album.release_date : '')
+          });
+        }
+      }
+    }
+
+    // Mudanças de metadados (ano, álbum) em faixas que existem nos dois lados
+    const changed = [];
+    for (const [id, localList] of localById) {
+      if (!spUnique.has(id)) continue;
+      const sp = spUnique.get(id);
+      const spYear = extractYear(sp.album ? sp.album.release_date : '');
+      const spAlbum = sp.album ? sp.album.name : '';
+
+      for (const row of localList) {
+        const changes = [];
+        const localYear = String(row.date || '').slice(0, 4);
+        if (spYear && localYear && spYear !== localYear) {
+          changes.push(`ano: ${localYear} → ${spYear}`);
+        }
+        if (spAlbum && norm(spAlbum) !== norm(row.album || '')) {
+          changes.push(`álbum: "${row.album}" → "${spAlbum}"`);
+        }
+        if (changes.length) {
+          changed.push({
+            id,
+            title: row.title,
+            artist: row.artist,
+            changes
+          });
+        }
+      }
+    }
+
+    // Construir spotifyRows no formato [n, title, artist, album, sec, date, {m}]
+    // Mantendo os dados locais onde possível (preserva sec, dados pessoais etc.)
+    // Este array é passado para syncDoUpdate para substituição completa
+    let n = 1;
+    const spotifyRows = spTracks.map(function (t) {
+      const spArtist = (t.artists || []).map(a => a.name).join(', ');
+      const spAlbum = t.album ? t.album.name : '';
+      const spYear = extractYear(t.album ? t.album.release_date : '');
+      const spSec = t.duration_ms ? Math.round(t.duration_ms / 1000) : 0;
+
+      // Tentar recuperar dados locais para preservar sec, etc.
+      let localRow = localById.get(t.id) ? localById.get(t.id)[0] : null;
+      const sec = (localRow && localRow.sec) ? localRow.sec : spSec;
+
+      const row = [n++, t.name, spArtist, spAlbum, sec, spYear, { id: t.id }];
+      return row;
+    });
+
+    return { added, removed, dupes, changed, spotifyRows };
+  }
+
+  /* ── função principal ── */
+
+  async function syncCheck(isAuto) {
+    // Obter token
+    if (typeof window.spotifyUserToken !== 'function') {
+      if (!isAuto) showToast('Função spotifyUserToken não disponível.');
+      return;
+    }
+
+    let token;
+    try {
+      token = await window.spotifyUserToken();
+    } catch (e) {
+      if (!isAuto) showToast('Erro ao obter token do Spotify: ' + (e.message || e));
+      return;
+    }
+
+    if (!token) {
+      if (!isAuto) showToast('Faça login no Spotify para verificar mudanças.');
+      return;
+    }
+
+    // Obter playlistSpId
+    const playlistId = (typeof state !== 'undefined' && state.playlistSpId) ? state.playlistSpId : null;
+    if (!playlistId) {
+      if (!isAuto) showToast('Nenhuma playlist do Spotify vinculada ao painel.');
+      return;
+    }
+
+    // Obter faixas locais
+    const localRows = window._syncRows;
+    if (!localRows || !localRows.length) {
+      if (!isAuto) showToast('Os dados do painel ainda não foram carregados.');
+      return;
+    }
+
+    // Mostrar indicador de carregamento discreto
+    if (!isAuto) showToast('Verificando playlist no Spotify…');
+
+    let spTracks;
+    try {
+      spTracks = await fetchAllSpotifyTracks(token, playlistId);
+    } catch (e) {
+      showToast('Erro ao buscar a playlist no Spotify: ' + (e.message || e));
+      return;
+    }
+
+    const diff = buildDiff(localRows, spTracks);
+    const hasDiff = diff.added.length || diff.removed.length || diff.changed.length || diff.dupes.length;
+
+    if (!hasDiff) {
+      if (!isAuto) showToast('Playlist está atualizada ✓');
+      return;
+    }
+
+    showBanner(diff);
+  }
+
+  window.syncCheck = syncCheck;
+
+  /* ── auto-check ── */
+
+  function trySyncAutoCheck() {
+    if (sessionStorage.getItem('sync:checked')) return;
+    if (!window._syncRows || !window.spotifyUserToken) {
+      setTimeout(trySyncAutoCheck, 1000);
+      return;
+    }
+    if (typeof state !== 'undefined' && state.playlistSpId) {
+      sessionStorage.setItem('sync:checked', '1');
+      syncCheck(true);
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    setTimeout(trySyncAutoCheck, 2000);
+  });
+
+  // Registrar handler do botão #dt-sync (adicionado pelo coordenador em Ferramentas)
+  document.addEventListener('DOMContentLoaded', function () {
+    const btn = document.getElementById('dt-sync');
+    if (btn) {
+      btn.addEventListener('click', function () {
+        syncCheck(false);
+      });
+    }
+  });
+
+})();
