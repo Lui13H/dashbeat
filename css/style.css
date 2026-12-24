@@ -1269,7 +1269,9 @@ body.npm-page-open header.top{position:relative;z-index:960}
 .dec-tl-hrt:hover{transform:scale(1.2)}
 .dec-tl-hrt.on{color:var(--accent-text)}
 @media(max-width:480px){
-  .dec-tl .dec-tl-row,.fl-grid .dec-tl-row{flex-basis:calc((100% - 10px)/2)!important;width:calc((100% - 10px)/2)!important}
+  .dec-tl .dec-tl-row{flex-basis:calc((100% - 10px)/2)!important;width:calc((100% - 10px)/2)!important}
+  .fl-grid .dec-tl-row{flex-basis:100%!important;width:100%!important}
+  .fl-grid .fl-genre-chip{max-width:none}
 }
 /* fl-row: genre chips e botão classificar */
 .fl-genre-row{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px;min-height:16px}

@@ -3797,6 +3797,7 @@ function showTab(id){
 }
 tabs.forEach(t => t.addEventListener("click", () => showTab(t.getAttribute("aria-controls"))));
 addEventListener("hashchange", () => showTab(location.hash === "#insights" ? "insights" : "painel"));
+window.setTabScroll = y => { _panelScrollY = y; };
 
 /* ================= INSIGHTS ENGINE =================
    Every sentence on the Insights tab is written here from rules over the current list,
@@ -9667,7 +9668,7 @@ function openExampleNotice(){
     if (!npmBg) return;
     const wasOpen = npmIsOpen;
     npmIsOpen = true;
-    if (!wasOpen){ _npmOpenScrollY = window.scrollY; if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; }
+    if (!wasOpen) _npmOpenScrollY = window.scrollY;
     if (pushState && !wasOpen) history.pushState({npmOpen: true}, '', '#ouvindo-agora');
     if (!wasOpen) document.body.classList.add('npm-page-open');
     /* populate from stored data */
@@ -9709,7 +9710,7 @@ function openExampleNotice(){
     if (!npmBg || !npmIsOpen) return;
     npmIsOpen = false;
     document.body.classList.remove('npm-page-open');
-    window.scrollTo(0, _npmOpenScrollY);
+    _panelScrollY = _npmOpenScrollY;
     npmBg.classList.remove('npm-on');
     if (npmRafId){ cancelAnimationFrame(npmRafId); npmRafId = null; }
     setTimeout(() => { if (!npmIsOpen) npmBg.hidden = true; }, 280);
@@ -9755,7 +9756,6 @@ function openExampleNotice(){
     }
   }, true);
   window.addEventListener('popstate', () => {
-    if ('scrollRestoration' in history) history.scrollRestoration = 'auto';
     if (!npmIsOpen) return;
     if (location.hash !== '#ouvindo-agora') { closeNpPage(false); return; }
     if (npmRightView === 'detail' || npmRightView === 'catalog') npmNavBackToList();

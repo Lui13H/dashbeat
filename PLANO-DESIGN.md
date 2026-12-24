@@ -594,3 +594,21 @@ Ao fim da fase 1, faça os itens 1 e 2 e confira se a troca de tema funciona. Ao
   query ficar vazia.
   Arquivo: js/script.js
 
+## FASE 5.10 (commit local — itens A e B)
+
+- [x] A: Pagina pula ao fechar Minhas Playlists e Historico.
+  Causa real: hashchange (script.js:3799) chama showTab() -> requestAnimationFrame ->
+  scrollTo(_panelScrollY) DEPOIS do closeNpPage/closeMeuTop. A posicao final sempre era
+  _panelScrollY (salvo na ultima troca de aba), nao a posicao ao abrir.
+  Correcao: ao fechar, setar _panelScrollY = _openScrollY para que o showTab restaure
+  a posicao certa. Exposto como window.setTabScroll para o meustop.js usar.
+  Removidas as mudancas de history.scrollRestoration (nao eram necessarias).
+  Arquivos: js/script.js, js/meustop.js
+
+- [x] B: Lista filtrada com 2 colunas em celular (<=480px), truncando titulos e etiquetas.
+  Causa: @media(max-width:480px) forcava flex-basis=(100%-10px)/2 tambem para .fl-grid,
+  deixando cada coluna com ~155px em 320px — estreito demais para o titulo, album e chips.
+  Correcao: separar regra: .dec-tl continua 2 colunas; .fl-grid.dec-tl-row usa 100% (1 coluna);
+  .fl-grid .fl-genre-chip: max-width:none para nao truncar.
+  Arquivo: css/style.css
+

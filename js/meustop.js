@@ -14,6 +14,7 @@ const TTL_LONG     = 30 * 24 * 3600 * 1000;
 const TTL_RECENT   =  1 * 3600 * 1000;
 
 let _isOpen    = false;
+let _mtOpenScrollY = 0;
 let _tab       = 'short'; // short | medium | long
 let _d         = {};      // {short, medium, long, recent}
 let _loading   = false;
@@ -671,6 +672,7 @@ function openMeuTop(){
   ensurePage();
   if(_isOpen) return;
   _isOpen=true;
+  _mtOpenScrollY = window.scrollY;
   document.body.classList.add('mt-pg-open');
   history.pushState({meutopOpen:true},'','#meu-top');
   _pg.hidden=false;
@@ -687,6 +689,7 @@ function closeMeuTop(goBack=true){
   document.body.classList.remove('mt-pg-open');
   _pg.classList.remove('mt-pg-on');
   setTimeout(()=>{ if(!_isOpen) _pg.hidden=true; },280);
+  if(typeof window.setTabScroll==='function') window.setTabScroll(_mtOpenScrollY);
   if(goBack&&location.hash==='#meu-top') history.back();
 }
 
