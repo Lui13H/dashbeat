@@ -541,6 +541,7 @@ function setPlaylistFilter(name, ids, total = ids.size, orderedIds = null){
   if (r){ r.max = NN; r.value = state.upTo ?? NN; }
   if (typeof tmSync === "function") tmSync();
   _recomputeStats();
+  _rebuildMS(MS.album, ALL_ALBUMS, "album"); _rebuildMS(MS.band, ALL_BANDS, "band");
   _updateSrcLine();
   const banner = document.getElementById('pl-filter-banner');
   if (banner){
@@ -585,6 +586,7 @@ function clearPlaylistFilter(){
   const r = document.getElementById("tm-range");
   if (r){ r.max = TM_N; r.value = TM_N; }
   _recomputeStats();
+  _rebuildMS(MS.album, ALL_ALBUMS, "album"); _rebuildMS(MS.band, ALL_BANDS, "band");
   _updateSrcLine();
   // reset treemap: remove tiles da playlist para rebuild com catálogo completo
   for (const el of TILES.values()){ clearTimeout(el._rm); el.remove(); }
@@ -624,7 +626,7 @@ function rows(useBand = true, useAlbum = true, useGenre = true, useTime = true, 
                        (!useTags || !state.tags.size || (state.tags.has("♥") && isFavT(t)) || [...state.tags].filter(x => x !== "♥").some(tag => trackHasTagVal(t, tag))));
 }
 const bandEnabled = () => true;
-const albumEnabled = a => !state.bands.size || [...albumBands.get(a)].some(b => state.bands.has(b));
+const albumEnabled = a => !state.bands.size || [...(albumBands.get(a) || [])].some(b => state.bands.has(b));
 
 $("#srcline").textContent = `${fmtInt(T.length)} faixas · ${ALL_BANDS.length} artistas · ${ALL_ALBUMS.length} álbuns`;
 
@@ -703,6 +705,16 @@ function buildMS(root, label, all, kind){
 document.addEventListener("click", () => document.querySelectorAll(".ms.open").forEach(m => { m.classList.remove("open"); m.querySelector(".ms-btn").setAttribute("aria-expanded", "false"); }));
 document.addEventListener("keydown", e => { if (e.key === "Escape"){ document.body.click(); hideTip(); } if (e.key === "Backspace" && !modalStack.length && activeFilters()){ const t = e.target; if (!t || (t.tagName !== "INPUT" && t.tagName !== "TEXTAREA" && t.tagName !== "SELECT" && !t.isContentEditable)) { e.preventDefault(); clearFilters(); } } });
 const MS = {band: buildMS($("#ms-band"), "Banda/Artista", ALL_BANDS, "band"), album: buildMS($("#ms-album"), "Álbum", ALL_ALBUMS, "album")};
+function _rebuildMS(ms, all, kind){
+  const opts = ms.root.querySelector(".opts"); opts.innerHTML = ""; ms.els.clear();
+  for (const v of all){
+    const b = document.createElement("button");
+    b.className = "opt"; b.type = "button"; b.setAttribute("role", "option");
+    b.innerHTML = `<span class="box"></span><span class="nm">${esc(v)}</span><span class="n"></span>`;
+    b.addEventListener("click", () => toggle(kind, v));
+    opts.appendChild(b); ms.els.set(v, b);
+  }
+}
 
 function toggle(kind, v){
   if (kind === "tag"){
