@@ -537,3 +537,10 @@ Ao fim da fase 1, faça os itens 1 e 2 e confira se a troca de tema funciona. Ao
 - Acima de 900px nada muda exceto item 3 (Epocas) e item 4 (Tiers).
 - Nao testado na tela.
 
+
+## FASE 5.7 (PENDENTE — nao implementar agora)
+
+- [ ] Em 320px com musica tocando em tela de toque, a pagina passa 16px para o lado.
+  Causa: o bloco de titulo e artista do mini player (np-docked) nao encolhe abaixo de 130px.
+  Correcao: adicionar min-width:0 e garantir que o bloco de texto possa encolher.
+
