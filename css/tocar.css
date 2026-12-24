@@ -1,11 +1,11 @@
 /* tocar.css — estilos do módulo de reprodução do filtro */
 
-/* ── botões de ação no card "Músicas no filtro atual" ── */
+/* ── botões de ação no cabeçalho do card "Músicas no filtro atual" ── */
 .tocar-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 12px 16px 16px;
+  gap: 6px;
+  flex: none;
 }
 
 .tocar-btn-shuf {
@@ -38,8 +38,11 @@
   pointer-events: none;
 }
 
+/* hover na capa OU em qualquer parte da linha exibe o ícone de play */
 #filtered-list-card .dec-tl-cov:hover::after,
-#filtered-list-card .fl-large-cov:hover::after {
+#filtered-list-card .fl-large-cov:hover::after,
+#filtered-list-card .dec-tl-row:hover .dec-tl-cov::after,
+#filtered-list-card .fl-large-row:hover .fl-large-cov::after {
   opacity: 1;
 }
 

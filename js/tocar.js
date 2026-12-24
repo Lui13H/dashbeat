@@ -17,6 +17,10 @@
     return a;
   }
 
+  /* PUT /v1/me/player/play aceita um array "uris" sem limite documentado oficialmente.
+     Usamos 100 como valor conservador compatível com o que playFilteredTracks já aplica. */
+  var PLAY_MAX = 100;
+
   function getUris(tracks) {
     var uris = [], skipped = 0;
     for (var i = 0; i < tracks.length; i++) {
@@ -28,19 +32,6 @@
       }
     }
     return { uris: uris, skipped: skipped };
-  }
-
-  async function queueRemaining(uris, token) {
-    var failed = 0;
-    for (var i = 0; i < uris.length; i++) {
-      var ok = await fetch(
-        'https://api.spotify.com/v1/me/player/queue?uri=' + encodeURIComponent(uris[i]),
-        { method: 'POST', headers: { Authorization: 'Bearer ' + token } }
-      ).then(function (r) { return r.ok; }).catch(function () { return false; });
-      if (!ok) failed++;
-      await new Promise(function (r) { setTimeout(r, 100); });
-    }
-    return failed;
   }
 
   async function playTracks(tracks, shuffle) {
@@ -57,7 +48,10 @@
       if (typeof toast === 'function') toast(skipped + ' ' + sf + ' sem ID do Spotify foram puladas.');
     }
 
-    var uris = shuffle ? shuffleArr(rawUris) : rawUris;
+    /* Embaralha TODAS antes de cortar, para o aleatório ser justo */
+    var allUris = shuffle ? shuffleArr(rawUris) : rawUris;
+    var total = allUris.length;
+    var playUris = allUris.slice(0, PLAY_MAX);
 
     if (!window.playFilteredTracks) {
       if (typeof toast === 'function') toast('Funcionalidade de reprodução ainda não disponível.');
@@ -65,35 +59,30 @@
     }
 
     /* playFilteredTracks cuida de token, 403, 404 e toast de sucesso.
-       Passamos false para shuffle pois já embaralhamos a cópia local. */
-    await window.playFilteredTracks(uris.slice(0, 100), false);
+       Passamos false pois o embaralhamento já foi aplicado acima. */
+    await window.playFilteredTracks(playUris, false);
 
-    /* Enfileirar o excedente (> 100) */
-    if (uris.length > 100) {
-      var rest = uris.slice(100);
-      var tk = null;
-      try {
-        tk = typeof spotifyUserToken === 'function' ? await spotifyUserToken() : null;
-      } catch (e) { tk = null; }
-
-      if (tk) {
-        var failed = await queueRemaining(rest, tk);
-        if (failed > 0) {
-          var suf = failed === 1 ? '' : 's';
-          if (typeof toast === 'function') toast(failed + ' faixa' + suf + ' não puderam ser enfileiradas.');
-        }
-      } else {
-        if (typeof toast === 'function')
-          toast(rest.length + ' faixas enviadas; as demais não puderam ser enfileiradas.');
-      }
+    if (total > PLAY_MAX) {
+      var qual = shuffle ? 'aleatórias' : 'primeiras';
+      if (typeof toast === 'function')
+        setTimeout(function(){ toast('Tocando as ' + PLAY_MAX + ' ' + qual + ' de ' + total); }, 1800);
     }
   }
 
-  /* ── botões no card ── */
+  /* ── botões no cabeçalho do card ── */
   function ensureActions(card) {
-    if (!_actionsEl || !card.contains(_actionsEl)) {
-      _actionsEl = document.createElement('div');
-      _actionsEl.className = 'tocar-actions';
+    var existingEl = card.querySelector('.tocar-actions');
+    if (existingEl) { _actionsEl = existingEl; return _actionsEl; }
+
+    _actionsEl = document.createElement('div');
+    _actionsEl.className = 'tocar-actions';
+
+    /* Injeta antes do #filtered-list-hint, dentro do flex-container do cabeçalho */
+    var hintEl = card.querySelector('#filtered-list-hint');
+    if (hintEl && hintEl.parentNode) {
+      hintEl.parentNode.insertBefore(_actionsEl, hintEl);
+    } else {
+      /* fallback: appenda ao card */
       card.appendChild(_actionsEl);
     }
     return _actionsEl;
@@ -106,11 +95,14 @@
 
     var _svgPlay = '<svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M2.5 1.5v9l8-4.5-8-4.5z"/></svg>';
     var _svgShuf = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>';
+
+    var labelPlay = n === 1 ? 'Tocar esta faixa' : 'Tocar estas ' + n;
+
     var btnPlay = document.createElement('button');
     btnPlay.className = 'gbtn tocar-btn-play';
     btnPlay.type = 'button';
-    btnPlay.setAttribute('aria-label', 'Tocar estas ' + n + ' faixas em ordem');
-    btnPlay.innerHTML = _svgPlay + ' Tocar estas ' + n;
+    btnPlay.setAttribute('aria-label', labelPlay + ' em ordem');
+    btnPlay.innerHTML = _svgPlay + ' ' + labelPlay;
     btnPlay.addEventListener('click', function () { playTracks(sortedR, false); });
 
     var btnShuf = document.createElement('button');

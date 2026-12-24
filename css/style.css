@@ -2343,9 +2343,17 @@ a.mt-fase-chip:hover{opacity:1;background:hsla(0,0%,100%,.07)}
   opacity:0;transition:opacity .15s
 }
 .dec-tl-cov:hover::after,.fl-large-cov:hover::after{opacity:1}
-/* item 3 — toolbar compacta a partir de 1024px quando há botões demais */
+/* toolbar compacta em 1024-1360px: texto de Limpar e Tocar filtro sempre oculto */
 html{scroll-padding-top:80px}
 @media(min-width:1024px) and (max-width:1360px){
   #dt-clear span,.tocar-compact-btn .tocar-compact-txt{display:none}
   #dt-clear,.tocar-compact-btn{padding:9px 11px}
+  /* quando mini-player está encaixado (bar-on): nav buttons só ícone */
+  .toolbar.bar-on #dt-ouvindo span,
+  .toolbar.bar-on #dt-grp-playlist span,
+  .toolbar.bar-on #dt-grp-analysis span,
+  .toolbar.bar-on #dt-grp-export span,
+  .toolbar.bar-on #dt-grp-tools span{display:none}
+  .toolbar.bar-on #dt-ouvindo,
+  .toolbar.bar-on .dtool-trg{padding:9px 11px}
 }
