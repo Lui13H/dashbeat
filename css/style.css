@@ -2312,6 +2312,7 @@ a.mt-fase-chip:hover{opacity:1;background:hsla(0,0%,100%,.07)}
 /* 5.11a — genres-also: gêneros brutos quando filtro de banda/álbum ativo */
 .genres-also{margin-top:14px;padding-top:14px;border-top:1px solid var(--line-2)}
 .genres-also-hdr{font:700 var(--fs-xs) var(--body);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);margin:0 0 8px}
+.genres-generic-note{font-size:var(--fs-xs);color:var(--ink-3);margin:10px 0 2px;padding-top:8px;border-top:1px solid var(--border)}
 .genres-also-row{display:grid;grid-template-columns:minmax(0,1fr) auto 80px;align-items:center;gap:0 8px;padding:5px 0;cursor:pointer;border-radius:6px;transition:color .15s}
 .genres-also-row:hover .nm{color:var(--accent-text)}
 .genres-also-row .nm{font:500 var(--fs-sm) var(--body);color:var(--ink-2)}

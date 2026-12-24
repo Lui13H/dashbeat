@@ -594,6 +594,44 @@ Ao fim da fase 1, faça os itens 1 e 2 e confira se a troca de tema funciona. Ao
   query ficar vazia.
   Arquivo: js/script.js
 
+## FASE 5.15 (commits locais 9b9dfd2 + 3642bf5 + C — correcoes pos-teste 5.14)
+
+- [x] 1 REGRESSÃO gêneros vazio: align-self:start tornava .genre-wide height:auto →
+  .body{flex:1} colapsava a 0px. Removido align-self:start; adicionado
+  .genre-wide .body{display:flex;flex-direction:column} e
+  .genre-wide .body>.genres{flex:1;min-height:0;overflow-y:auto}.
+  Arquivo: css/style.css
+
+- [x] 2 SYNC erro 403: sync.js usava /v1/playlists/{id}/tracks (403); corrigido para
+  /items (mesmo endpoint de script.js). Erros em português simples; detalhe técnico
+  no console. Checagem automática ao abrir funciona.
+  Arquivo: js/sync.js
+
+- [x] 3 TOCAR >100 faixas: removido queueRemaining (212 chamadas para Heavy Metal).
+  PLAY_MAX=100 conservador. Sorteia entre TODAS antes de cortar no aleatório.
+  Toast "Tocando as 100 primeiras/aleatórias de N".
+  Limite em PUT /v1/me/player/play não está documentado na referência oficial
+  do Spotify; 100 usado como valor conservador.
+  Arquivo: js/tocar.js
+
+- [x] 4 BARRA DO TOPO 2 linhas: em 1024-1360px com .bar-on (mini-player encaixado),
+  nav buttons ficam só ícone (span oculto). Todos têm aria-label e title.
+  Arquivo: css/style.css
+
+- [x] 5 LISTA FILTRADA — botões no cabeçalho: ensureActions injeta antes de
+  #filtered-list-hint. Singular "Tocar esta faixa". Cursor pointer em título.
+  Arquivos: js/tocar.js, css/tocar.css
+
+- [x] 6 EXPORTAR/IMPORTAR dados pessoais: dataio.js (novo). Botões em Ferramentas
+  (#dt-data-export, #dt-data-import). JSON com versão; preview antes de baixar.
+  Import aditivo com backup + undo 60s. Sem innerHTML com dados do usuário.
+  Arquivos: js/dataio.js, index.html
+
+- [x] 7 GÊNERO GENÉRICO: aviso discreto "N faixas têm só gênero genérico" no card
+  de gêneros. Link "refinar com IA" dispara ferramenta existente (data-upd),
+  sem iniciar classificação sozinho.
+  Arquivos: js/script.js, css/style.css
+
 ## FASE 5.14 (commit local — correcoes pos-teste 5.13)
 
 - [x] 1 SYNC: setPlaylistFilter preserva spotifyId no localStorage; expoe window._syncPlFilterName

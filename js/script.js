@@ -2508,6 +2508,12 @@ function renderGenres(){
     buckets.delete(root);
   }
   const upd = missing ? ` · <button type="button" class="lnk" data-upd style="padding:0">buscar gênero de ${faixas(missing)}</button>` : "";
+  // faixas que só têm gênero genérico (igual ao bucket-raiz, ex.: "metal", "rock")
+  const genericOnly = base.filter(t => {
+    const gs = getTrackGenres(t);
+    if (!gs.length) return false;
+    return gs.every(([g]) => { const r = genreToRoot(g); return r && g.trim().toLowerCase() === r; });
+  }).length;
   if (!buckets.size && !orphans.size){
     el.innerHTML = `<div class="empty-in"><p>${!STORE ? "Os gêneros aparecem aqui assim que forem encontrados." : missing ? "Nenhuma música tem gênero ainda." : "O Spotify não informa gênero para os artistas dessa seleção."}</p>${missing ? `<button class="pbtn" type="button" data-upd>Atualizar dados</button><p class="muted">Gasta 1 busca no Spotify por artista, não por música.</p>` : ""}</div>`;
     $("#gen-hint").innerHTML = ""; return;
@@ -2729,6 +2735,12 @@ function renderGenres(){
   el.innerHTML = html;
   el.querySelectorAll(".genres-other-row[data-band]").forEach(r => r.addEventListener("click", () => toggle("band", r.dataset.band)));
   $("#gen-hint").innerHTML = `${totalBuckets} categorias · ${totalGenres} gêneros · clique na categoria para ver os subgêneros${upd}`;
+  if (genericOnly > 0) {
+    const p = document.createElement('p');
+    p.className = 'genres-generic-note';
+    p.innerHTML = `${genericOnly} ${genericOnly === 1 ? 'faixa tem' : 'faixas têm'} só gênero genérico (como "metal" ou "rock") — <button type="button" class="lnk" data-upd style="padding:0">refinar com IA</button>`;
+    el.appendChild(p);
+  }
 }
 document.querySelector("#genres")?.addEventListener("click", e => {
   const hrtBtn = e.target.closest(".hrt-btn[data-fav-genre]");
