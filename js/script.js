@@ -1957,14 +1957,14 @@ function renderAlbumCoverage(){
   for (const t of rows(true, false)){
     if (t.album === NI || t.ty === "compilation") continue;
     const k = albtotKey(t.artist, t.album);
-    if (!byAlb.has(k)) byAlb.set(k, {album: t.album, artist: splitArtistsRaw(t.artist)[0], n: 0, title: t.title});
+    if (!byAlb.has(k)) byAlb.set(k, {album: t.album, artist: splitArtistsRaw(t.artist)[0], n: 0, title: t.title, year: t.date ? t.date.slice(0, 4) : ''});
     byAlb.get(k).n++;
   }
   const withPct = [], singles = [];
-  for (const [k, {album, artist, n, title}] of byAlb){
-    if (n === 1){ singles.push({album, artist, title}); continue; }
+  for (const [k, {album, artist, n, title, year}] of byAlb){
+    if (n === 1){ singles.push({album, artist, title, year}); continue; }
     const data = ALBTOTS[k]; if (!data || !data.tt) continue;
-    withPct.push({album, artist, n, tt: data.tt, pctVal: Math.min(1, n / data.tt)});
+    withPct.push({album, artist, n, tt: data.tt, pctVal: Math.min(1, n / data.tt), year});
   }
   withPct.sort((a, b) => b.pctVal - a.pctVal || b.n - a.n);
   const pending = [...byAlb.keys()].filter(k => byAlb.get(k).n > 1 && !(k in ALBTOTS)).length;
@@ -1973,17 +1973,20 @@ function renderAlbumCoverage(){
     return;
   }
   // Quando poucos álbuns (≤3) ou apenas singles: mostrar lista detalhada em vez de barras
-  const allAlbList = [...withPct.map(x => ({...x, isSingle: false})), ...singles.map(x => ({album: x.album, artist: x.artist, n: 1, tt: (ALBTOTS[albtotKey(x.artist, x.album)] || {}).tt || null, isSingle: true, title: x.title}))];
+  const allAlbList = [...withPct.map(x => ({...x, isSingle: false})), ...singles.map(x => ({album: x.album, artist: x.artist, n: 1, tt: (ALBTOTS[albtotKey(x.artist, x.album)] || {}).tt || null, isSingle: true, title: x.title, year: x.year}))];
   if (allAlbList.length <= 3 || !withPct.length) {
     el.innerHTML = `<div class="cov-few">${allAlbList.map((x, i) => {
-      const pctTxt = x.tt ? `${x.n}/${x.tt} faixa${x.n > 1 ? 's' : ''}` : `${x.n} faixa${x.n > 1 ? 's' : ''}`;
+      const pctTxt = x.tt ? `${x.n} de ${x.tt} faixa${x.tt !== 1 ? 's' : ''}` : `${x.n} faixa${x.n !== 1 ? 's' : ''}`;
       const pctNum = x.tt ? Math.round(x.n / x.tt * 100) : null;
       return `<div class="cov-few-row" data-album="${esc(x.album)}" tabindex="0" role="button" aria-pressed="${state.albums.has(x.album)}">
         <div class="cov-few-img" data-covi="${i}"></div>
         <div class="cov-few-info">
           <span class="cov-few-nm">${esc(x.album)}</span>
-          <span class="cov-few-art">${esc(x.artist)}</span>
-          <span class="cov-few-cnt">${pctTxt}${pctNum !== null ? ` · ${pctNum}%` : ''}</span>
+          <span class="cov-few-art">${esc(x.artist)}${x.year ? ` · ${x.year}` : ''}</span>
+          <div class="cov-few-cnt-row">
+            <span class="cov-few-cnt">${pctTxt}${pctNum !== null ? ` · ${pctNum}%` : ''}</span>
+            ${pctNum !== null ? `<div class="cov-few-bar"><div class="cov-few-fill" style="width:${pctNum}%"></div></div>` : ''}
+          </div>
         </div>
       </div>`;
     }).join('')}</div>`;
@@ -2632,7 +2635,7 @@ function renderGenres(){
         const seen = new Set();
         for (const [g] of getTrackGenres(t)){ if (!seen.has(g)){ seen.add(g); rawCounts.set(g, (rawCounts.get(g) || 0) + 1); } }
       }
-      const knownKeys = new Set(flatSubs.map(s => s.k));
+      const knownKeys = new Set([...flatSubs.map(s => s.k), ...sortedBuckets.map(([k]) => k)]);
       const extra = [...rawCounts.entries()].filter(([g]) => !knownKeys.has(g) && rawCounts.get(g) > 0).sort((a, b) => b[1] - a[1]);
       if (extra.length) {
         html += `<div class="genres-also"><p class="genres-also-hdr">Também aparece como</p>`;
@@ -3406,7 +3409,8 @@ const EVO_SPLIT = 25;
 const evoOptHtml = s => { const on = evoSel().has(s.k); const cnt = s.wx ? Math.round(s.c) : s.c; return `<button type="button" class="evo-opt${on ? " on" : ""}" data-k="${esc(s.k)}" aria-pressed="${on}"${on ? ` style="--sc:${evoColor(s.k)}"` : ""}>${on ? "<i></i>" : ""}${esc(evoName(s.k))}<em>${cnt}</em></button>`; };
 let _evoHidden = []; // itens cortados pelas 2 linhas + singles — atualizado em evoPanels
 let _panelInsTopics = new Set(); // panelCard topics que existem em alguma regra — atualizado em buildCards
-let _panelScrollY = 0; // scroll do painel salvo ao sair para insights
+let _panelScrollY = 0;    // scroll do painel salvo ao sair
+let _insightsScrollY = 0; // scroll de insights salvo ao sair
 function openEvoSingles(){
   const word = evo.mode === "band" ? "Artistas" : "Subgêneros";
   const body = document.createElement("div");
@@ -3845,13 +3849,16 @@ $("#evo-singles-x").addEventListener("click", () => { evo.dyn[evo.mode] = null; 
 const tabs = [...document.querySelectorAll(".tabs button")];
 function placePill(){ const on = tabs.find(t => t.getAttribute("aria-selected") === "true"); const p = $(".tabs .pill"); p.style.left = on.offsetLeft + "px"; p.style.width = on.offsetWidth + "px"; }
 function showTab(id){
-  if (id === "insights") _panelScrollY = window.scrollY;
+  // Salvar posição da aba atual antes de sair
+  const prevIsInsights = !!document.querySelector('#insights.on');
+  if (prevIsInsights) _insightsScrollY = window.scrollY;
+  else if (id === "insights") _panelScrollY = window.scrollY;
   tabs.forEach(t => t.setAttribute("aria-selected", t.getAttribute("aria-controls") === id));
   document.querySelectorAll(".tabpanel").forEach(p => p.classList.toggle("on", p.id === id));
   placePill(); hideTip();
   document.title = id === "insights" ? "Dashbeat — Insights" : "Dashbeat — Painel";
   try { history.replaceState(null, "", id === "insights" ? "#insights" : "#"); } catch (e) {}
-  if (id === "insights") { window.scrollTo(0, 0); animateInsights(); } else requestAnimationFrame(() => { renderTree(); renderYears(rows()); drawEvo(); window.scrollTo({top: _panelScrollY, behavior: "smooth"}); });
+  if (id === "insights") { window.scrollTo(0, _insightsScrollY); animateInsights(); } else requestAnimationFrame(() => { renderTree(); renderYears(rows()); drawEvo(); window.scrollTo({top: _panelScrollY, behavior: "smooth"}); });
   dispatchEvent(new Event("fx:refresh"));
 }
 tabs.forEach(t => t.addEventListener("click", () => showTab(t.getAttribute("aria-controls"))));
@@ -3860,7 +3867,11 @@ addEventListener("hashchange", () => {
   if (h === '#ouvindo-agora' || h === '#meu-top' || h === '#tiers') return;
   showTab(h === "#insights" ? "insights" : "painel");
 });
-window.setTabScroll = y => { _panelScrollY = y; };
+// setTabScroll detecta a aba ativa e salva na variável correta
+window.setTabScroll = y => {
+  if (document.querySelector('#insights.on')) _insightsScrollY = y;
+  else _panelScrollY = y;
+};
 
 /* ================= INSIGHTS ENGINE =================
    Every sentence on the Insights tab is written here from rules over the current list,
@@ -4511,7 +4522,7 @@ rule(() => {
   }
 
   const title = f >= .5 ? "Mais da metade da playlist tem palavrão" : f >= .25 ? "Uma playlist de linguagem pesada" : f <= .05 ? "Uma playlist quase sem palavrão" : "Explícitas são minoria";
-  return {extra: true, wide: true, splitClass: "split-viz-heavy", kind: "cat", theme: 5, score: f >= .4 || f <= .05 ? 64 : 50, title,
+  return {extra: true, wide: true, splitClass: "split-donuts-top", kind: "cat", theme: 5, score: f >= .4 || f <= .05 ? 64 : 50, title,
     body: `<ul>${li.join("")}</ul>${covNote(MT)}`,
     viz,
     kick: [pc0(ex, MT.length), "das faixas são marcadas como explícitas no Spotify"]};

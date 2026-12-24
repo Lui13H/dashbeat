@@ -88,10 +88,13 @@
         .text-spotify { color: hsl(var(--h,150) 65% 65%) !important; }
         .text-spotify-light { color: hsl(var(--h,150) 70% 75%) !important; }
         .border-spotify { border-color: hsl(var(--h,150) 65% 42%) !important; }
+        .bg-spotify { background-color: hsl(var(--h,150) 65% 42%) !important; }
         .bg-spotify\/5 { background-color: hsl(var(--h,150) 60% 50% / .05) !important; }
         .bg-spotify\/10 { background-color: hsl(var(--h,150) 60% 50% / .10) !important; }
         ::selection { background-color: hsl(var(--h,150) 60% 42%); }
         ::-webkit-scrollbar-thumb:hover { background: hsl(var(--h,150) 65% 42%) !important; }
+        /* D3 — logo banner segue o tema (hue-rotate da base 153 = verde) */
+        .logo-banner { filter: hue-rotate(calc((var(--h,153) - 153) * 1deg)); transition: filter 0s; }
 
         /* D2 — CTA button */
         .cta-tool {
@@ -135,7 +138,7 @@
 
     <!-- Header / Hero -->
     <header class="pt-10 pb-12 px-6 text-center max-w-4xl mx-auto w-full">
-        <img src="img/banner-transparente.png" alt="Dashbeat — Sinta a batida. Revele o impacto." width="1098" height="717" class="mx-auto w-full max-w-lg mb-4">
+        <img src="img/banner-transparente.png" alt="Dashbeat — Sinta a batida. Revele o impacto." width="1098" height="717" class="mx-auto w-full max-w-lg mb-4 logo-banner">
         <div class="inline-block bg-spotify/10 text-spotify px-4 py-1.5 rounded-full text-sm font-semibold mb-6 tracking-wide uppercase">
             Guia Interativo
         </div>

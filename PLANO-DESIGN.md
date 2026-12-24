@@ -594,6 +594,24 @@ Ao fim da fase 1, faça os itens 1 e 2 e confira se a troca de tema funciona. Ao
   query ficar vazia.
   Arquivo: js/script.js
 
+## FASE 5.12 (commit local — espacos vazios v2, logo tutorial, scroll insights)
+
+- [x] 1A: cov-few layout corrigido (grid-column:1/-1 no cov-wrap, capa 96px,
+  barra de progresso, ano do album, "X de Y faixas"). Arquivo: js/script.js, css/style.css
+- [x] 1B: card-profile min-height corrigido (seletor era #card-profile .chart,
+  deveria ser #card-profile). Prof position:static para expandir com conteudo.
+  Alinhamento de barras: .prof-card .pf-h{min-height:44px}. Arquivo: css/style.css
+- [x] 1C: generos scroll interno ja existe via .list; .genre-wide{min-height:0}.
+  "Tambem aparece como" nao repete root do bucket (knownKeys inclui sortedBuckets).
+  Arquivo: js/script.js, css/style.css
+- [x] 1D: Insights scroll separado por aba (_insightsScrollY). setTabScroll detecta
+  aba ativa. hashchange ignora hashes de overlay. showTab restaura posicao correta.
+  Card "Explicitas sao minoria": 3 donuts em linha, textos 2 colunas abaixo
+  (splitClass split-donuts-top). Arquivo: js/script.js, css/style.css
+- [x] 2: tutorial.html logo banner segue tema (hue-rotate); bg-spotify solido
+  sobrescrito; .text-spotify, .border-spotify ja estavam corretos.
+  Arquivo: tutorial.html
+
 ## FASE 5.11a (commit local — itens 1-4 de espacos vazios + plural)
 
 - [x] 1: Cobertura por album vazia (#card-albums). Com banda de 1 faixa, lista de albuns
