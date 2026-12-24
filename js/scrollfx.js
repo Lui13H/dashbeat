@@ -51,7 +51,7 @@
         el.addEventListener("transitionend", done, {once: true});
         setTimeout(done, 1600);
       });
-    }, {rootMargin: "0px 0px -8% 0px", threshold: 0.08});
+    }, {rootMargin: "0px 0px -40px 0px", threshold: 0});
   }
   const prep = el => {
     if (!io || el.classList.contains("rv") || el._fx) return;

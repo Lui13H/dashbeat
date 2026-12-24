@@ -567,3 +567,30 @@ Ao fim da fase 1, faça os itens 1 e 2 e confira se a troca de tema funciona. Ao
 - [x] A5: Aviso nos Insights (A playlist em partes) quando ha filtro ativo.
   Correcao: elemento #journey-filter-note + toggleado em renderJourney() via activeFilters().
 
+## FASE 5.9 (IMPLEMENTADA — ITENS 1–4)
+
+- [x] 1: Card "filtered-list-card" invisivel com listas longas.
+  Causa: threshold:0.08 no IntersectionObserver exige 8% da altura visivel simultaneamente.
+  Para Heavy Metal (11543px de card em viewport 521px) precisaria de 923px: impossivel.
+  Correcao: threshold:0 + rootMargin:"0px 0px -40px 0px" (margem fixa, nao proporcional).
+  Arquivo: js/scrollfx.js
+
+- [ ] 2: Pagina pula ao fechar Minhas Playlists (PENDENTE — corrigido em v5.10).
+  A posicao final e sempre a salva na ultima troca de aba, nao a posicao ao abrir.
+  Causa real: o codigo de restauracao de scroll por aba roda DEPOIS do scrollTo no closeNpPage.
+  Ver FASE 5.10 para a correcao real.
+  Arquivo: js/script.js
+
+- [x] 3: Aviso de filtro nos Insights nao aparece ao mudar filtro.
+  Causa: renderJourney() nao e chamada pelo render() nas mudancas de filtro — era a unica
+  funcao que atualizava #journey-filter-note.
+  Correcao: extrair _updateJourneyNote(), chamar de render() e de animateInsights().
+  Arquivo: js/script.js
+
+- [x] 4: Contador de busca no multiselect fica travado apos limpar.
+  Causa: foot-txt so era atualizado quando query era nao-vazia; ao limpar, mantinha
+  "1 de 57 encontradas".
+  Correcao: salvar texto original em ft._ftOrig antes do primeiro uso, restaurar quando
+  query ficar vazia.
+  Arquivo: js/script.js
+

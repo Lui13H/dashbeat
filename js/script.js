@@ -700,7 +700,7 @@ function buildMS(root, label, all, kind){
     const q = _msN(input.value.trim()); let vis = 0;
     for (const [v, b] of els){ const show = !q || _msN(v).includes(q); b.style.display = show ? "" : "none"; if (show) vis++; }
     if (msEmpty) msEmpty.hidden = !q || vis > 0;
-    const ft = root.querySelector(".foot-txt"); if(ft && q) ft.textContent=`${vis} de ${els.size} encontradas`;
+    const ft = root.querySelector(".foot-txt"); if(ft){ if(!ft._ftOrig) ft._ftOrig = ft.textContent; if(q) ft.textContent=`${vis} de ${els.size} encontradas`; else ft.textContent = ft._ftOrig; }
   });
   const desel = root.querySelector(".ms-desel");
   desel.addEventListener("click", e => { e.stopPropagation(); (kind === "band" ? state.bands : state.albums).clear(); render(); });
@@ -2904,6 +2904,11 @@ let decTab = 'decades';
 let decAlbSort = 'year-asc';
 let decDrillKey = null, decDrillBand = null, decDrillTab = null, decDrillAlbum = null;
 let _bootDefer = 0;   // incrementado a cada render() para cancelar renderização progressiva do boot pendente
+function _updateJourneyNote(){
+  const el = document.getElementById("journey-filter-note"); if (!el) return;
+  const on = !!activeFilters(); el.hidden = !on;
+  if (on) el.textContent = "Considera a playlist inteira, sem os filtros ativos.";
+}
 function render(){
   _bootDefer++;
   renderFilters();
@@ -2919,6 +2924,7 @@ function render(){
   $("#evo-card").style.display = evoOff ? "none" : "";
   if (!evoOff) cardRender("evo");
   renderFilteredList(R);
+  _updateJourneyNote();
   $("#tm-note").textContent = state.upTo != null ? `Máquina do tempo ligada no Painel (até a #${state.upTo}): os insights usam a playlist inteira.` : "";
 }
 
@@ -4764,8 +4770,6 @@ function renderHero(){
 function renderJourney(){
   $("#journey").style.display = IS.journey ? "" : "none";
   if (!IS.journey) return;
-  const _jNote = document.getElementById("journey-filter-note");
-  if (_jNote) _jNote.hidden = !activeFilters(); if (_jNote && !_jNote.hidden) _jNote.textContent = "Considera a playlist inteira, sem os filtros ativos.";
   $("#chapters").innerHTML = CHI.map(c => `<div class="chap" style="--o:${(.25 + .75 * c.share / Math.max(...CHI.map(x => x.share))).toFixed(2)}" data-i="${c.i}" data-art="${esc(c.top[0])}">
       <div class="chap-cov"></div>
       <div class="cn">${c.i + 1}</div><div class="ct">${esc(c.name)}</div><div class="cr">#${tPos(c.seg[0])} → #${tPos(c.seg[c.seg.length - 1])}</div>
@@ -5220,6 +5224,7 @@ $("#tech-toggle").addEventListener("click", () => {
 })();
 
 function animateInsights(){
+  _updateJourneyNote();
   requestAnimationFrame(() => requestAnimationFrame(() => {
     document.querySelectorAll("#insights .decades i").forEach(i => i.style.height = `${Math.max(4, i.dataset.h / 100 * 80)}px`);
     document.querySelectorAll("#insights .stack i").forEach(i => i.style.flexGrow = i.dataset.g);
@@ -7923,6 +7928,7 @@ function openExampleNotice(){
   let lastProgressMs = 0, lastProgressTs = 0, lastDurationMs = 0, lastVolumePercent = 50;
   let lastTrackData = null;
   let npmIsOpen = false;
+  let _npmOpenScrollY = 0;
   let npmQueueVisible = false;
   let npmLiked = false;
   let npWasDragging = false;
@@ -9661,6 +9667,7 @@ function openExampleNotice(){
     if (!npmBg) return;
     const wasOpen = npmIsOpen;
     npmIsOpen = true;
+    if (!wasOpen){ _npmOpenScrollY = window.scrollY; if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; }
     if (pushState && !wasOpen) history.pushState({npmOpen: true}, '', '#ouvindo-agora');
     if (!wasOpen) document.body.classList.add('npm-page-open');
     /* populate from stored data */
@@ -9702,6 +9709,7 @@ function openExampleNotice(){
     if (!npmBg || !npmIsOpen) return;
     npmIsOpen = false;
     document.body.classList.remove('npm-page-open');
+    window.scrollTo(0, _npmOpenScrollY);
     npmBg.classList.remove('npm-on');
     if (npmRafId){ cancelAnimationFrame(npmRafId); npmRafId = null; }
     setTimeout(() => { if (!npmIsOpen) npmBg.hidden = true; }, 280);
@@ -9747,6 +9755,7 @@ function openExampleNotice(){
     }
   }, true);
   window.addEventListener('popstate', () => {
+    if ('scrollRestoration' in history) history.scrollRestoration = 'auto';
     if (!npmIsOpen) return;
     if (location.hash !== '#ouvindo-agora') { closeNpPage(false); return; }
     if (npmRightView === 'detail' || npmRightView === 'catalog') npmNavBackToList();
