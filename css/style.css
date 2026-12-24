@@ -1186,7 +1186,9 @@ body.npm-page-open header.top{position:relative;z-index:960}
 .dna-n{display:block;font:400 var(--fs-xs) var(--body);color:var(--ink-3);margin-top:1px}
 .dna-svg{width:100%;height:auto;display:block;overflow:visible}
 /* card de gêneros: metade do grid (par com décadas) */
-.genre-wide{min-height:0;align-self:start}
+.genre-wide{min-height:0}
+.genre-wide .body{display:flex;flex-direction:column}
+.genre-wide .body>.genres{flex:1;min-height:0;overflow-y:auto}
 .genre-wide .genres{columns:1;column-gap:20px}
 /* card de décadas */
 #card-decades{max-height:65vh}

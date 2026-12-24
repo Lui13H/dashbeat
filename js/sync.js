@@ -300,7 +300,7 @@
 
   async function fetchAllSpotifyTracks(token, playlistId) {
     const tracks = [];
-    let url = `https://api.spotify.com/v1/playlists/${encodeURIComponent(playlistId)}/tracks?limit=100&fields=next,items(track(id,name,artists,album(name),album(release_date),duration_ms))`;
+    let url = `https://api.spotify.com/v1/playlists/${encodeURIComponent(playlistId)}/items?limit=100&fields=next,items(track(id,name,artists(name),album(name,release_date),duration_ms))`;
 
     while (url) {
       const resp = await fetch(url, {
@@ -309,7 +309,13 @@
 
       if (!resp.ok) {
         const text = await resp.text().catch(() => '');
-        throw new Error(`Spotify API ${resp.status}: ${text.slice(0, 200)}`);
+        console.error('[sync] Spotify API', resp.status, text.slice(0, 300));
+        let msg;
+        if (resp.status === 401) msg = 'Sessão expirada — reconecte o Spotify.';
+        else if (resp.status === 403) msg = 'Sem permissão para ler esta playlist. Reconecte o Spotify.';
+        else if (resp.status === 404) msg = 'Playlist não encontrada no Spotify.';
+        else msg = 'Erro ' + resp.status + ' ao buscar a playlist no Spotify.';
+        throw new Error(msg);
       }
 
       const data = await resp.json();
@@ -631,7 +637,7 @@
     try {
       spTracks = await fetchAllSpotifyTracks(token, playlistId);
     } catch (e) {
-      showToast('Erro ao buscar a playlist no Spotify: ' + (e.message || e));
+      showToast(e.message || 'Erro ao buscar a playlist no Spotify.');
       return;
     }
 
