@@ -538,9 +538,32 @@ Ao fim da fase 1, faça os itens 1 e 2 e confira se a troca de tema funciona. Ao
 - Nao testado na tela.
 
 
-## FASE 5.7 (PENDENTE — nao implementar agora)
+## FASE 5.7 (IMPLEMENTADA — BLOCOS A/B/C/D)
 
-- [ ] Em 320px com musica tocando em tela de toque, a pagina passa 16px para o lado.
-  Causa: o bloco de titulo e artista do mini player (np-docked) nao encolhe abaixo de 130px.
-  Correcao: adicionar min-width:0 e garantir que o bloco de texto possa encolher.
+- [x] Em 320px com musica tocando em tela de toque, a pagina passa 16px para o lado.
+  Duas causas:
+  1. O bloco de titulo e artista do mini player (np-docked) nao encolhe abaixo de 130px.
+     Correcao: min-width:0 ao #np-pill em docked.
+  2. Os botoes .dec-tl-hrt.fv-hrt do card Decadas ultrapassam a borda em 320-360px.
+     Correcao: min-width:0 no .dec-tl-row + 2 colunas via media query <=480px (FASE 5.8).
+
+## FASE 5.8 (IMPLEMENTADA — BLOCOS A1–A3)
+
+- [x] A1: Menus sem texto no celular (<=640px): spans dentro de .dtool-drop ficavam ocultos.
+  Causa: .dbtn span{display:none} escondia spans em todos os .dbtn, incluindo os do dropdown.
+  Correcao: adicionar .dtool-drop .dbtn span{display:inline-flex} como excecao no mesmo @media.
+  Bonus: aria-label nos botoes icon-only da toolbar.
+
+- [x] A2: Rolagem horizontal com filtro ativo (dec-tl-row overflow).
+  Causa: .dec-tl-row sem min-width:0 — min-width:auto forçava largura alem do flex-basis.
+  Correcao: min-width:0 no .dec-tl-row + 2 colunas via @media(max-width:480px) com !important.
+
+- [x] A3: Teclado em .cov-bar e .dec-yr-row.
+  Correcao: tabindex=0, role=button, aria-pressed, handlers keydown Enter/Space, focus-visible CSS.
+
+- [x] A4: Contador da busca no multiselect.
+  Correcao: atualizar foot-txt durante input com "X de Y encontradas".
+
+- [x] A5: Aviso nos Insights (A playlist em partes) quando ha filtro ativo.
+  Correcao: elemento #journey-filter-note + toggleado em renderJourney() via activeFilters().
 

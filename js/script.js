@@ -677,7 +677,7 @@ function buildMS(root, label, all, kind){
   root.innerHTML = `<button class="ms-btn" aria-haspopup="listbox" aria-expanded="false"><span>${label}</span><span class="cnt"></span>${chev}</button>
     <div class="pop" role="listbox" aria-multiselectable="true" aria-label="${label}">
       <div class="search"><input type="search" placeholder="Buscar ${label.toLowerCase()}…" aria-label="Buscar"></div>
-      <div class="opts"></div><div class="foot"><span class="foot-txt"></span><button class="ms-desel" type="button" hidden>Desmarcar todos</button></div></div>`;
+      <div class="opts"></div><span class=\"ms-empty\" hidden style=\"display:block;padding:6px 8px;font-size:var(--fs-sm);color:var(--ink-muted);opacity:.7\">Nada encontrado.</span><div class="foot"><span class="foot-txt"></span><button class="ms-desel" type="button" hidden>Desmarcar todos</button></div></div>`;
   const btn = root.querySelector(".ms-btn"), opts = root.querySelector(".opts"), input = root.querySelector("input");
   const els = new Map();
   for (const v of all){
@@ -694,9 +694,13 @@ function buildMS(root, label, all, kind){
     if (open){ root.classList.add("open"); btn.setAttribute("aria-expanded", "true"); setTimeout(() => input.focus({preventScroll: true}), 60); }
   });
   root.querySelector(".pop").addEventListener("click", e => e.stopPropagation());
+  const _msN = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+  const msEmpty = root.querySelector(".ms-empty");
   input.addEventListener("input", () => {
-    const q = input.value.trim().toLowerCase();
-    for (const [v, b] of els) b.style.display = !q || v.toLowerCase().includes(q) ? "" : "none";
+    const q = _msN(input.value.trim()); let vis = 0;
+    for (const [v, b] of els){ const show = !q || _msN(v).includes(q); b.style.display = show ? "" : "none"; if (show) vis++; }
+    if (msEmpty) msEmpty.hidden = !q || vis > 0;
+    const ft = root.querySelector(".foot-txt"); if(ft && q) ft.textContent=`${vis} de ${els.size} encontradas`;
   });
   const desel = root.querySelector(".ms-desel");
   desel.addEventListener("click", e => { e.stopPropagation(); (kind === "band" ? state.bands : state.albums).clear(); render(); });
@@ -717,6 +721,8 @@ function _rebuildMS(ms, all, kind){
 }
 
 function toggle(kind, v){
+  if (tm.playing) tmStop();
+  for (const k in CARDS) if (CARDS[k].playing) cardCancel(k);
   if (kind === "tag"){
     if (state.tags.has(v)) state.tags.delete(v); else state.tags.add(v);
     if (!rows().length){ state.tags.delete(v); toast("Nenhuma faixa com essa categoria no recorte atual"); }
@@ -1025,7 +1031,10 @@ function renderYearsDecades(){
   if (decades.size < 2){ el.innerHTML = `<div class="empty-in"><p>Dados insuficientes por década.</p></div>`; return; }
   const sorted = [...decades].sort((a, b) => a[0] - b[0]);
   const decMax = Math.max(...sorted.map(([, n]) => n));
-  el.innerHTML = `<div class="pf"><div class="pf-h"><span>Década</span><b>Faixas</b></div>${sorted.map(([d, n]) => `<div class="hrow"><div class="hl"><span>${d}s</span><b>${n} <em>${pct(n, withYear.length, 0)}</em></b></div><div class="ht"><i style="width:${Math.max(2, n / decMax * 100)}%;background:var(--accent-fill)"></i></div></div>`).join("")}</div>`;
+  el.innerHTML = `<div class="pf"><div class="pf-h"><span>Década</span><b>Faixas</b></div>${sorted.map(([d, n]) => { const _dOn=ALL_YEARS.some(y=>y!==NI&&Math.floor(+y/10)*10===d&&state.years.has(y)); return `<div class="hrow dec-yr-row" data-dec="${d}" tabindex="0" role="button" aria-pressed="${_dOn}" style="cursor:pointer"><div class="hl"><span>${d}s</span><b>${n} <em>${pct(n, withYear.length, 0)}</em></b></div><div class="ht"><i style="width:${Math.max(2, n / decMax * 100)}%;background:var(--accent-fill)"></i></div></div>`; }).join("")}</div>`;
+
+  el.onclick = e => { const row = e.target.closest('.dec-yr-row[data-dec]'); if (!row) return; const d = +row.dataset.dec; const dYrs = ALL_YEARS.filter(y => y !== NI && Math.floor(+y/10)*10 === d); const anyOn = dYrs.some(y => state.years.has(y)); dYrs.forEach(y => anyOn ? state.years.delete(y) : state.years.add(y)); if (!rows().length && state.years.size) state.years.clear(); render(); };
+  el.onkeydown = e => { if(e.key!=='Enter'&&e.key!==' ') return; e.preventDefault(); const row=e.target.closest('.dec-yr-row[data-dec]'); if(!row) return; const d=+row.dataset.dec; const dYrs=ALL_YEARS.filter(y=>y!==NI&&Math.floor(+y/10)*10===d); const anyOn=dYrs.some(y=>state.years.has(y)); dYrs.forEach(y=>anyOn?state.years.delete(y):state.years.add(y)); if(!rows().length&&state.years.size) state.years.clear(); render(); };
 }
 (function setupYearsTab(){
   const tabEl = document.getElementById("years-tab"); if (!tabEl) return;
@@ -1967,7 +1976,7 @@ function renderAlbumCoverage(){
     const pctNum = Math.round(x.pctVal * 100);
     const fillPct = Math.max(2, Math.round(x.pctVal * 100));
     const cl = x.pctVal >= 1 ? "cov-bar full" : x.pctVal >= .5 ? "cov-bar mid" : "cov-bar low";
-    return `<div class="${cl}" title="${esc(x.album)} — ${esc(x.artist)}: ${x.n}/${x.tt} faixas (${pctNum}%)">
+    return `<div class="${cl}" data-album="${esc(x.album)}" tabindex="0" role="button" aria-pressed="${state.albums.has(x.album)}" style="cursor:pointer" title="${esc(x.album)} — ${esc(x.artist)}: ${x.n}/${x.tt} faixas (${pctNum}%)">
       <span class="cov-b-pct">${pctNum}%</span>
       <div class="cov-b-track" data-covi="${i}"><div class="cov-b-bg"></div><div class="cov-b-fill" style="height:${fillPct}%"></div></div>
       <span class="cov-b-nm" title="${esc(x.album)}">${esc(x.album)}</span>
@@ -1975,6 +1984,8 @@ function renderAlbumCoverage(){
     </div>`;
   }).join("");
   el.innerHTML = bars;
+  el.onclick = e => { const bar = e.target.closest('.cov-bar[data-album]'); if (!bar) return; toggle('album', bar.dataset.album); };
+  el.onkeydown = e => { if(e.key!=='Enter'&&e.key!==' ') return; e.preventDefault(); const bar=e.target.closest('.cov-bar[data-album]'); if(!bar) return; toggle('album',bar.dataset.album); };
   // botão de singles no card-tools do header (mesma linha que play/cancelar)
   const covTools = document.querySelector("#card-albums > header > .card-tools");
   if (covTools) {
@@ -3342,7 +3353,7 @@ function openEvoSingles(){
   const draw = () => {
     const q = inp.value.trim().toLowerCase();
     const pool = _evoHidden.length ? _evoHidden : evo.list.filter(s => s.c === 1);
-    list.innerHTML = pool.filter(s => !q || evoName(s.k).toLowerCase().includes(q)).map(evoOptHtml).join("") || `<span class="muted" style="font-size:var(--fs-sm)">Nada encontrado.</span>`;
+    list.innerHTML = pool.filter(s => !q || _evoN(evoName(s.k)).includes(q)).map(evoOptHtml).join("") || `<span class="muted" style="font-size:var(--fs-sm)">Nada encontrado.</span>`;
   };
   list.addEventListener("click", e => { const b = e.target.closest(".evo-opt"); if (b){ evoToggle(b.dataset.k); draw(); } });
   inp.addEventListener("input", draw);
@@ -3350,10 +3361,10 @@ function openEvoSingles(){
 }
 function evoPanels(){
   const sel = evoSel();
-  const q = $("#evo-q").value.trim().toLowerCase();
+  const _evoN=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,""); const q = _evoN($("#evo-q").value.trim());
   // com mais de 25 bandas/gêneros, os de 1 faixa só saem da lista (ficam atrás do botão/modal) enquanto não há busca
   const split = evo.list.length > EVO_SPLIT, singles = split ? evo.list.filter(s => s.c === 1) : [];
-  const opts = evo.list.filter(s => q ? evoName(s.k).toLowerCase().includes(q) : !split || s.c > 1);
+  const opts = evo.list.filter(s => q ? _evoN(evoName(s.k)).includes(q) : !split || s.c > 1);
   $("#evo-opts").innerHTML = opts.map(evoOptHtml).join("") || `<span class="muted" style="font-size:var(--fs-sm)">Nada encontrado.</span>`;
   const optsEl = $("#evo-opts"), sb = $("#evo-singles"), row = $("#evo-singles-row");
   requestAnimationFrame(() => {
@@ -3426,6 +3437,7 @@ function drawEvo(){
   if (!evo.list.length){ box.innerHTML = `<p class="none">${evo.mode === "genre" ? "Ainda não há subgêneros. Use o botão Gênero IA para classificar as faixas." : "Sem dados para este recorte."}</p>`; return; }
   if (!W) return;
   const shown = [...evoSel()].filter(k => evo.map.has(k)).sort((a, b) => evo.slot[evo.mode].get(a) - evo.slot[evo.mode].get(b));
+  if (!shown.length){ box.innerHTML = `<p class="none">Nenhuma linha ativa. Escolha ${evo.mode === "genre" ? "subgêneros" : "bandas"} nos botões acima.</p>`; return; }
   const H = 420, L = 38, Rm = Math.round(Math.min(160, Math.max(60, W * 0.22))), Tp = 14, Bt = 26;   // margem da direita comporta os rótulos empurrados
   // durante a animação o eixo escala pro track atual (gráfico "estica"); fora dela mantém o tamanho total
   const NA = state.upTo == null ? Math.max(N, evo.axisN || N) : N;
@@ -4752,6 +4764,8 @@ function renderHero(){
 function renderJourney(){
   $("#journey").style.display = IS.journey ? "" : "none";
   if (!IS.journey) return;
+  const _jNote = document.getElementById("journey-filter-note");
+  if (_jNote) _jNote.hidden = !activeFilters(); if (_jNote && !_jNote.hidden) _jNote.textContent = "Considera a playlist inteira, sem os filtros ativos.";
   $("#chapters").innerHTML = CHI.map(c => `<div class="chap" style="--o:${(.25 + .75 * c.share / Math.max(...CHI.map(x => x.share))).toFixed(2)}" data-i="${c.i}" data-art="${esc(c.top[0])}">
       <div class="chap-cov"></div>
       <div class="cn">${c.i + 1}</div><div class="ct">${esc(c.name)}</div><div class="cr">#${tPos(c.seg[0])} → #${tPos(c.seg[c.seg.length - 1])}</div>
@@ -7705,12 +7719,13 @@ const _analysisIcon = '<svg width="14" height="14" viewBox="0 0 16 16" fill="non
 $("#dt-grp-analysis").innerHTML = `${_analysisIcon}<span>Análises</span>${_chev}`;
 $("#dt-grp-export").innerHTML = `${ICON.down}<span>Exportar</span>${_chev}`;
 $("#dt-grp-tools").innerHTML = `${ICON.tools}<span>Ferramentas</span>${_chev}`;
+function _positionDrop(d){d.style.left="0";d.style.right="auto";var r=d.getBoundingClientRect(),vw=window.innerWidth;if(r.right>vw-8){d.style.left="auto";d.style.right="0";var r2=d.getBoundingClientRect();if(r2.left<8){var gl=d.closest(".dtool-grp").getBoundingClientRect().left;d.style.left=Math.max(8-gl,0)+"px";d.style.right="auto";}}else if(r.left<8){var gl2=d.closest(".dtool-grp").getBoundingClientRect().left;d.style.left=Math.max(8-gl2,0)+"px";}}
 (function(){
   function closeAll(){ document.querySelectorAll(".dtool-grp .dtool-drop").forEach(d => { if (!d.hidden){ d.hidden = true; d.closest(".dtool-grp").querySelector(".dtool-trg").setAttribute("aria-expanded","false"); } }); }
   document.querySelectorAll(".dtool-grp").forEach(grp => {
     const trg = grp.querySelector(".dtool-trg"), drop = grp.querySelector(".dtool-drop");
     if (!trg || !drop) return;
-    trg.addEventListener("click", e => { e.stopPropagation(); const was = !drop.hidden; closeAll(); if (!was){ drop.hidden = false; trg.setAttribute("aria-expanded","true"); } });
+    trg.addEventListener("click", e => { e.stopPropagation(); const was = !drop.hidden; closeAll(); if (!was){ drop.hidden = false; trg.setAttribute("aria-expanded","true"); _positionDrop(drop); } });
     drop.addEventListener("click", () => setTimeout(() => { drop.hidden = true; trg.setAttribute("aria-expanded","false"); }, 80));
   });
   document.addEventListener("click", closeAll);
@@ -7731,7 +7746,7 @@ $("#foot-src").textContent = STORE ? `Catálogo: ${faixas(NN)} · editado neste 
 
 /* ---------------- boot ---------------- */
 let rz;
-addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { placePill(); if ($("#insights").classList.contains("on")) drawScatter(); if ($("#painel").classList.contains("on") && rows().length){ renderTree(); renderYears(rows()); renderKPIs(rows()); drawEvo(); } }, 120); });
+addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { document.querySelectorAll(".dtool-grp .dtool-drop:not([hidden])").forEach(_positionDrop); placePill(); if ($("#insights").classList.contains("on")) drawScatter(); if ($("#painel").classList.contains("on") && rows().length){ renderTree(); renderYears(rows()); renderKPIs(rows()); drawEvo(); } }, 120); });
 function boot(){
   placePill();
   renderSpAccountBar();
@@ -9728,6 +9743,7 @@ function openExampleNotice(){
       e.stopPropagation();
       if (_npmPlSheet && !_npmPlSheet.hidden){ npmHidePlSheet(); return; }
       if (npmRightView === 'detail' || npmRightView === 'catalog'){ npmNavBackToList(); return; }
+      closeNpPage();
     }
   }, true);
   window.addEventListener('popstate', () => {

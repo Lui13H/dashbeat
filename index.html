@@ -26,7 +26,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Sora:wght@300;400;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css?v=5.6">
+<link rel="stylesheet" href="css/style.css?v=5.8">
 <link rel="stylesheet" href="css/scrollfx.css?v=5.6">
 </head>
 <body data-fx="dashboard">
@@ -61,18 +61,18 @@
     <div class="tb-chips"><button class="chip tb-chip" id="tb-time" type="button" style="display:none" title="Voltar o painel para a playlist inteira"></button><button class="chip tb-chip" id="tb-anim" type="button" style="display:none" title="Voltar este gráfico para a playlist inteira"></button></div>
     <div class="dtools">
       <div id="np-dock-slot"></div>
-      <button class="dbtn clr-btn" id="dt-clear" type="button" title="Tirar os filtros de banda, álbum, gênero e ano" hidden></button>
+      <button class="dbtn clr-btn" id="dt-clear" type="button" aria-label="Limpar filtros" title="Tirar os filtros de banda, álbum, gênero e ano" hidden></button>
       <div class="dtool-grp">
-        <button class="dbtn dtool-trg" id="dt-grp-playlist" type="button" aria-haspopup="true" aria-expanded="false" title="Playlist"></button>
+        <button class="dbtn dtool-trg" id="dt-grp-playlist" type="button" aria-label="Playlist" aria-haspopup="true" aria-expanded="false" title="Playlist"></button>
         <div class="dtool-drop" hidden>
           <button class="dbtn" id="dt-import" type="button" title="Adicionar músicas ou carregar nova playlist"></button>
           <button class="dbtn" id="dt-table" type="button" title="Ver e remover músicas"></button>
           <button class="dbtn" id="dt-export-pl" type="button" title="Baixar a lista em Excel ou texto"></button>
         </div>
       </div>
-      <button class="dbtn" id="dt-ouvindo" type="button" title="Minhas Playlists — abrir o painel de reprodução e catálogo"></button>
+      <button class="dbtn" id="dt-ouvindo" type="button" aria-label="Minhas Playlists" title="Minhas Playlists — abrir o painel de reprodução e catálogo"></button>
       <div class="dtool-grp">
-        <button class="dbtn dtool-trg" id="dt-grp-analysis" type="button" aria-haspopup="true" aria-expanded="false" title="Análises"></button>
+        <button class="dbtn dtool-trg" id="dt-grp-analysis" type="button" aria-label="Análises" aria-haspopup="true" aria-expanded="false" title="Análises"></button>
         <div class="dtool-drop" hidden>
           <button class="dbtn" id="dt-tags" type="button" title="Favoritas e etiquetas — marque músicas e bandas favoritas, adicione etiquetas"></button>
           <button class="dbtn" id="dt-tiers" type="button" title="Tiers — classifique músicas, álbuns e bandas em tiers arrastáveis"></button>
@@ -81,14 +81,14 @@
         </div>
       </div>
       <div class="dtool-grp">
-        <button class="dbtn dtool-trg" id="dt-grp-export" type="button" aria-haspopup="true" aria-expanded="false" title="Exportar"></button>
+        <button class="dbtn dtool-trg" id="dt-grp-export" type="button" aria-label="Exportar" aria-haspopup="true" aria-expanded="false" title="Exportar"></button>
         <div class="dtool-drop" hidden>
           <button class="dbtn" id="dt-cards" type="button" title="Gerar imagens prontas para compartilhar com os destaques da playlist"></button>
           <button class="dbtn" id="dt-export" type="button" title="Baixar a lista em Excel ou texto"></button>
         </div>
       </div>
       <div class="dtool-grp">
-        <button class="dbtn dtool-trg" id="dt-grp-tools" type="button" aria-haspopup="true" aria-expanded="false" title="Ferramentas"></button>
+        <button class="dbtn dtool-trg" id="dt-grp-tools" type="button" aria-label="Ferramentas" aria-haspopup="true" aria-expanded="false" title="Ferramentas"></button>
         <div class="dtool-drop" hidden>
           <button class="dbtn" id="dt-update" type="button" title="Buscar no Spotify os dados que faltam (gênero, explícita…)"></button>
           <button class="dbtn" id="dt-health" type="button" title="Ver o que está faltando ou sujo na playlist, com a correção de cada item" hidden></button>
@@ -217,6 +217,7 @@
     <article class="card journey rise" style="--d:2" id="journey" data-ins="tech">
       <div class="eyebrow">A jornada da playlist · partes pela ordem de entrada</div>
       <h3 class="jt">A playlist em partes</h3>
+      <p class="journey-note" id="journey-filter-note" hidden></p>
       <div class="chapters" id="chapters"></div>
       <div class="jviz">
         <div class="jbox">
@@ -370,8 +371,8 @@
     <button id="np-next" type="button" title="Próxima"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zm2-8.14 5.09 2.14L8 14.14V9.86zM16 6h2v12h-2z"/></svg></button>
   </div>
 </div>
-<script src="js/script.js?v=5.6"></script>
-<script src="js/tags.js?v=5.6"></script>
+<script src="js/script.js?v=5.8"></script>
+<script src="js/tags.js?v=5.7"></script>
 <script src="js/cartoes.js?v=5.6"></script>
 <script src="js/saude.js?v=5.6"></script>
 <script src="js/tiers.js?v=5.6"></script>
