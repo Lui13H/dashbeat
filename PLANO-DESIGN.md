@@ -594,6 +594,41 @@ Ao fim da fase 1, faça os itens 1 e 2 e confira se a troca de tema funciona. Ao
   query ficar vazia.
   Arquivo: js/script.js
 
+## FASE 5.14 (commit local — correcoes pos-teste 5.13)
+
+- [x] 1 SYNC: setPlaylistFilter preserva spotifyId no localStorage; expoe window._syncPlFilterName
+  e window.syncLinkPlaylistId. syncCheck busca playlist por nome via /v1/me/playlists quando
+  ID nulo; showLinkModal para seleção manual quando ambiguo. trySyncAutoCheck retry ate 15x.
+  buildDiff detecta localDupes (mesmo ID repetido no painel). Botao renomeado para
+  "Verificar mudancas". Corrigido md.el -> md.m em showLinkModal.
+  Arquivos: js/sync.js, js/script.js
+
+- [x] 2 TOCAR compact mobile: dbtn span{display:none} em <=640px escondia icone (estava
+  em <span>). SVG movido para fora do span no botao compacto.
+  Arquivo: js/tocar.js
+
+- [x] 3 Toolbar 2 linhas em 1024-1360px: texto de #dt-clear e .tocar-compact-txt ocultos
+  com display:none nessa faixa; padding reduzido. scroll-padding-top:80px.
+  Arquivo: css/style.css
+
+- [x] 4 Insights scroll pos npm: showTab insights->insights sobrescrevia _insightsScrollY
+  com window.scrollY errado (body.npm-page-open overflow:hidden). Corrigido: so salva
+  quando id != "insights" (transicao real de aba).
+  Arquivo: js/script.js
+
+- [x] 5 Generos com filtro: align-self:start em .genre-wide (evita stretch no grid);
+  @media(max-width:480px) .genre-wide{min-height:0} (cascata sobrescrevia .chart);
+  .genres-also-row com grid 3 colunas + .tr/.fl CSS para barras; "Outras bandas"
+  adicionado ao modo nao-foco (filtro de banda).
+  Arquivos: js/script.js, css/style.css
+
+- [x] 6 Lista filtrada — cursor pointer e overlay com icone play em capa/titulo.
+  Arquivo: css/style.css
+
+- [x] 7 Logo tutorial: base da rotacao de matiz corrigida de 153 para 165 (verde ciano
+  dominante da imagem e 165°, nao 153°); brightness(1.04) para compensar.
+  Arquivo: tutorial.html
+
 ## FASE 5.13 (commit local — sync spotify, tocar filtro, ajustes genres/cobertura)
 
 - [x] SYNC: sync.js + sync.css — detecta faixas adicionadas/removidas na playlist do Spotify,

@@ -66,10 +66,11 @@
     if (!mount) return;
 
     const parts = [];
-    if (diff.added.length)   parts.push(`+${diff.added.length}`);
-    if (diff.removed.length) parts.push(`-${diff.removed.length}`);
-    if (diff.changed.length) parts.push(`~${diff.changed.length} mudança${diff.changed.length > 1 ? 's' : ''}`);
-    if (diff.dupes.length)   parts.push(`${diff.dupes.length} duplicada${diff.dupes.length > 1 ? 's' : ''} no Spotify`);
+    if (diff.added.length)      parts.push(`+${diff.added.length}`);
+    if (diff.removed.length)    parts.push(`-${diff.removed.length}`);
+    if (diff.changed.length)    parts.push(`~${diff.changed.length} mudança${diff.changed.length > 1 ? 's' : ''}`);
+    if (diff.dupes && diff.dupes.length) parts.push(`${diff.dupes.length} duplicada${diff.dupes.length > 1 ? 's' : ''} no Spotify`);
+    if (diff.localDupes && diff.localDupes.length) parts.push(`${diff.localDupes.length} repetida${diff.localDupes.length > 1 ? 's' : ''} no painel`);
     const summary = parts.join(', ');
 
     mount.innerHTML = `
@@ -116,6 +117,19 @@
         html += `<li class="sync-diff-item sync-diff-removed">
           <strong>${esc(t.title)}</strong>
           <div class="sync-diff-meta">${esc(t.artist)}${t.album ? ' — ' + esc(t.album) : ''}${t.date ? ' (' + esc(t.date) + ')' : ''}</div>
+        </li>`;
+      });
+      html += '</ul></div>';
+    }
+
+    if (diff.localDupes && diff.localDupes.length) {
+      html += `<div class="sync-diff-section">
+        <div class="sync-diff-section-title">Repetidas no painel (${diff.localDupes.length})</div>
+        <ul class="sync-diff-list">`;
+      diff.localDupes.forEach(function (t) {
+        html += `<li class="sync-diff-item sync-diff-dup">
+          <strong>${esc(t.title)}</strong>
+          <div class="sync-diff-meta">${esc(t.artist)} — aparece ${t.count}× no painel, mas o Spotify tem 1 cópia</div>
         </li>`;
       });
       html += '</ul></div>';
@@ -457,6 +471,21 @@
       }
     }
 
+    // Duplicadas no PAINEL (mesmo ID aparece mais de uma vez localmente)
+    const localIdCount = new Map();
+    for (const row of localRows) {
+      const id = row.id || (row.m && row.m.id) || '';
+      if (id) localIdCount.set(id, (localIdCount.get(id) || 0) + 1);
+    }
+    const localDupes = [];
+    const seenLocalDupe = new Set();
+    for (const row of localRows) {
+      const id = row.id || (row.m && row.m.id) || '';
+      if (!id || seenLocalDupe.has(id)) continue;
+      const cnt = localIdCount.get(id) || 0;
+      if (cnt > 1) { seenLocalDupe.add(id); localDupes.push({ id, title: row.title, artist: row.artist, count: cnt }); }
+    }
+
     // Construir spotifyRows no formato [n, title, artist, album, sec, date, {m}]
     // Mantendo os dados locais onde possível (preserva sec, dados pessoais etc.)
     // Este array é passado para syncDoUpdate para substituição completa
@@ -475,13 +504,78 @@
       return row;
     });
 
-    return { added, removed, dupes, changed, spotifyRows };
+    return { added, removed, dupes, localDupes, changed, spotifyRows };
+  }
+
+  /* ── busca de playlist por nome ── */
+
+  async function findPlaylistByName(token, name) {
+    var url = 'https://api.spotify.com/v1/me/playlists?limit=50';
+    var matches = [];
+    while (url) {
+      var resp = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
+      if (!resp.ok) return null;
+      var data = await resp.json();
+      (data.items || []).forEach(function (p) {
+        if (p && p.name === name) matches.push(p);
+      });
+      url = data.next || null;
+    }
+    if (matches.length === 1) return matches[0];
+    if (matches.length > 1) return matches; // ambíguo
+    return null;
+  }
+
+  /* ── modal de vínculo de playlist ── */
+
+  async function showLinkModal(token, suggestedName) {
+    var url = 'https://api.spotify.com/v1/me/playlists?limit=50';
+    var all = [];
+    while (url) {
+      var resp = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
+      if (!resp.ok) break;
+      var data = await resp.json();
+      all = all.concat((data.items || []).filter(function(p){ return p && p.id; }));
+      url = data.next || null;
+    }
+    if (!all.length) { showToast('Nenhuma playlist encontrada no Spotify.'); return; }
+
+    var bodyHtml = '<p style="margin:0 0 12px;color:var(--ink-3);font-size:var(--fs-sm)">Qual playlist do Spotify corresponde a este painel?</p><div style="display:flex;flex-direction:column;gap:4px;max-height:50vh;overflow-y:auto">';
+    all.forEach(function (p) {
+      var isSugg = suggestedName && p.name === suggestedName;
+      bodyHtml += '<label style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;cursor:pointer;border:1px solid ' + (isSugg ? 'hsla(var(--h),65%,62%,.5)' : 'var(--line-2)') + ';background:' + (isSugg ? 'var(--accent-soft)' : 'transparent') + '">';
+      bodyHtml += '<input type="radio" name="syncpl" value="' + esc(p.id) + '"' + (isSugg ? ' checked' : '') + ' style="accent-color:var(--accent-fill)">';
+      bodyHtml += '<span style="font:500 var(--fs-sm) var(--body);color:var(--ink-2)">' + esc(p.name) + '</span>';
+      bodyHtml += '<span style="margin-left:auto;font:400 var(--fs-xs) var(--body);color:var(--ink-3)">' + (p.tracks ? p.tracks.total : '') + ' faixas</span>';
+      bodyHtml += '</label>';
+    });
+    bodyHtml += '</div>';
+
+    if (typeof window.openModal !== 'function') { showToast('openModal não disponível.'); return; }
+    var foot = document.createElement('div');
+    foot.style.cssText = 'display:flex;justify-content:flex-end;gap:8px';
+    var btnOk = document.createElement('button');
+    btnOk.textContent = 'Vincular e verificar';
+    btnOk.style.cssText = 'border:0;cursor:pointer;font:600 var(--fs-sm) var(--body);border-radius:8px;padding:8px 16px;background:var(--accent-fill);color:#fff';
+    var btnCancel = document.createElement('button');
+    btnCancel.textContent = 'Cancelar';
+    btnCancel.style.cssText = 'border:1px solid var(--line-2);cursor:pointer;font:600 var(--fs-sm) var(--body);border-radius:8px;padding:8px 14px;background:none;color:var(--ink-3)';
+    foot.appendChild(btnCancel); foot.appendChild(btnOk);
+
+    var md = window.openModal({ title: 'Vincular playlist', body: bodyHtml, foot: foot, size: 'md' });
+    btnCancel.addEventListener('click', function(){ md.close(); });
+    btnOk.addEventListener('click', function(){
+      var checked = md.m.querySelector('input[name="syncpl"]:checked');
+      if (!checked) { showToast('Selecione uma playlist.'); return; }
+      md.close();
+      if (typeof window.syncLinkPlaylistId === 'function') window.syncLinkPlaylistId(checked.value);
+      syncCheck(false);
+    });
   }
 
   /* ── função principal ── */
 
   async function syncCheck(isAuto) {
-    // Obter token
     if (typeof window.spotifyUserToken !== 'function') {
       if (!isAuto) showToast('Função spotifyUserToken não disponível.');
       return;
@@ -500,24 +594,40 @@
       return;
     }
 
-    // Obter playlistSpId
-    const playlistId = (typeof state !== 'undefined' && state.playlistSpId) ? state.playlistSpId : null;
+    // Tentar obter o ID da playlist
+    var playlistId = (typeof state !== 'undefined' && state.playlistSpId) ? state.playlistSpId : null;
+
     if (!playlistId) {
-      if (!isAuto) showToast('Nenhuma playlist do Spotify vinculada ao painel.');
-      return;
+      var filterName = window._syncPlFilterName || null;
+      if (!filterName) {
+        if (!isAuto) showToast('Nenhuma playlist ativa no painel.');
+        return;
+      }
+      if (!isAuto) showToast('Verificando…');
+      // Tentar achar pelo nome
+      var found;
+      try { found = await findPlaylistByName(token, filterName); } catch(e) { found = null; }
+      if (found && !Array.isArray(found)) {
+        // Único resultado: vincular automaticamente
+        if (typeof window.syncLinkPlaylistId === 'function') window.syncLinkPlaylistId(found.id);
+        playlistId = found.id;
+      } else {
+        // Ambíguo ou não encontrado: mostrar picker
+        if (!isAuto) await showLinkModal(token, filterName);
+        else sessionStorage.removeItem('sync:checked'); // deixa tentar na próxima abertura
+        return;
+      }
     }
 
-    // Obter faixas locais
-    const localRows = window._syncRows;
+    var localRows = window._syncRows;
     if (!localRows || !localRows.length) {
       if (!isAuto) showToast('Os dados do painel ainda não foram carregados.');
       return;
     }
 
-    // Mostrar indicador de carregamento discreto
     if (!isAuto) showToast('Verificando playlist no Spotify…');
 
-    let spTracks;
+    var spTracks;
     try {
       spTracks = await fetchAllSpotifyTracks(token, playlistId);
     } catch (e) {
@@ -525,8 +635,8 @@
       return;
     }
 
-    const diff = buildDiff(localRows, spTracks);
-    const hasDiff = diff.added.length || diff.removed.length || diff.changed.length || diff.dupes.length;
+    var diff = buildDiff(localRows, spTracks);
+    var hasDiff = diff.added.length || diff.removed.length || diff.changed.length || diff.dupes.length || diff.localDupes.length;
 
     if (!hasDiff) {
       if (!isAuto) showToast('Playlist está atualizada ✓');
@@ -540,15 +650,20 @@
 
   /* ── auto-check ── */
 
+  var _autoRetries = 0;
   function trySyncAutoCheck() {
     if (sessionStorage.getItem('sync:checked')) return;
     if (!window._syncRows || !window.spotifyUserToken) {
-      setTimeout(trySyncAutoCheck, 1000);
+      if (_autoRetries++ < 15) setTimeout(trySyncAutoCheck, 1000);
       return;
     }
-    if (typeof state !== 'undefined' && state.playlistSpId) {
+    var hasId = typeof state !== 'undefined' && state.playlistSpId;
+    var hasName = !!window._syncPlFilterName;
+    if (hasId || hasName) {
       sessionStorage.setItem('sync:checked', '1');
       syncCheck(true);
+    } else if (_autoRetries++ < 15) {
+      setTimeout(trySyncAutoCheck, 1000);
     }
   }
 
@@ -558,7 +673,7 @@
 
   // Registrar handler do botão #dt-sync (adicionado pelo coordenador em Ferramentas)
   document.addEventListener('DOMContentLoaded', function () {
-    const btn = document.getElementById('dt-sync');
+    var btn = document.getElementById('dt-sync');
     if (btn) {
       btn.addEventListener('click', function () {
         syncCheck(false);

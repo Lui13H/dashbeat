@@ -104,18 +104,21 @@
     var el = ensureActions(card);
     el.innerHTML = '';
 
+    var _svgPlay = '<svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M2.5 1.5v9l8-4.5-8-4.5z"/></svg>';
+    var _svgShuf = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>';
     var btnPlay = document.createElement('button');
     btnPlay.className = 'gbtn tocar-btn-play';
     btnPlay.type = 'button';
     btnPlay.setAttribute('aria-label', 'Tocar estas ' + n + ' faixas em ordem');
-    btnPlay.innerHTML = '&#9654; Tocar estas ' + n;
+    btnPlay.innerHTML = _svgPlay + ' Tocar estas ' + n;
     btnPlay.addEventListener('click', function () { playTracks(sortedR, false); });
 
     var btnShuf = document.createElement('button');
     btnShuf.className = 'gbtn tocar-btn-shuf';
     btnShuf.type = 'button';
     btnShuf.setAttribute('aria-label', 'Tocar em ordem aleatória');
-    btnShuf.innerHTML = '&#128256;';
+    btnShuf.title = 'Ordem aleatória';
+    btnShuf.innerHTML = _svgShuf;
     btnShuf.addEventListener('click', function () { playTracks(sortedR, true); });
 
     el.appendChild(btnPlay);
@@ -229,7 +232,7 @@
     btn.setAttribute('aria-label', 'Tocar faixas do filtro atual');
     btn.hidden    = true; /* começa oculto igual ao #dt-clear */
     btn.innerHTML =
-      '<span class="tocar-compact-icon" aria-hidden="true">&#9654;</span>' +
+      '<svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M2.5 1.5v9l8-4.5-8-4.5z"/></svg>' +
       '<span class="tocar-compact-txt"> Tocar filtro</span>';
 
     btn.addEventListener('click', function () {

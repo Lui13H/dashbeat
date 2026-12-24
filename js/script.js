@@ -559,7 +559,11 @@ function setPlaylistFilter(name, ids, total = ids.size, orderedIds = null){
   wave.setAttribute("viewBox", `0 0 ${NN} 100`);
   WAVE.forEach((t, i) => { if (t._w) t._w.setAttribute("x", (i + .18) + ""); });
   _refreshViews();
-  try { localStorage.setItem(LAST_PL_KEY, JSON.stringify({name, ids: [...ids], total, orderedIds: orderedIds || null})); } catch(e) {}
+  window._syncPlFilterName = name;
+  try {
+    const _prevSp = JSON.parse(localStorage.getItem(LAST_PL_KEY)||'{}').spotifyId || null;
+    localStorage.setItem(LAST_PL_KEY, JSON.stringify({name, ids: [...ids], total, orderedIds: orderedIds || null, ...((_prevSp||state.playlistSpId) ? {spotifyId: _prevSp||state.playlistSpId} : {})}));
+  } catch(e) {}
 }
 function clearPlaylistFilter(){
   _plOrderByAdded = true;
@@ -574,7 +578,7 @@ function clearPlaylistFilter(){
     BY_RELEASE = _savedCatalog.BY_RELEASE;
     _savedCatalog = null;
   }
-  state.playlistIds = null; state.playlistSpId = null;
+  state.playlistIds = null; state.playlistSpId = null; window._syncPlFilterName = null;
   const _grpPlC = document.getElementById('dt-grp-playlist'); if (_grpPlC) _grpPlC.hidden = false;
   state.bands.clear(); state.albums.clear(); state.genres.clear(); state.years.clear(); state.tags.clear();
   _plFilterName = null;
@@ -2705,7 +2709,25 @@ function renderGenres(){
       <span class="vl">${Math.round(oW)}<small>${pct(oW, withG)}</small></span>
       <div class="tr"><div class="fl" style="${gFlBg((oW/maxCount)*100, oHue)}"></div></div></div></div>`;
   }
+  // "Outras bandas com esse estilo" quando filtro de banda ativo (sem foco de gênero)
+  if (state.bands.size > 0 && sortedBuckets.length > 0) {
+    const _topRoot = sortedBuckets[0][0]; // gênero principal da banda filtrada
+    const _obCnt = new Map();
+    const _allTrk = rows(false, false, false);
+    for (const _t of _allTrk) {
+      if (_t.bands.some(b => state.bands.has(b))) continue;
+      if (!getTrackGenres(_t).some(([g]) => genreToRoot(g) === _topRoot)) continue;
+      const _b = _t.bands[0]; if (_b) _obCnt.set(_b, (_obCnt.get(_b)||0)+1);
+    }
+    const _topOB = [..._obCnt.entries()].sort((a,b)=>b[1]-a[1]).slice(0,8);
+    if (_topOB.length) {
+      html += `<div class="genres-also genres-other-bands"><p class="genres-also-hdr">Outras bandas com esse estilo</p>`;
+      _topOB.forEach(([b,n]) => { html += `<div class="genres-other-row" data-band="${esc(b)}"><span class="nm">${esc(capFirst(b))}</span><span class="vl">${n}</span></div>`; });
+      html += `</div>`;
+    }
+  }
   el.innerHTML = html;
+  el.querySelectorAll(".genres-other-row[data-band]").forEach(r => r.addEventListener("click", () => toggle("band", r.dataset.band)));
   $("#gen-hint").innerHTML = `${totalBuckets} categorias · ${totalGenres} gêneros · clique na categoria para ver os subgêneros${upd}`;
 }
 document.querySelector("#genres")?.addEventListener("click", e => {
@@ -3871,8 +3893,8 @@ function placePill(){ const on = tabs.find(t => t.getAttribute("aria-selected") 
 function showTab(id){
   // Salvar posição da aba atual antes de sair
   const prevIsInsights = !!document.querySelector('#insights.on');
-  if (prevIsInsights) _insightsScrollY = window.scrollY;
-  else if (id === "insights") _panelScrollY = window.scrollY;
+  if (prevIsInsights && id !== "insights") _insightsScrollY = window.scrollY;
+  else if (!prevIsInsights && id === "insights") _panelScrollY = window.scrollY;
   tabs.forEach(t => t.setAttribute("aria-selected", t.getAttribute("aria-controls") === id));
   document.querySelectorAll(".tabpanel").forEach(p => p.classList.toggle("on", p.id === id));
   placePill(); hideTip();
@@ -7843,7 +7865,7 @@ $("#dt-export").hidden = !STORE;
 $("#dt-export-pl").hidden = !STORE;
 $("#dt-update").hidden = !STORE || !BY_PLAYLIST.some(needsUpdate) && !genreTargets(BY_PLAYLIST.map(t => ({artist: t.artist, meta: t.m}))).length;
 const _syncIcon = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M13 8A5 5 0 1 1 8 3h3m0 0-2-2m2 2-2 2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-const _dtSync = $("#dt-sync"); if (_dtSync){ _dtSync.innerHTML = `${_syncIcon}<span>Sync Spotify</span>`; _dtSync.hidden = !STORE; }
+const _dtSync = $("#dt-sync"); if (_dtSync){ _dtSync.innerHTML = `${_syncIcon}<span>Verificar mudanças</span>`; _dtSync.hidden = !STORE; }
 $("#foot-src").textContent = STORE ? `Catálogo: ${faixas(NN)} · editado neste navegador · ${new Date(STORE.updated || Date.now()).toLocaleDateString("pt-BR")}` : `Catálogo: ${faixas(NN)} · lista fornecida · sem dados externos`;
 
 /* ---------------- boot ---------------- */
@@ -7953,6 +7975,11 @@ window.syncDoUpdate = function(newRows){
   obj.rows = newRows;
   if (writeStore(obj)){ setFlash('Playlist atualizada ✓'); location.reload(); }
   else toast('Erro ao salvar a atualização.');
+};
+window.syncLinkPlaylistId = function(id){
+  if (!id) return;
+  state.playlistSpId = id;
+  try { const s = JSON.parse(localStorage.getItem(LAST_PL_KEY)||'{}'); s.spotifyId = id; localStorage.setItem(LAST_PL_KEY, JSON.stringify(s)); } catch(e) {}
 };
 /* o aviso "esta playlist é só um exemplo" só vale pra quem ainda não mexeu em nada nos dados do exemplo:
    qualquer decisão guardada (álbuns, duplicadas, covers, versões, nomes juntados, sugestões recusadas) já conta como mexida */
