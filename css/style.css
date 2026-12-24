@@ -1554,7 +1554,6 @@ body.npm-page-open header.top{position:relative;z-index:960}
   .jgrid{grid-template-columns:minmax(0,1fr)}
 }
 @media (max-width: 480px){
-  .minis{grid-template-columns:minmax(0,1fr)}
   .kpi{min-height:0}
   .chart{min-height:400px}
   .chart .hint:not(.hint-btn){display:none}   /* o texto de ajuda some no celular, mas a fileira de controles do gráfico (hint-btn) continua */
@@ -2255,3 +2254,42 @@ a.mt-fase-chip:hover{opacity:1;background:hsla(0,0%,100%,.07)}
   .dtools > #np-dock-slot:not(:empty){flex:1 1 100%;min-width:0}
   #np-dock-slot #now-playing.np-docked{width:100%!important;max-width:none;min-width:0}
 }
+
+/* 5.11d — telas grandes: wrap 1480px em ≥1680px */
+@media (min-width: 1680px){
+  .wrap{max-width:1480px}
+}
+/* 5.11b — chart-filter-note: aviso discreto quando card ignora filtro ativo */
+.chart-filter-note{font:400 var(--fs-xs) var(--body);color:var(--ink-3);opacity:.7;padding:0 0 10px;border-bottom:1px solid var(--line-2);margin-bottom:12px}
+/* 5.11a — cov-few: lista grande de álbuns (≤3 álbuns ou só singles) */
+#filtered-list-card{min-height:0}
+#card-profile .chart{min-height:0}
+.cov-few{display:flex;flex-direction:column;gap:10px;padding:4px 0}
+.cov-few-row{display:flex;align-items:center;gap:14px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.03);border:1px solid var(--line-2);cursor:pointer;transition:background .2s,border-color .2s}
+.cov-few-row:hover,.cov-few-row:focus{background:hsla(var(--h),60%,67%,.07);border-color:var(--accent-fill);outline:none}
+.cov-few-row[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent-fill)}
+.cov-few-img{width:52px;height:52px;border-radius:8px;flex-shrink:0;background:var(--surface-2) var(--cov) center/cover no-repeat}
+.cov-few-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.cov-few-nm{font:600 var(--fs-md) var(--body);color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cov-few-art{font:400 var(--fs-sm) var(--body);color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cov-few-cnt{font:500 var(--fs-xs) var(--body);color:var(--accent-text)}
+/* 5.11a — fl-large-row: visão grande para 1–3 faixas filtradas */
+.fl-large-row{display:flex;align-items:center;gap:14px;padding:12px;border-radius:12px;background:rgba(255,255,255,.03);border:1px solid var(--line-2);transition:background .2s}
+.fl-large-row:hover{background:hsla(var(--h),60%,67%,.07)}
+.fl-large-cov{width:56px;height:56px;border-radius:8px;flex-shrink:0;background:var(--surface-2) var(--cov) center/cover no-repeat}
+.fl-large-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.fl-large-nm{font:700 var(--fs-md) var(--body);color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fl-large-sub{font:400 var(--fs-sm) var(--body);color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fl-large-alb{font:400 var(--fs-xs) var(--body);color:var(--ink-3);opacity:.7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fl-large-right{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0}
+.fl-large-pos{font:700 var(--fs-sm) var(--body);color:var(--accent-text)}
+.fl-large-dur{font:500 var(--fs-xs) var(--body);color:var(--ink-3);opacity:.65}
+.fl-grid .fl-large-row{width:100%;flex-basis:100%;box-sizing:border-box}
+/* 5.11a — genres-also: gêneros brutos quando filtro de banda/álbum ativo */
+.genres-also{margin-top:14px;padding-top:14px;border-top:1px solid var(--line-2)}
+.genres-also-hdr{font:700 var(--fs-xs) var(--body);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);margin:0 0 8px}
+.genres-also-row{display:flex;justify-content:space-between;align-items:center;padding:5px 0;cursor:pointer;border-radius:6px;transition:color .15s}
+.genres-also-row:hover .nm{color:var(--accent-text)}
+.genres-also-row .nm{font:500 var(--fs-sm) var(--body);color:var(--ink-2)}
+.genres-also-row .vl{font:600 var(--fs-sm) var(--body);color:var(--ink-3)}
+.genres-also-note{font:400 var(--fs-xs) var(--body);color:var(--ink-3);opacity:.55;margin:8px 0 0}

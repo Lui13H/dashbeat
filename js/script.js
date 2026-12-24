@@ -977,7 +977,7 @@ function yearTip(y){
   const top = albs.slice(0, 4);
   const rest = albs.length - top.length;
   return `<div class="eyebrow">${y === NI ? "Ano não identificado" : y}</div><div class="t">${R.length} faixa${R.length > 1 ? "s" : ""} · ${fmtLong(sum(R, r => r.sec))}</div>
-    <div class="k"><span>${(na => `${na} artista${na > 1 ? "s" : ""}`)(new Set(R.flatMap(bandsOfRow)).size)} · ${albs.length} álbu${albs.length > 1 ? "ns" : "m"}</span></div><hr>
+    <div class="k"><span>${(na => `${na} artista${na !== 1 ? "s" : ""}`)(new Set(R.flatMap(bandsOfRow)).size)} · ${albs.length} álbu${albs.length !== 1 ? "ns" : "m"}</span></div><hr>
     <div class="eyebrow">Principais álbuns e peso no ano</div>
     ${sbars(top.map(([a, c, art]) => [a + " — " + art, `${c} · ${pct(c, R.length, 0)}`, c / R.length]))}
     ${rest > 0 ? `<div class="k" style="margin-top:8px"><span>+ ${rest} outro${rest > 1 ? "s" : ""} álbu${rest > 1 ? "ns" : "m"}</span></div>` : ""}`;
@@ -1972,6 +1972,33 @@ function renderAlbumCoverage(){
     el.innerHTML = `<p class="cov-empty">${pending ? `Buscando ${pending} álbu${pending > 1 ? "ns" : "m"} na Apple Music…` : "Nenhum álbum com dados ainda."}</p>`;
     return;
   }
+  // Quando poucos álbuns (≤3) ou apenas singles: mostrar lista detalhada em vez de barras
+  const allAlbList = [...withPct.map(x => ({...x, isSingle: false})), ...singles.map(x => ({album: x.album, artist: x.artist, n: 1, tt: (ALBTOTS[albtotKey(x.artist, x.album)] || {}).tt || null, isSingle: true, title: x.title}))];
+  if (allAlbList.length <= 3 || !withPct.length) {
+    el.innerHTML = `<div class="cov-few">${allAlbList.map((x, i) => {
+      const pctTxt = x.tt ? `${x.n}/${x.tt} faixa${x.n > 1 ? 's' : ''}` : `${x.n} faixa${x.n > 1 ? 's' : ''}`;
+      const pctNum = x.tt ? Math.round(x.n / x.tt * 100) : null;
+      return `<div class="cov-few-row" data-album="${esc(x.album)}" tabindex="0" role="button" aria-pressed="${state.albums.has(x.album)}">
+        <div class="cov-few-img" data-covi="${i}"></div>
+        <div class="cov-few-info">
+          <span class="cov-few-nm">${esc(x.album)}</span>
+          <span class="cov-few-art">${esc(x.artist)}</span>
+          <span class="cov-few-cnt">${pctTxt}${pctNum !== null ? ` · ${pctNum}%` : ''}</span>
+        </div>
+      </div>`;
+    }).join('')}</div>`;
+    el.onclick = e => { const r = e.target.closest('.cov-few-row[data-album]'); if (!r) return; toggle('album', r.dataset.album); };
+    el.onkeydown = e => { if(e.key!=='Enter'&&e.key!==' ') return; e.preventDefault(); const r=e.target.closest('.cov-few-row[data-album]'); if(!r) return; toggle('album',r.dataset.album); };
+    allAlbList.forEach((x, i) => getCover(x.artist, x.album, url => {
+      if (!url) return;
+      const img = el.querySelector(`[data-covi="${i}"]`);
+      if (img) img.style.backgroundImage = `url("${url.replace(/"/g, '\\"')}")`;
+    }));
+    const covTools = document.querySelector("#card-albums > header > .card-tools");
+    const sb = covTools && covTools.querySelector("#cov-singles-btn"); if (sb) sb.hidden = true;
+    const hint = $("#alb-hint"); if (hint) hint.textContent = `${allAlbList.length} álbu${allAlbList.length !== 1 ? 'ns' : 'm'} no recorte`;
+    return;
+  }
   const bars = withPct.map((x, i) => {
     const pctNum = Math.round(x.pctVal * 100);
     const fillPct = Math.max(2, Math.round(x.pctVal * 100));
@@ -2011,7 +2038,7 @@ function renderAlbumCoverage(){
       sb.hidden = true;
     }
   }
-  const hint = $("#alb-hint"); if (hint) hint.textContent = `${withPct.length} álbu${withPct.length > 1 ? "ns" : "m"} · do mais completo para o menos${singles.length ? ` · ${singles.length} com 1 faixa` : ""}`;
+  const hint = $("#alb-hint"); if (hint) hint.textContent = `${withPct.length} álbu${withPct.length !== 1 ? "ns" : "m"} · do mais completo para o menos${singles.length ? ` · ${singles.length} com 1 faixa` : ""}`;
   withPct.forEach((x, i) => {
     getCover(x.artist, x.album, url => {
       if (!url) return;
@@ -2067,7 +2094,7 @@ function renderAlbums(){
     isFav: album => isFavAlbum(album)});
   $("#alb-title").textContent = byDur ? "Duração por álbum" : "Músicas por álbum";
   const what = byDur ? "Tempo total somado das faixas" : "Quantidade de faixas de cada álbum";
-  $("#alb-hint").textContent = `${what} · ` + (state.bands.size ? `${items.length} álbu${items.length > 1 ? "ns" : "m"} no recorte` : `${items.length} álbuns`) + " · clique para filtrar";
+  $("#alb-hint").textContent = `${what} · ` + (state.bands.size ? `${items.length} álbu${items.length !== 1 ? "ns" : "m"} no recorte` : `${items.length} álbuns`) + " · clique para filtrar";
   $("#alb-mode").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.m === albMode)));
 }
 $("#alb-mode").addEventListener("click", e => {
@@ -2133,7 +2160,14 @@ function genreTip(g){
     <hr><div class="eyebrow">Artistas · faixas com este gênero</div>
     ${arts.slice(0, 5).map(([a, n]) => `<div class="k"><span>${esc(a)}</span><b>${n}</b></div>`).join("")}${arts.length > 5 ? `<div class="k"><span>+ ${arts.length - 5} artistas</span></div>` : ""}`;
 }
+function _setCardFilterNote(cardId, text){
+  const card = document.getElementById(cardId); if (!card) return;
+  let el = card.querySelector('.chart-filter-note');
+  if (text && !el){ el = document.createElement('p'); el.className = 'chart-filter-note'; card.querySelector('.body').prepend(el); }
+  if (el){ el.textContent = text; el.hidden = !text; }
+}
 function renderDecades(){
+  _setCardFilterNote('card-decades', state.bands.size > 0 ? 'Considera a playlist inteira — ignora o filtro de banda.' : '');
   const allR = rows(false, true, true, true, false, true);
   const box = $("#decades"); if (!box) return;
   if (!allR.length){ box.innerHTML = '<p class="none">Sem dados</p>'; return; }
@@ -2590,9 +2624,26 @@ function renderGenres(){
         <button class="hrt-btn${isFavGenre(s.k) ? " on" : ""}" type="button" data-fav-genre="${esc(s.k)}" aria-label="Favoritar ${esc(gLabel)}">${isFavGenre(s.k) ? "♥" : "♡"}</button>
         <div class="tr"><div class="fl" style="${gFlBg((s.value/maxCount)*100, s.hue)}"></div></div></div></div>`;
     });
+    // "Também aparece como": quando filtro de banda/álbum ativo e poucas categorias, mostrar gêneros brutos
+    const bandAlbFilter = state.bands.size + state.albums.size > 0;
+    if (bandAlbFilter) {
+      const rawCounts = new Map();
+      for (const t of base) {
+        const seen = new Set();
+        for (const [g] of getTrackGenres(t)){ if (!seen.has(g)){ seen.add(g); rawCounts.set(g, (rawCounts.get(g) || 0) + 1); } }
+      }
+      const knownKeys = new Set(flatSubs.map(s => s.k));
+      const extra = [...rawCounts.entries()].filter(([g]) => !knownKeys.has(g) && rawCounts.get(g) > 0).sort((a, b) => b[1] - a[1]);
+      if (extra.length) {
+        html += `<div class="genres-also"><p class="genres-also-hdr">Também aparece como</p>`;
+        extra.forEach(([g, n]) => { html += `<div class="genres-also-row" data-genre="${esc(g)}"><span class="nm">${esc(capFirst(g))}</span><span class="vl">${n}</span></div>`; });
+        html += `<p class="genres-also-note">Uma faixa pode ter vários gêneros.</p></div>`;
+      }
+    }
     el.innerHTML = html;
     el.querySelectorAll(".row[data-genre]").forEach(r => bindTip(r, () => genreTip(r.dataset.genre)));
-    $("#gen-hint").innerHTML = `${flatSubs.length} subgêneros${upd}`;
+    el.querySelectorAll(".genres-also-row[data-genre]").forEach(r => r.addEventListener("click", () => toggle("genre", r.dataset.genre)));
+    $("#gen-hint").innerHTML = `${flatSubs.length} subgênero${flatSubs.length !== 1 ? 's' : ''}${upd}`;
     return;
   }
 
@@ -2725,6 +2776,7 @@ function _dnaSvg(R, h, hChart, title, color = null){
   return `<div class="dna-panel"><div class="dna-title" ${titleStyle}>${esc(title)}</div><svg viewBox="0 0 230 208" xmlns="http://www.w3.org/2000/svg" class="dna-svg" role="img" aria-label="DNA – ${esc(title)}">${rings}${axes}${fill}${dots}${lbls}</svg></div>`;
 }
 function renderDNA(){
+  _setCardFilterNote('card-dna', state.bands.size + state.albums.size + state.genres.size + state.tags.size > 0 ? 'Considera a playlist inteira — ignora filtros de banda, álbum, gênero e etiqueta.' : '');
   const R = rows(false, false, false, true, false, false);
   const el = $('#dna-wrap'); if (!el) return;
   const h = +(getComputedStyle(document.documentElement).getPropertyValue('--h').trim()) || 153;
@@ -2762,7 +2814,7 @@ function profStack(title, big, segs, total){
 function renderProfile(R){
   const M = R.filter(hasMeta), el = $("#profile");
   const missing = STORE ? R.filter(t => !t.m).length : 0;
-  $("#prof-hint").innerHTML = M.length ? `${M.length === R.length ? `todas as ${faixas(M.length)}` : `${nf(M.length)} de ${faixas(R.length)}`} com esses dados${missing ? ` · <button type="button" class="lnk" data-upd style="padding:0">completar ${missing}</button>` : ""}` : "";
+  $("#prof-hint").innerHTML = M.length ? `${M.length === R.length ? (M.length === 1 ? 'a única faixa' : `todas as ${faixas(M.length)}`) : `${nf(M.length)} de ${faixas(R.length)}`} com esses dados${missing ? ` · <button type="button" class="lnk" data-upd style="padding:0">completar ${missing}</button>` : ""}` : "";
   let html = "";
 
   // --- duração (t.sec sempre disponível) ---
@@ -2862,6 +2914,8 @@ function renderFilteredList(R){
     const yb = b.year !== NI && b.year ? +b.year : (flSort === 'asc' ? 9999 : -1);
     return flSort === 'asc' ? ya - yb : yb - ya;
   }) : R;
+  const useLarge = R.length <= 3;
+  card.classList.toggle('fl-large', useLarge);
   body.innerHTML = sortedR.map(t => {
     const fav = isFavTrack(t);
     const ge = t.gai || t.ge;
@@ -2871,12 +2925,17 @@ function renderFilteredList(R){
           : ge.map(g=>`<span class="fl-genre-chip">${esc(g)}</span>`).join('')
         }</div>`
       : `<div class="fl-genre-row"><button class="fl-classify-btn" data-n="${t.n}" type="button">✦ Classificar</button></div>`;
+    if (useLarge){
+      const year = t.date ? t.date.slice(0, 4) : '';
+      return `<div class="fl-large-row"><div class="fl-large-cov"></div><div class="fl-large-info"><span class="fl-large-nm">${esc(t.title)}</span><span class="fl-large-sub">${esc(t.artist)}</span><span class="fl-large-alb">${esc(t.album)}${year ? ` · ${year}` : ''}</span>${genreRow}</div><div class="fl-large-right"><span class="fl-large-pos">#${tPos(t)}</span><span class="fl-large-dur">${fmtDur(t.sec)}</span><button class="hrt-btn dec-tl-hrt fv-hrt${fav ? ' on' : ''}" data-n="${t.n}" aria-pressed="${fav}" aria-label="Favoritar ${esc(t.title)}">${fav ? '♥' : '♡'}</button></div></div>`;
+    }
     return `<div class="dec-tl-row fl-row" style="flex:0 0 ${tW};width:${tW}"><div class="dec-tl-cov"></div><div class="dec-tl-info"><span class="dec-tl-nm">${esc(t.title)}</span><span class="dec-tl-sub">${esc(t.album)} · ${esc(t.artist)}</span>${genreRow}</div><span class="dec-tl-dur">${fmtDur(t.sec)}</span><button class="hrt-btn dec-tl-hrt fv-hrt${fav ? ' on' : ''}" data-n="${t.n}" aria-pressed="${fav}" aria-label="Favoritar ${esc(t.title)}">${fav ? '♥' : '♡'}</button></div>`;
   }).join('');
   $("#filtered-list-hint").textContent = `${faixas(R.length)} no filtro atual`;
   if (IS.artMap) {
     const covEls = new Map();
-    body.querySelectorAll('.dec-tl-cov').forEach((el, i) => {
+    const covSel = useLarge ? '.fl-large-cov' : '.dec-tl-cov';
+    body.querySelectorAll(covSel).forEach((el, i) => {
       const t = sortedR[i]; if (!t || !t.album || t.album === NI || t.ty === 'single') return;
       const key = splitArtistsRaw(t.artist)[0] + '|' + t.album;
       if (!covEls.has(key)) covEls.set(key, []);
@@ -3796,7 +3855,11 @@ function showTab(id){
   dispatchEvent(new Event("fx:refresh"));
 }
 tabs.forEach(t => t.addEventListener("click", () => showTab(t.getAttribute("aria-controls"))));
-addEventListener("hashchange", () => showTab(location.hash === "#insights" ? "insights" : "painel"));
+addEventListener("hashchange", () => {
+  const h = location.hash;
+  if (h === '#ouvindo-agora' || h === '#meu-top' || h === '#tiers') return;
+  showTab(h === "#insights" ? "insights" : "painel");
+});
 window.setTabScroll = y => { _panelScrollY = y; };
 
 /* ================= INSIGHTS ENGINE =================

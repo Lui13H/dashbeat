@@ -594,6 +594,50 @@ Ao fim da fase 1, faça os itens 1 e 2 e confira se a troca de tema funciona. Ao
   query ficar vazia.
   Arquivo: js/script.js
 
+## FASE 5.11a (commit local — itens 1-4 de espacos vazios + plural)
+
+- [x] 1: Cobertura por album vazia (#card-albums). Com banda de 1 faixa, lista de albuns
+  ficava vazia (cards nao apareciam). Correcao: quando total <= 3 albums ou so singles,
+  renderizar lista grande (.cov-few) com imagem 52px, nome, artista e contagem de faixas.
+  Arquivo: js/script.js, css/style.css
+
+- [x] 2: Musicas no filtro atual (#filtered-list-card). Com 1-3 faixas, card ficava com
+  620px de altura quase vazia. Correcao: modo fl-large (.fl-large-row) para <= 3 faixas,
+  removendo min-height do card. Arquivo: js/script.js, css/style.css
+
+- [x] 3: Generos (#card-genres). Com filtro de banda/album e poucas categorias, adicionar
+  secao "Tambem aparece como" listando generos brutos das faixas do recorte.
+  Arquivo: js/script.js, css/style.css
+
+- [x] 4: Como sao as faixas (#card-profile). Remover min-height do card via CSS override.
+  Arquivo: css/style.css
+
+- [x] plural: "0 album" -> "0 albuns"; "1 artistas" -> "1 artista"; "todas as 1 faixa"
+  -> "a unica faixa". Arquivo: js/script.js
+
+## FASE 5.11b (commit local — itens 6 e 7)
+
+- [x] 6: DNA e Decadas ignoram filtros. Aviso ".chart-filter-note" inserido dinamicamente
+  no .body do card quando ha filtro ativo que o card ignora.
+  DNA ignora: banda, album, genero, etiqueta. Decadas ignora: banda.
+  Helper _setCardFilterNote() adicionado antes de renderDecades.
+  Arquivo: js/script.js, css/style.css
+
+- [x] 7: KPIs celular colapsavam para 1 coluna em <=480px. Removida regra
+  .minis{grid-template-columns:1fr} do bloco max-width:480px. Manteve 2x2.
+  Arquivo: css/style.css
+
+## FASE 5.11d (commit local — itens 9 e 10)
+
+- [x] 9: Telas largas. max-width 1480px em telas >=1680px via media query.
+  Arquivo: css/style.css
+
+- [x] 10: hashchange ignorava hashes de overlay (#ouvindo-agora, #meu-top, #tiers),
+  causando showTab("painel") e scroll errado ao ABRIR npm/meustop/tiers.
+  Fix: hashchange listener agora ignora esses hashes.
+  Tiers: setTabScroll(window.scrollY) antes do pushState para salvar posicao.
+  Arquivo: js/script.js, js/tiers.js
+
 ## FASE 5.10 (commit local — itens A e B)
 
 - [x] A: Pagina pula ao fechar Minhas Playlists e Historico.

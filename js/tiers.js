@@ -621,6 +621,7 @@ function openTiers(){
   _md={q:sel=>pg.querySelector(sel), m:pg};
 
   /* show */
+  if(typeof window.setTabScroll==='function') window.setTabScroll(window.scrollY);
   if(location.hash!=='#tiers') history.pushState({tiersOpen:true},'','#tiers');
   document.body.classList.add('ti-pg-open');
   pg.hidden=false;
