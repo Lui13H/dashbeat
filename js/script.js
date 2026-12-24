@@ -2606,6 +2606,7 @@ function renderGenres(){
       el.innerHTML = html;
       el.querySelectorAll(".genre-sub[data-genre]").forEach(r => bindTip(r, () => genreTip(r.dataset.genre)));
       $("#gen-hint").innerHTML = `${totalBuckets} categorias · ${totalGenres} gêneros · clique na categoria para fechar${upd}`;
+      if (genericOnly > 0) { const _h = $("#gen-hint"); if (_h) { const _p = document.createElement('p'); _p.className = 'genres-generic-note'; _p.innerHTML = `${genericOnly} ${genericOnly===1?'faixa tem':'faixas têm'} só gênero genérico — <button type="button" class="lnk" data-upd style="padding:0">refinar com IA</button>`; _h.appendChild(_p); } }
       return;
     }
   }
@@ -2655,18 +2656,23 @@ function renderGenres(){
         extra.forEach(([g, n]) => { const w=Math.round(n/extraMax*100); html += `<div class="genres-also-row" data-genre="${esc(g)}"><span class="nm">${esc(capFirst(g))}</span><span class="vl">${n}</span><div class="tr"><div class="fl" style="${gFlBg(w)}"></div></div></div>`; });
         html += `<p class="genres-also-note">Uma faixa pode ter vários gêneros.</p></div>`;
       }
-      if (focusKey && focusKey !== '__outros__') {
+      // "Outras bandas com esse estilo": quando focusKey (bucket expandido) ou band filter ativo
+      const _bandRoot = (focusKey && focusKey !== '__outros__') ? focusKey
+        : (state.bands.size > 0 && flatSubs.length > 0 ? (genreToRoot(flatSubs[0].k) || flatSubs[0].k.toLowerCase()) : null);
+      if (_bandRoot) {
+        const isGenericRoot = GENRE_ROOT_RULES.some(([r]) => r === _bandRoot);
         const _allWithG = rows(false, false, false);
         const _otherBandCnt = new Map();
         for (const _t of _allWithG) {
           if (_t.bands.some(b => state.bands.has(b))) continue;
-          if (!getTrackGenres(_t).some(([g]) => genreToRoot(g) === focusKey)) continue;
+          if (!getTrackGenres(_t).some(([g]) => genreToRoot(g) === _bandRoot)) continue;
           const _b = _t.bands[0]; if (_b) _otherBandCnt.set(_b, (_otherBandCnt.get(_b)||0)+1);
         }
-        const _topBands = [..._otherBandCnt.entries()].sort((a,b)=>b[1]-a[1]).slice(0,8);
+        const _topBands = [..._otherBandCnt.entries()].sort((a,b)=>b[1]-a[1]).slice(0,5);
         if (_topBands.length) {
           html += `<div class="genres-also genres-other-bands"><p class="genres-also-hdr">Outras bandas com esse estilo</p>`;
           _topBands.forEach(([b,n]) => { html += `<div class="genres-other-row" data-band="${esc(b)}"><span class="nm">${esc(capFirst(b))}</span><span class="vl">${n}</span></div>`; });
+          if (isGenericRoot) html += `<p class="genres-also-note">Gênero amplo ("${capFirst(_bandRoot)}") — pode incluir estilos diferentes.</p>`;
           html += `</div>`;
         }
       }
@@ -2676,6 +2682,7 @@ function renderGenres(){
     el.querySelectorAll(".genres-also-row[data-genre]").forEach(r => r.addEventListener("click", () => toggle("genre", r.dataset.genre)));
     el.querySelectorAll(".genres-other-row[data-band]").forEach(r => r.addEventListener("click", () => toggle("band", r.dataset.band)));
     $("#gen-hint").innerHTML = `${flatSubs.length} subgênero${flatSubs.length !== 1 ? 's' : ''}${upd}`;
+    if (genericOnly > 0) { const _h = $("#gen-hint"); if (_h) { const _p = document.createElement('p'); _p.className = 'genres-generic-note'; _p.innerHTML = `${genericOnly} ${genericOnly===1?'faixa tem':'faixas têm'} só gênero genérico — <button type="button" class="lnk" data-upd style="padding:0">refinar com IA</button>`; _h.appendChild(_p); } }
     return;
   }
 
@@ -2735,12 +2742,7 @@ function renderGenres(){
   el.innerHTML = html;
   el.querySelectorAll(".genres-other-row[data-band]").forEach(r => r.addEventListener("click", () => toggle("band", r.dataset.band)));
   $("#gen-hint").innerHTML = `${totalBuckets} categorias · ${totalGenres} gêneros · clique na categoria para ver os subgêneros${upd}`;
-  if (genericOnly > 0) {
-    const p = document.createElement('p');
-    p.className = 'genres-generic-note';
-    p.innerHTML = `${genericOnly} ${genericOnly === 1 ? 'faixa tem' : 'faixas têm'} só gênero genérico (como "metal" ou "rock") — <button type="button" class="lnk" data-upd style="padding:0">refinar com IA</button>`;
-    el.appendChild(p);
-  }
+  if (genericOnly > 0) { const _gh = $("#gen-hint"); if (_gh) { const _p = document.createElement('p'); _p.className = 'genres-generic-note'; _p.innerHTML = `${genericOnly} ${genericOnly === 1 ? 'faixa tem' : 'faixas têm'} só gênero genérico (como "metal" ou "rock") — <button type="button" class="lnk" data-upd style="padding:0">refinar com IA</button>`; _gh.appendChild(_p); } }
 }
 document.querySelector("#genres")?.addEventListener("click", e => {
   const hrtBtn = e.target.closest(".hrt-btn[data-fav-genre]");

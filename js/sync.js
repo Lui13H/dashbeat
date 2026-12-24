@@ -174,11 +174,31 @@
 
     const body = buildDiffBody(diff);
 
+    // Trava C: detectar remoção em massa (>20%)
+    var localRows = window._syncRows || [];
+    var massRemoval = isMassRemoval(diff, localRows);
+    var removedPct = localRows.length ? Math.round(diff.removed.length / localRows.length * 100) : 0;
+
     const foot = document.createElement('div');
-    foot.style.cssText = 'display:flex;justify-content:flex-end;gap:8px;';
+    foot.style.cssText = 'display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;';
+
+    var warnEl = null;
+    if (massRemoval) {
+      warnEl = document.createElement('p');
+      warnEl.style.cssText = 'width:100%;margin:0 0 8px;font-size:var(--fs-xs);color:#e17055;font-weight:600';
+      warnEl.textContent = '⚠ ' + removedPct + '% das faixas locais estão como "saídas". Confirme antes de atualizar.';
+      foot.appendChild(warnEl);
+    }
+
     const btnUpdate = document.createElement('button');
-    btnUpdate.textContent = 'Atualizar painel';
-    btnUpdate.style.cssText = 'border:0;cursor:pointer;font:600 var(--fs-sm) var(--body);border-radius:8px;padding:8px 16px;background:var(--accent-fill);color:#fff;';
+    var confirmed = !massRemoval; // já confirmado se não há remoção em massa
+    if (massRemoval) {
+      btnUpdate.textContent = 'Confirmar remoção de ' + diff.removed.length + ' faixas';
+      btnUpdate.style.cssText = 'border:0;cursor:pointer;font:600 var(--fs-sm) var(--body);border-radius:8px;padding:8px 16px;background:#c0392b;color:#fff;';
+    } else {
+      btnUpdate.textContent = 'Atualizar painel';
+      btnUpdate.style.cssText = 'border:0;cursor:pointer;font:600 var(--fs-sm) var(--body);border-radius:8px;padding:8px 16px;background:var(--accent-fill);color:#fff;';
+    }
     const btnClose = document.createElement('button');
     btnClose.textContent = 'Fechar';
     btnClose.style.cssText = 'border:1px solid var(--line-2);cursor:pointer;font:600 var(--fs-sm) var(--body);border-radius:8px;padding:8px 14px;background:none;color:var(--ink-3);';
@@ -194,19 +214,48 @@
 
     btnClose.addEventListener('click', function () { md.close(); });
     btnUpdate.addEventListener('click', function () {
+      if (!confirmed) {
+        // segundo clique confirma
+        confirmed = true;
+        btnUpdate.textContent = 'Sim, remover ' + diff.removed.length + ' faixas';
+        btnUpdate.style.background = '#922b21';
+        if (warnEl) warnEl.textContent = 'Clique novamente para confirmar definitivamente.';
+        return;
+      }
       md.close();
-      doUpdate(diff);
+      doUpdate(diff, massRemoval);
     });
   }
 
   /* ── atualização ── */
 
-  function doUpdate(diff) {
-    // Salvar cópia para desfazer usando window._syncRows
-    const undoData = JSON.stringify(window._syncRows || []);
-    localStorage.setItem('sync:undo', undoData);
+  function doUpdate(diff, forceConfirmed) {
+    // Trava D: re-verificar por dentro antes de gravar
+    if (!diff.spotifyRows || !diff.spotifyRows.length) {
+      showToast('Erro: lista de faixas vazia. Nada foi alterado.');
+      return;
+    }
+    var localRows = window._syncRows || [];
+    if (!forceConfirmed && isMassRemoval(diff, localRows)) {
+      showToast('Cancelado: mais de 20% das faixas seriam removidas. Use o botão com confirmação explícita.');
+      return;
+    }
 
-    // Chamar syncDoUpdate se o coordenador a implementou
+    // Trava E: salvar cópia e verificar que foi salva
+    var undoData = JSON.stringify(localRows);
+    try {
+      localStorage.setItem('sync:undo', undoData);
+      var verify = localStorage.getItem('sync:undo');
+      if (!verify || verify.length < 2) throw new Error('verificação do backup falhou');
+    } catch (e) {
+      console.error('[sync] backup falhou:', e);
+      showToast('Não foi possível salvar a cópia de segurança (armazenamento cheio?). Atualização cancelada.');
+      return;
+    }
+
+    // Registrar também no histórico permanente (não expira)
+    try { localStorage.setItem('sync:undo-persist', undoData); } catch(e) {}
+
     if (typeof window.syncDoUpdate === 'function') {
       try {
         window.syncDoUpdate(diff.spotifyRows);
@@ -216,8 +265,7 @@
         return;
       }
     } else {
-      // Sem syncDoUpdate disponível — avisar e não alterar nada
-      console.warn('[sync] window.syncDoUpdate não está disponível. Atualização não aplicada.');
+      console.warn('[sync] window.syncDoUpdate não está disponível.');
       showToast('Atualização pendente: syncDoUpdate não implementado ainda.');
       return;
     }
@@ -298,9 +346,14 @@
 
   /* ── busca de faixas no Spotify (paginada) ── */
 
+  /* Usa a mesma lógica de spotifyFetchPlaylistTracks em script.js:
+     o endpoint /items retorna a faixa em item.item (formato novo) ou item.track (legado);
+     ambos os campos devem ser pedidos via ?fields= e tentados nessa ordem. */
   async function fetchAllSpotifyTracks(token, playlistId) {
     const tracks = [];
-    let url = `https://api.spotify.com/v1/playlists/${encodeURIComponent(playlistId)}/items?limit=100&fields=next,items(track(id,name,artists(name),album(name,release_date),duration_ms))`;
+    let skippedCount = 0;
+    let expectedTotal = null;
+    let url = `https://api.spotify.com/v1/playlists/${encodeURIComponent(playlistId)}/items?limit=100&fields=total,next,items(item(id,name,artists(name),album(name,release_date),duration_ms,is_local),track(id,name,artists(name),album(name,release_date),duration_ms,is_local))`;
 
     while (url) {
       const resp = await fetch(url, {
@@ -319,16 +372,23 @@
       }
 
       const data = await resp.json();
-      const items = data.items || [];
-      for (const item of items) {
-        if (item && item.track && item.track.id) {
-          tracks.push(item.track);
-        }
+      if (expectedTotal === null && typeof data.total === 'number') expectedTotal = data.total;
+      for (const item of (data.items || [])) {
+        const t = item ? (item.item || item.track) : null;
+        if (!t || t.is_local || !t.id) { skippedCount++; continue; }
+        tracks.push(t);
       }
       url = data.next || null;
     }
 
-    return tracks;
+    return { tracks, expectedTotal, skippedCount };
+  }
+
+  /* ── travas de segurança ── */
+
+  function isMassRemoval(diff, localRows) {
+    if (!localRows || !localRows.length) return false;
+    return diff.removed.length / localRows.length > 0.2;
   }
 
   /* ── comparação ── */
@@ -633,11 +693,29 @@
 
     if (!isAuto) showToast('Verificando playlist no Spotify…');
 
-    var spTracks;
+    var fetchResult;
     try {
-      spTracks = await fetchAllSpotifyTracks(token, playlistId);
+      fetchResult = await fetchAllSpotifyTracks(token, playlistId);
     } catch (e) {
       showToast(e.message || 'Erro ao buscar a playlist no Spotify.');
+      return;
+    }
+
+    var spTracks = fetchResult.tracks;
+    var expectedTotal = fetchResult.expectedTotal;
+    var skippedCount = fetchResult.skippedCount;
+
+    // Trava B: lista vazia
+    if (!spTracks.length && (expectedTotal === null || expectedTotal > 0)) {
+      showToast('Não consegui ler nenhuma faixa da playlist. Nada foi alterado.');
+      return;
+    }
+
+    // Trava A: total não bate (página faltando ou resposta incompleta)
+    if (typeof expectedTotal === 'number' && spTracks.length + skippedCount < expectedTotal) {
+      var got = spTracks.length + skippedCount, exp = expectedTotal;
+      console.warn('[sync] total incompleto: lido ' + got + ', esperado ' + exp);
+      showToast('Não consegui ler a playlist inteira (' + got + '/' + exp + '). Nada foi alterado.');
       return;
     }
 
@@ -677,12 +755,28 @@
     setTimeout(trySyncAutoCheck, 2000);
   });
 
-  // Registrar handler do botão #dt-sync (adicionado pelo coordenador em Ferramentas)
+  // Registrar handlers dos botões em Ferramentas
   document.addEventListener('DOMContentLoaded', function () {
     var btn = document.getElementById('dt-sync');
-    if (btn) {
-      btn.addEventListener('click', function () {
-        syncCheck(false);
+    if (btn) btn.addEventListener('click', function () { syncCheck(false); });
+
+    var btnRestore = document.getElementById('dt-sync-restore');
+    if (btnRestore) {
+      btnRestore.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg><span>Restaurar cópia anterior</span>';
+      btnRestore.addEventListener('click', function () {
+        var raw = localStorage.getItem('sync:undo-persist') || localStorage.getItem('sync:undo');
+        if (!raw) { showToast('Nenhuma cópia anterior encontrada.'); return; }
+        var saved;
+        try { saved = JSON.parse(raw); } catch(e) { showToast('Cópia anterior corrompida.'); return; }
+        if (!Array.isArray(saved) || !saved.length) { showToast('Cópia anterior vazia.'); return; }
+        if (typeof window.syncDoUpdate !== 'function') { showToast('syncDoUpdate não disponível.'); return; }
+        var rows = saved.map(function (t) {
+          var row = [t.n, t.title, t.artist, t.album, t.sec || 0, t.date];
+          if (t.m) row.push(t.m);
+          return row;
+        });
+        try { window.syncDoUpdate(rows); showToast('Playlist restaurada da cópia anterior ✓'); }
+        catch(e) { showToast('Erro ao restaurar: ' + (e.message || e)); }
       });
     }
   });

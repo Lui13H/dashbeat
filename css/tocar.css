@@ -85,3 +85,11 @@
     padding: 9px 10px;
   }
 }
+
+@media (max-width: 390px) {
+  /* cabeçalho "Músicas no filtro atual": permite quebra de linha para evitar overflow em 320-390px */
+  #filtered-list-card header > div:last-child {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+}

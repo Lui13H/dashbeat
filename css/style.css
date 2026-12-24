@@ -1186,9 +1186,8 @@ body.npm-page-open header.top{position:relative;z-index:960}
 .dna-n{display:block;font:400 var(--fs-xs) var(--body);color:var(--ink-3);margin-top:1px}
 .dna-svg{width:100%;height:auto;display:block;overflow:visible}
 /* card de gêneros: metade do grid (par com décadas) */
+/* genre-wide: scroll interno ≤900px; estica com DNA ≥901px */
 .genre-wide{min-height:0}
-.genre-wide .body{display:flex;flex-direction:column}
-.genre-wide .body>.genres{flex:1;min-height:0;overflow-y:auto}
 .genre-wide .genres{columns:1;column-gap:20px}
 /* card de décadas */
 #card-decades{max-height:65vh}
@@ -2331,7 +2330,16 @@ a.mt-fase-chip:hover{opacity:1;background:hsla(0,0%,100%,.07)}
   #card-albums.cov-has-few{min-height:0}
   #card-albums.cov-has-few .cov-body{position:static;inset:auto}
 }
-/* genres: sobrescrever min-height da media query 480px que fica após .genre-wide{min-height:0} */
+/* genres: ≤900px empilhado: static height + max-height scroll; ≥901px estica com DNA */
+@media(max-width:900px){
+  .genre-wide .body{position:static;flex:none;height:auto}
+  .genre-wide .body>.genres{max-height:360px;overflow-y:auto;scrollbar-width:thin}
+}
+@media(min-width:901px){
+  .genre-wide .body{display:flex;flex-direction:column}
+  .genre-wide .body>.genres{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin}
+}
+/* sobrescreve .chart{min-height:400px} de ≤480px */
 @media(max-width:480px){
   .genre-wide{min-height:0}
 }

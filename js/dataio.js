@@ -12,6 +12,7 @@
     genres_mb:       'catalogo-musical:genres-mb',
     genres_tadb:     'catalogo-musical:genres-tadb',
     genres_deezer:   'catalogo-musical:genres-deezer',
+    genres_gemini:   'catalogo-musical:gemini-genres',
     tags:            'catalogo-musical:tags',
     tiers_musicas:   'catalogo-musical:tiers-musicas',
     tiers_albuns:    'catalogo-musical:tiers-albuns',
@@ -46,6 +47,7 @@
     var genresMb  = readKey(KEYS.genres_mb)        || {};
     var genresDb  = readKey(KEYS.genres_tadb)      || {};
     var genresDz  = readKey(KEYS.genres_deezer)    || {};
+    var genresGem = readKey(KEYS.genres_gemini)    || {};
     var tags      = readKey(KEYS.tags)             || {musicas:{},bandas:{},albuns:{},generos:{}};
     var tiersM    = readKey(KEYS.tiers_musicas);
     var tiersA    = readKey(KEYS.tiers_albuns);
@@ -63,6 +65,7 @@
         mb:      genresMb,
         tadb:    genresDb,
         deezer:  genresDz,
+        gemini:  genresGem,
       },
       tags: tags,
     };
@@ -82,6 +85,7 @@
   function stats(obj) {
     var s = {
       genreArtists: 0,
+      genreTracks:  0,
       favMusicas:   0, favBandas: 0, favAlbuns: 0,
       taggedMusicas: 0, taggedBandas: 0,
       tierItems:    0,
@@ -91,10 +95,14 @@
     if (obj.genres) {
       var seen = new Set();
       for (var src in obj.genres) {
+        if (src === 'gemini') continue;
         var g = obj.genres[src];
         if (g && typeof g === 'object') for (var k in g) seen.add(k);
       }
       s.genreArtists = seen.size;
+      if (obj.genres.gemini && typeof obj.genres.gemini === 'object') {
+        s.genreTracks = Object.keys(obj.genres.gemini).length;
+      }
     }
     if (obj.tags) {
       for (var id in (obj.tags.musicas || {})) {
@@ -123,13 +131,14 @@
 
   function statsLines(s) {
     var lines = [];
-    if (s.genreArtists)   lines.push(s.genreArtists + ' artista' + (s.genreArtists !== 1 ? 's' : '') + ' com gênero classificado');
+    if (s.genreTracks)    lines.push(s.genreTracks   + (s.genreTracks  !== 1 ? ' músicas com gênero detalhado (IA)' : ' música com gênero detalhado (IA)'));
+    if (s.genreArtists)   lines.push(s.genreArtists  + ' artista' + (s.genreArtists !== 1 ? 's' : '') + ' com gênero');
     if (s.favMusicas)     lines.push(s.favMusicas    + ' música'  + (s.favMusicas  !== 1 ? 's' : '') + ' favorita' + (s.favMusicas !== 1 ? 's' : ''));
     if (s.favBandas)      lines.push(s.favBandas     + ' banda'   + (s.favBandas   !== 1 ? 's' : '') + ' favorita' + (s.favBandas  !== 1 ? 's' : ''));
     if (s.favAlbuns)      lines.push(s.favAlbuns     + ' álbum'   + (s.favAlbuns   !== 1 ? 'ns' : '') + ' favorito' + (s.favAlbuns  !== 1 ? 's' : ''));
     if (s.taggedMusicas)  lines.push(s.taggedMusicas + ' música'  + (s.taggedMusicas !== 1 ? 's' : '') + ' com etiqueta');
     if (s.taggedBandas)   lines.push(s.taggedBandas  + ' banda'   + (s.taggedBandas  !== 1 ? 's' : '') + ' com etiqueta');
-    if (s.tierItems)      lines.push(s.tierItems     + ' item'    + (s.tierItems     !== 1 ? 'ns' : '') + ' em tiers');
+    if (s.tierItems)      lines.push(s.tierItems     + (s.tierItems !== 1 ? ' itens' : ' item') + ' em tiers');
     if (s.hasTheme)       lines.push('cor do site personalizada');
     if (s.hasAliases)     lines.push('ajustes de artistas (apelidos)');
     return lines;
@@ -262,6 +271,13 @@
         for (var k in inc) cur[k] = inc[k];
         writeKey(srcs[src], cur);
       }
+      /* gênero detalhado por música (IA): não sobrescreve entrada local já existente */
+      if (obj.genres.gemini && typeof obj.genres.gemini === 'object') {
+        var curGem = readKey(KEYS.genres_gemini) || {};
+        var incGem = obj.genres.gemini;
+        for (var gk in incGem) { if (!curGem[gk]) curGem[gk] = incGem[gk]; }
+        writeKey(KEYS.genres_gemini, curGem);
+      }
     }
 
     if (opts.tags && obj.tags && typeof obj.tags === 'object') {
@@ -354,7 +370,7 @@
       return wrap;
     }
 
-    var hasGenres = !!(obj.genres && (s.genreArtists > 0));
+    var hasGenres = !!(obj.genres && (s.genreArtists > 0 || s.genreTracks > 0));
     var hasTags   = !!(obj.tags && (s.favMusicas + s.favBandas + s.favAlbuns + s.taggedMusicas + s.taggedBandas > 0));
     var hasTiers  = !!(obj.tiers && s.tierItems > 0);
     var hasTheme  = !!obj.theme;

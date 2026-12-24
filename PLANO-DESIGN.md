@@ -594,6 +594,34 @@ Ao fim da fase 1, faça os itens 1 e 2 e confira se a troca de tema funciona. Ao
   query ficar vazia.
   Arquivo: js/script.js
 
+## FASE 5.16 (commit local — correcoes pos-teste 5.15)
+
+- [x] 1 SYNC leitura vazia: fetchAllSpotifyTracks pedia so track(...) nos fields; endpoint
+  /items retorna faixas em item.item (formato novo) OU item.track (legado). Corrigido para
+  pedir ambos e usar item.item||item.track, igual a spotifyFetchPlaylistTracks em script.js.
+  Travas A-F: total nao bate → aborta; lista vazia → nunca mostra diff; >20% removidas → 2 cliques;
+  doUpdate re-verifica internamente; backup verificado antes de gravar; "Restaurar copia anterior"
+  permanente em Ferramentas (nao expira em 60s). Arquivos: js/sync.js, index.html
+
+- [x] 2 GENEROS altura / "Outras bandas" com filtro de banda: abordagem por breakpoint em vez de
+  flex encadeado. <=900px: position:static + height:auto + max-height:360px scroll. >=901px: flex.
+  "Outras bandas" agora aparece no modo plano (<=4 buckets) quando so filtro de banda ativo
+  (nao exigia focusKey antes). Arquivo: css/style.css, js/script.js
+
+- [x] 3 TRANSBORDO 320px cabecalho "Musicas no filtro atual": flex-wrap:wrap no div de controles
+  do cabecalho a <=390px. Arquivo: css/tocar.css
+
+- [x] 4 EXPORTAR/IMPORTAR — gemini-genres: chave catalogo-musical:gemini-genres adicionada ao
+  KEYS e ao objeto exportado (genres.gemini). Stats: "N musicas com genero detalhado (IA)" e
+  "N artistas com genero" separados. Import: gemini nao sobrescreve entrada local existente
+  (prioridade ao dado ja classificado). Corrigido typo "itemns" → "itens".
+  Arquivo: js/dataio.js
+
+- [x] 5 AVISO GENERO GENERICO: warning aparecia so no modo multi-bucket e so em #genres
+  (escondido pelo overflow). Agora aparece nos 3 caminhos de renderGenres (foco, plano,
+  multi-bucket) e e inserido em #gen-hint (cabecalho do card, sempre visivel).
+  Arquivo: js/script.js
+
 ## FASE 5.15 (commits locais 9b9dfd2 + 3642bf5 + C — correcoes pos-teste 5.14)
 
 - [x] 1 REGRESSÃO gêneros vazio: align-self:start tornava .genre-wide height:auto →
