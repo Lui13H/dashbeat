@@ -2419,42 +2419,38 @@ function renderDecades(){
 
   const nRanks = Math.max(...groupKeys.map(k => (topByGroup.get(k) || []).length));
   const nRows = usePairs ? Math.ceil(nRanks / 2) : nRanks;
-  const colsTpl = Array(nCols).fill('1fr').join(' ');
-  const rowsTpl = `auto ${Array(nRows).fill('auto').join(' ')}`;
   const mkArt = (nm, cnt, pct, off, k, isOn) => {
     const isChipOn = isOn && activeBand === nm;
     return `<button class="dec-art${isChipOn ? ' dec-on' : ''}" type="button" title="${esc(nm)}" data-band="${esc(nm)}" data-dec="${k}"><span data-nm="${esc(nm)}">${esc(nm)}</span><div class="dec-art-cov" data-nm="${esc(nm)}" data-grp="${k}" style="background-color:hsl(calc(var(--h) + ${off}),62%,38%)"></div><em>${cnt} · ${pct}%</em></button>`;
   };
-  const cells = [];
-  groupKeys.forEach(k => {
+  const decCols = groupKeys.map(k => {
     const isOn = activeDec === k;
     const chapName = !isDecades && CHI && CHI[k - 1] ? CHI[k - 1].name : null;
     const cnt = grpTrackN.get(k) || 0;
     const pct = grpTotal > 0 ? Math.round(cnt / grpTotal * 100) : 0;
     const stat = isDecades && cnt > 0 ? `<span class="dec-lbl-stat">${cnt} · ${pct}%</span>` : '';
-    cells.push(`<button class="dec-label${isOn ? ' dec-on' : ''}" type="button" data-dec="${k}"${chapName ? ` title="${esc(chapName)}"` : ''}>${blockLabel(k)}${stat}</button>`);
-  });
-  for (let ri = 0; ri < nRows; ri++) {
-    const idx1 = usePairs ? ri * 2 : ri;
-    const idx2 = usePairs ? ri * 2 + 1 : -1;
-    groupKeys.forEach(k => {
-      const isOn = activeDec === k;
-      const total = [...(byGroup.get(k) || new Map()).values()].reduce((s, v) => s + v, 0);
+    const lbl = `<button class="dec-label${isOn ? ' dec-on' : ''}" type="button" data-dec="${k}"${chapName ? ` title="${esc(chapName)}"` : ''}>${blockLabel(k)}${stat}</button>`;
+    const total = [...(byGroup.get(k) || new Map()).values()].reduce((s, v) => s + v, 0);
+    const colItems = [];
+    for (let ri = 0; ri < nRows; ri++) {
+      const idx1 = usePairs ? ri * 2 : ri;
+      const idx2 = usePairs ? ri * 2 + 1 : -1;
       if (!usePairs) {
         const entry = (topByGroup.get(k) || [])[idx1];
-        if (!entry) { cells.push(`<div></div>`); return; }
+        if (!entry) { colItems.push(`<div></div>`); continue; }
         const [nm, cnt] = entry;
-        cells.push(mkArt(nm, cnt, Math.round(cnt/total*100), bandOff.get(nm)??0, k, isOn));
+        colItems.push(mkArt(nm, cnt, Math.round(cnt/total*100), bandOff.get(nm)??0, k, isOn));
       } else {
         const e1 = (topByGroup.get(k) || [])[idx1];
         const e2 = (topByGroup.get(k) || [])[idx2];
         const a1 = e1 ? mkArt(e1[0], e1[1], Math.round(e1[1]/total*100), bandOff.get(e1[0])??0, k, isOn) : '';
         const a2 = e2 ? mkArt(e2[0], e2[1], Math.round(e2[1]/total*100), bandOff.get(e2[0])??0, k, isOn) : '';
-        cells.push(`<div class="dec-pair">${a1}${a2}</div>`);
+        colItems.push(`<div class="dec-pair">${a1}${a2}</div>`);
       }
-    });
-  }
-  box.innerHTML = `<div class="dec-matrix${usePairs ? ' dec-matrix-pairs' : ''}" style="grid-template-columns:${colsTpl};grid-template-rows:${rowsTpl}">${cells.join('')}</div>`;
+    }
+    return `<div class="dec-col">${lbl}${colItems.join('')}</div>`;
+  }).join('');
+  box.innerHTML = `<div class="dec-matrix${usePairs ? ' dec-matrix-pairs' : ''}">${decCols}</div>`;
   if (IS.artMap) box.querySelectorAll('.dec-art-cov[data-nm][data-grp]').forEach(el => {
     const nm = el.dataset.nm, k = +el.dataset.grp;
     const groupTracks = isDecades
