@@ -607,6 +607,19 @@ header.top.np-hd-active > #np-bar:hover{height:5px}
 .dtool-drop .dbtn{justify-content:flex-start;width:100%;border-color:transparent;border-radius:9px}
 .dtool-drop .dbtn:hover{background:hsl(var(--h) 10% 15%);border-color:transparent}
 .dtool-drop[hidden]{display:none!important}
+/* fase 5.20 — toolbar: altura 40px fixa e alinhamento central para botões diretos */
+.dtools > .dbtn,
+.dtools > .dtool-grp > .dtool-trg {
+  box-sizing: border-box;
+  height: 40px;
+  padding-top: 0;
+  padding-bottom: 0;
+  justify-content: center;
+  align-items: center;
+  white-space: nowrap;
+}
+.dtools > .dbtn > svg,
+.dtools > .dtool-grp > .dtool-trg > svg { flex: none }
 .thm-dot{width:11px;height:11px;border-radius:50%;background:hsl(var(--h),65%,52%);flex-shrink:0;box-shadow:0 0 0 1.5px hsla(var(--h),60%,67%,.35)}
 body.leaving .wrap{opacity:0;transform:scale(.99);filter:blur(4px);transition:all .25s}
 .ic.full{grid-column:1 / -1}
@@ -1549,9 +1562,8 @@ body.npm-page-open header.top{position:relative;z-index:960}
 .xopt b{grid-area:b;font-family:var(--display);font-weight:700;font-size:var(--fs-lg)}
 .xopt em{grid-area:e;font-style:normal;font-size:var(--fs-sm);color:var(--ink-3);line-height:1.4}
 @media (max-width:640px){
-  .dbtn span{display:none}
-  .dtool-drop .dbtn span{display:inline-flex}
-  .dbtn{padding:9px 11px}
+  .dtools > .dbtn span,
+  .dtools > .dtool-grp > .dtool-trg span{display:none}
   .mh,.mb,.mf{padding-left:16px;padding-right:16px}
   .mfrow .pbtn,.mfrow .gbtn{flex:1;justify-content:center}
   .mfrow .sp{display:none}
@@ -2098,10 +2110,9 @@ a.mt-fase-chip:hover{opacity:1;background:hsla(0,0%,100%,.07)}
   .gbtn,.dbtn,.seg button,.tabs button,.chip{min-height:40px}
 }
 
-@media(max-width:600px){
-  /* 5.2 — tutorial button icon-only */
-  a.dbtn[href="tutorial.html"] span{font-size:0}
-  a.dbtn[href="tutorial.html"]::after{content:"←";font-size:var(--fs-sm)}
+@media(max-width:640px){
+  /* 5.2 — tutorial button: só SVG ≤640px */
+  a.dbtn[href="tutorial.html"] span{display:none}
   /* 5.3 — toolbar stacks */
   .tabs-play{flex:1 1 100%}
   .dtools{flex:1 1 100%}
@@ -2385,17 +2396,23 @@ a.mt-fase-chip:hover{opacity:1;background:hsla(0,0%,100%,.07)}
   opacity:0;transition:opacity .15s
 }
 .dec-tl-cov:hover::after,.fl-large-cov:hover::after{opacity:1}
-/* toolbar compacta em 1024-1360px: texto de Limpar e Tocar filtro sempre oculto */
+/* toolbar: Limpar e Tocar filtro sempre ícone-only em 1024-1360px */
 html{scroll-padding-top:80px}
 @media(min-width:1024px) and (max-width:1360px){
   #dt-clear span,.tocar-compact-btn .tocar-compact-txt{display:none}
-  #dt-clear,.tocar-compact-btn{padding:9px 11px}
-  /* quando mini-player está encaixado (bar-on): nav buttons só ícone */
-  .toolbar.bar-on #dt-ouvindo span,
-  .toolbar.bar-on #dt-grp-playlist span,
-  .toolbar.bar-on #dt-grp-analysis span,
-  .toolbar.bar-on #dt-grp-export span,
-  .toolbar.bar-on #dt-grp-tools span{display:none}
-  .toolbar.bar-on #dt-ouvindo,
-  .toolbar.bar-on .dtool-trg{padding:9px 11px}
+}
+/* bar-on (mini-player encaixado): todos os botões da toolbar só ícone */
+@media(min-width:901px){
+  .toolbar.bar-on .dtools > .dbtn span,
+  .toolbar.bar-on .dtools > .dtool-grp > .dtool-trg span{display:none}
+}
+/* 641-900px com filtro ativo: toolbar compacta */
+@media(min-width:641px) and (max-width:900px){
+  .dtools:has(#dt-clear:not([hidden])) > .dbtn span,
+  .dtools:has(#dt-clear:not([hidden])) > .dtool-grp > .dtool-trg span{display:none}
+}
+/* dropdowns da direita: alinhar à direita para não vazar a borda */
+@media(max-width:900px){
+  #dt-grp-export .dtool-drop,
+  #dt-grp-tools .dtool-drop{left:auto;right:0}
 }

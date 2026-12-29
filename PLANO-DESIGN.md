@@ -601,6 +601,40 @@ Ao fim da fase 1, faça os itens 1 e 2 e confira se a troca de tema funciona. Ao
   query ficar vazia.
   Arquivo: js/script.js
 
+## FASE 5.20 (commits locais — toolbar-altura-uniforme)
+
+- [x] 1 Altura uniforme 40px: todos os botoes diretos da toolbar (.dtools > .dbtn,
+  .dtools > .dtool-grp > .dtool-trg) com box-sizing:border-box; height:40px;
+  padding-top:0; padding-bottom:0; justify-content:center; align-items:center;
+  white-space:nowrap. SVG com flex:none.
+  Arquivos: css/style.css
+
+- [x] 2 Regras conflitantes removidas: .dbtn{padding:9px 11px} do bloco <=640px e
+  .toolbar.bar-on .dtool-trg{padding:9px 11px} do bloco 1024-1360px removidos.
+  Arquivo: css/style.css
+
+- [x] 3 Visibilidade do texto por breakpoint:
+  <=640px: so icone (seletor especifico .dtools > .dbtn/.dtool-trg em vez de .dbtn global)
+  641-900px com filtro: so icone via :has(#dt-clear:not([hidden]))
+  >=901px com bar-on: so icone (extendido do 1024-1360px para todos >=901px)
+  Arquivo: css/style.css
+
+- [x] 4 .tocar-actions: tocar-btn-play e tocar-btn-shuf com height:40px.
+  Arquivo: css/tocar.css
+
+- [x] 5 Botao Tutoriais: SVG de seta adicionado ao HTML; <=640px mostra so o SVG
+  (span{display:none}) em vez do hack font-size:0 + ::after. Breakpoint 600->640px.
+  Arquivos: index.html, css/style.css
+
+- [x] 6 Menu Exportar/Ferramentas <=900px: .dtool-drop alinhado a direita (left:auto;right:0)
+  para nao vazar a borda.
+  Arquivo: css/style.css
+
+PENDENTES:
+- Testar botao Playlist ao sair e entrar no Spotify (login/logout ao vivo)
+- Testar Exportar/Importar entre publicado (GitHub Pages) e local
+- Confirmar 641-900px com filtro na tela real (prova headless limitada por minimum viewport)
+
 ## FASE 5.19 (publicada 29/12/2026 — sync-aspas+decadas-altura)
 
 - [x] 1 SYNC SyntaxError: 42 aspas tipograficas (U+2018/U+2019) em isSuffixOnlyChange usadas
