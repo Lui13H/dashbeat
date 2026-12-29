@@ -570,6 +570,27 @@ async function _processNext(w){
       }
     }
     if (failed.length) _queue.unshift(...failed);
+
+    /* salva resultados Flash novos no banco compartilhado */
+    if (typeof window.GenerosBanco !== 'undefined') {
+      const toBank = [];
+      for (let i = 0; i < batch.length; i++){
+        const item  = batch[i];
+        const id    = `t${i}`;
+        const pairs = resultsMap[id];
+        if (!pairs || !pairs.length) continue;
+        const usedModel = (trackModels && trackModels[id]) || respModel || w.model;
+        if (usedModel !== 'flash') continue;
+        const origTrack = item._reclassify
+          ? (window.T || []).find(t => t.artist === item.artist && t.title === item.title) || item
+          : item;
+        if (!origTrack.gaiManual)
+          toBank.push({ artist: origTrack.artist, title: origTrack.title, genres: pairs, model: 'flash', at: Date.now() });
+      }
+      if (toBank.length) window.GenerosBanco.saveToBank(toBank).catch(() => {});
+    }
+    _updateShareBtn();
+
     console.log(
       `[gemini batch] slot=${w.keySlot} model=${respModel || w.model} sent=${batch.length} ok=${batch.length - failed.length}` +
       (failed.length ? ` back=${failed.length}` : '') +
@@ -725,6 +746,13 @@ function _resumeWorkers(){
     });
 }
 
+function _updateShareBtn(){
+  const btn = document.getElementById('dt-share-genres');
+  if (!btn) return;
+  const count = (window.T || []).filter(t => t.gai_pct && t.gaiModel === 'flash' && !t.gaiManual).length;
+  btn.hidden = count === 0;
+}
+
 function _doFinish(){
   _running = false; _paused = false;
   _phase = 0;
@@ -732,6 +760,7 @@ function _doFinish(){
   _updateDonut('done');
   _updateModalLive();
   _updateToolbarBtn();
+  _updateShareBtn();
   toast(`✦ ${(window.T||[]).filter(t=>t.gai).length} faixas classificadas pela IA`);
   setTimeout(()=>{ if (!_modalOpen) _hideDonut(); }, 6000);
 }
@@ -751,9 +780,15 @@ function _finish(){
   _doFinish();
 }
 
-/* ---- Fase 1: busca no banco (cacheOnly) ---- */
+/* normalização para lookup no banco (mesma que api/genres.js) */
+function _normStrBanco(s){
+  return String(s).toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ').trim();
+}
+
+/* ---- Fase 1: busca no banco compartilhado ---- */
 async function _runPhase1(){
-  if (!_useProxy()) return;
   const T = window.T || [];
   const needsCheck = T.filter(t => !t.gai || t.gaiModel === 'lite');
   if (!needsCheck.length) return;
@@ -762,6 +797,39 @@ async function _runPhase1(){
   _showDonut();
   _updateModalLive();
 
+  /* caminho principal: GenerosBanco (funciona local E remoto) */
+  if (typeof window.GenerosBanco !== 'undefined') {
+    let totalFlash = 0, totalLiteNovo = 0, totalLiteJaTinha = 0, totalNone = 0;
+    try {
+      const bankMap = await window.GenerosBanco.fetchFromBank(needsCheck);
+      for (const t of needsCheck){
+        const key   = _normStrBanco(t.artist) + '|' + _normStrBanco(t.title);
+        const entry = bankMap.get(key);
+        if (!entry || !entry.genres || !entry.genres.length){ totalNone++; continue; }
+        const model = entry.model || 'flash';
+        if (model === 'flash'){
+          _applyResult(t, entry.genres, 'flash');
+          t.gaiFromBank = true;
+          totalFlash++;
+        } else if (!t.gai){
+          _applyResult(t, entry.genres, 'lite');
+          t.gaiFromBank = true;
+          totalLiteNovo++;
+        } else {
+          totalLiteJaTinha++;
+        }
+      }
+    } catch(e){
+      console.warn('[gemini fase1] GenerosBanco error:', e.message);
+    }
+    _saveCache();
+    _updateShareBtn();
+    console.log(`[gemini fase1] banco: flash=${totalFlash} lite_novo=${totalLiteNovo} lite_ja_tinha=${totalLiteJaTinha} nada=${totalNone}`);
+    return;
+  }
+
+  /* fallback: proxy cacheOnly (comportamento original) */
+  if (!_useProxy()) return;
   const BATCH = 100;
   let totalFlash = 0, totalLiteNovo = 0, totalLiteJaTinha = 0, totalNone = 0;
   for (let i = 0; i < needsCheck.length; i += BATCH){
@@ -778,10 +846,10 @@ async function _runPhase1(){
         if (model === 'flash'){
           _applyResult(t, pairs, 'flash');
           totalFlash++;
-        } else if (!t.gai){  // Lite novo: faixa não tinha gênero antes
+        } else if (!t.gai){
           _applyResult(t, pairs, 'lite');
           totalLiteNovo++;
-        } else {              // Lite já tinha: mantém o que já existe localmente
+        } else {
           totalLiteJaTinha++;
         }
       }
@@ -791,7 +859,7 @@ async function _runPhase1(){
     }
   }
   _saveCache();
-  console.log(`[gemini fase1] flash=${totalFlash} lite_novo=${totalLiteNovo} lite_ja_tinha=${totalLiteJaTinha} nada=${totalNone}`);
+  console.log(`[gemini fase1] proxy: flash=${totalFlash} lite_novo=${totalLiteNovo} lite_ja_tinha=${totalLiteJaTinha} nada=${totalNone}`);
 }
 
 function startQueue(){
@@ -1098,6 +1166,14 @@ function _updateModalLive(){
         ${_phase > 0 && _phase < 3 ? `<div class="gm-modal-lite-info">${['','Buscando no banco…','Classificando novas…'][_phase]||''}</div>` : ''}
         <div class="gm-modal-counts">${doneN} de ${all} faixas classificadas</div>
         ${(()=>{
+          const bancoN = (window.T||[]).filter(t => t.gaiFromBank).length;
+          const iaN    = (window.T||[]).filter(t => t.gai && !t.gaiFromBank).length;
+          const faltamN = all - doneN;
+          return (bancoN || iaN)
+            ? `<div class="gm-modal-banco-stats">${bancoN} do banco · ${iaN} da IA · faltam ${faltamN}</div>`
+            : '';
+        })()}
+        ${(()=>{
           const liteN = (window.T||[]).filter(t => t.gaiModel === 'lite').length;
           if (!liteN) return '';
           if (_phase === 3){
@@ -1281,6 +1357,28 @@ async function _init(){
       else { startQueue(); }
     });
   }
+
+  /* botão Compartilhar gêneros */
+  const shareBtn = document.createElement('button');
+  shareBtn.className = 'dbtn';
+  shareBtn.id = 'dt-share-genres';
+  shareBtn.type = 'button';
+  shareBtn.title = 'Compartilhar gêneros Flash já encontrados com o banco (todos os usuários aproveitam)';
+  shareBtn.hidden = true;
+  const _shareIcon = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="12" cy="4" r="2" stroke="currentColor" stroke-width="1.4"/><circle cx="12" cy="12" r="2" stroke="currentColor" stroke-width="1.4"/><circle cx="4" cy="8" r="2" stroke="currentColor" stroke-width="1.4"/><line x1="5.9" y1="6.9" x2="10.1" y2="5.1" stroke="currentColor" stroke-width="1.3"/><line x1="5.9" y1="9.1" x2="10.1" y2="10.9" stroke="currentColor" stroke-width="1.3"/></svg>`;
+  shareBtn.innerHTML = `${_shareIcon}<span>Compartilhar</span>`;
+  shareBtn.addEventListener('click', async () => {
+    if (typeof window.GenerosBanco === 'undefined') return;
+    const flashCount = (window.T || []).filter(t => t.gai_pct && t.gaiModel === 'flash' && !t.gaiManual).length;
+    if (!flashCount){ toast('Nenhum gênero Flash para compartilhar'); return; }
+    shareBtn.disabled = true;
+    toast(`Enviando ${flashCount} gênero(s)…`);
+    const { sent, skipped } = await window.GenerosBanco.shareLocalGenres();
+    shareBtn.disabled = false;
+    toast(`${sent} enviado(s) · ${skipped} já existiam ou foram ignorados`);
+  });
+  if (btn && btn.parentNode) btn.parentNode.insertBefore(shareBtn, btn.nextSibling);
+  else { const dt = document.querySelector('.dtools'); if (dt) dt.appendChild(shareBtn); }
 
   /* hidrata + restaura estado em qualquer ambiente que tenha chave/proxy */
   if (_useProxy() || getKey()){
