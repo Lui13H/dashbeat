@@ -771,6 +771,14 @@ function clearFilters(){ state.bands.clear(); state.albums.clear(); state.genres
 $("#clear").addEventListener("click", clearAll);
 $("#empty-clear").addEventListener("click", clearAll);
 
+let _clearInView = false;
+const _clearObs = new IntersectionObserver(([e]) => {
+  _clearInView = e.isIntersecting && e.target.classList.contains('on');
+  const dtClear = document.getElementById('dt-clear');
+  if (dtClear) dtClear.hidden = !(activeFilters() > 0) || _clearInView;
+}, { threshold: 0.5 });
+_clearObs.observe(document.getElementById('clear'));
+
 function renderFilters(){
   const byAlbumOnly = groupBy(rows(false, true), "artist");
   const byBandOnly = groupBy(rows(true, false), "album");
@@ -810,7 +818,7 @@ function renderFilters(){
   }
   $("#clear").classList.toggle("on", activeFilters() > 0 || state.upTo != null);
   const anyF = activeFilters() > 0;
-  document.querySelectorAll(".clr-btn").forEach(b => { b.hidden = !anyF; });
+  document.querySelectorAll(".clr-btn").forEach(b => { b.hidden = !anyF || (b.id === 'dt-clear' && _clearInView); });
 }
 
 /* ---------------- text fitting (never break inside a word) ---------------- */
