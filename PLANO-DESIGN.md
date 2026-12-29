@@ -325,6 +325,8 @@ NÃO MEXER: cálculos, textos dos insights, tooltips, comportamento de clique e 
 - [x] 5.17a SYNC: metadados preservados; sufixo de edição ignorado; diff recolhido; dupes fundidas; auto-check pós-sucesso; restaurar condicional
 - [x] 5.17b LAYOUT: gêneros ≤900px position:static; chapters grid responsivo (1200/900/600px)
 - [x] 5.17c Botão Playlist: #dt-ouvindo dinâmico (login/logout); #dt-sync-restore hidden inicial
+- [x] 5.18a SYNC: m completo preservado (m.x, m.ty, m.gs…); trava F aborta se campo se perder; confirmação no restaurar; checkboxes removidos; Deluxe/Remastered Version + Reissue adicionados
+- [x] 5.18b DÉCADAS: dec-col por década em flex; ≤640px coluna única (rótulo + artes); 0 décadas escondidas em 320–1150px
 
 ## DIAGNÓSTICO
 1. Cor (problema principal): --accent é hsl(h, 82%, 38%). No azul (h=244) o contraste sobre o card é 1,6 e no roxo (h=273) é 2,1. O mínimo para texto é 4,5.
@@ -596,6 +598,39 @@ Ao fim da fase 1, faça os itens 1 e 2 e confira se a troca de tema funciona. Ao
   Correcao: salvar texto original em ft._ftOrig antes do primeiro uso, restaurar quando
   query ficar vazia.
   Arquivo: js/script.js
+
+## FASE 5.18 (commits locais — sync-m-completo+decadas-mobile)
+
+- [x] 1 SYNC perda de dados: spotifyRows para faixas existentes usava { id } como m,
+  descartando m.x (explicit), m.ty (album_type), m.gs (generos), m.p (cover) e quaisquer
+  outros campos. Corrigido para Object.assign({}, localRow.m) — toda a fatia m é copiada,
+  apenas n (posicao) e atualizado. Faixas novas continuam montadas do zero.
+  Arquivos: js/sync.js
+
+- [x] 2 SYNC trava F: antes de chamar syncDoUpdate, varre spotifyRows e compara cada m
+  com o original. Se qualquer campo preenchido se perder, aborta com toast e log.
+  Arquivo: js/sync.js
+
+- [x] 3 SYNC restaurar com confirmacao: exibe dialogo com total de faixas e data/hora
+  do backup antes de restaurar (antes agia na hora sem perguntar). Timestamps salvos em
+  sync:undo-ts e sync:undo-persist-ts. Arquivo: js/sync.js
+
+- [x] 4 SYNC checkboxes removidos: inputs disabled da secao "Diferencas de metadados"
+  removidos (nunca tinham funcao). Lista de itens preservada. Arquivo: js/sync.js
+
+- [x] 5 SYNC sufixos adicionados: isSuffixOnlyChange reconhece agora "(Deluxe Version)",
+  "(Remastered Version)" e "- Reissue". Arquivo: js/sync.js
+
+- [x] 6 DECADAS mobile: #card-decades usava scroll lateral em 320-390px porque
+  dec-matrix era grid com colunas inline e overflow-x:auto ativo em <=900px.
+  Correcao: dec-matrix vira flex (uma dec-col por decada); em <=640px flex-direction:column
+  com rótulo a esquerda e artes a direita (grid 2 colunas dentro de dec-col).
+  overflow-x:hidden em <=900px. 5/5 decadas visiveis em 320-1150px sem scroll lateral.
+  Arquivos: css/style.css, js/script.js
+
+PENDENTES (nao testados na tela nesta fase):
+- Testar botão Playlist ao sair e entrar no Spotify (login/logout ao vivo)
+- Testar Exportar/Importar entre publicado (GitHub Pages) e local
 
 ## FASE 5.17 (commits locais — sync+layout+botao-playlist)
 
