@@ -177,10 +177,7 @@
         if (t.spYear)     spParts.push(t.spYear);
         var lineDesc = 'atual: ' + (localParts.join(', ') || '—') + ' → Spotify: ' + (spParts.join(', ') || '—');
         html += `<li class="sync-diff-item sync-diff-changed">
-          <label style="display:flex;align-items:flex-start;gap:8px">
-            <input type="checkbox" disabled style="margin-top:3px;cursor:default">
-            <span><strong>${esc(t.title)}</strong> — ${esc(t.artist)} | ${esc(lineDesc)}</span>
-          </label>
+          <strong>${esc(t.title)}</strong> — ${esc(t.artist)} | ${esc(lineDesc)}
         </li>`;
       });
       html += '</ul></div>';
@@ -366,9 +363,44 @@
       showToast('Não foi possível salvar a cópia de segurança (armazenamento cheio?). Atualização cancelada.');
       return;
     }
+    try { localStorage.setItem('sync:undo-ts', String(Date.now())); } catch(e) {}
 
     // Registrar também no histórico permanente (não expira)
     try { localStorage.setItem('sync:undo-persist', undoData); } catch(e) {}
+    try { localStorage.setItem('sync:undo-persist-ts', String(Date.now())); } catch(e) {}
+
+    // Trava F: verificação pré-gravação — nenhuma faixa que continua pode perder um campo preenchido
+    var localMapCheck = new Map();
+    for (var ci = 0; ci < localRows.length; ci++) {
+      var cr = localRows[ci];
+      var cId = cr.id || (cr.m && cr.m.id) || '';
+      if (cId) localMapCheck.set(cId, cr);
+    }
+    var checkFailed = false;
+    var lostFieldLog = [];
+    for (var ri = 0; ri < diff.spotifyRows.length && !checkFailed; ri++) {
+      var newRow = diff.spotifyRows[ri];
+      var newM = newRow[6];
+      var newId = newM && newM.id;
+      if (!newId) continue;
+      var origRow = localMapCheck.get(newId);
+      if (!origRow || !origRow.m) continue;
+      for (var fkey in origRow.m) {
+        var fval = origRow.m[fkey];
+        if (fval === undefined || fval === null || fval === '') continue;
+        var rval = newM[fkey];
+        if (rval === undefined || rval === null || rval === '') {
+          lostFieldLog.push({id: newId, field: fkey, was: fval});
+          checkFailed = true;
+          break;
+        }
+      }
+    }
+    if (checkFailed) {
+      console.warn('[sync] campos que se perderiam (aborto):', lostFieldLog);
+      showToast('Nada foi alterado — verificação interna falhou');
+      return;
+    }
 
     // Fundir dados pessoais de duplicatas antes de remover
     mergeAndRemoveDupes(diff.localDupes);
@@ -538,23 +570,26 @@
    */
   function isSuffixOnlyChange(localStr, spStr) {
     // Termos que constituem sufixos de edição (padrão sem âncoras)
-    var TERM = '(?:' + [
-      'super\\s+deluxe',
-      'deluxe\\s+edition',
-      'deluxe',
-      'special\\s+edition',
-      '(?:\\d+(?:st|nd|rd|th)\\s+)?anniversary\\s+edition',
-      'bonus\\s+tracks?',
-      'expanded\\s+edition',
-      'expanded',
-      'limited\\s+edition',
-      "collector['’]s\\s+edition",
-      '\\d{4}\\s+(?:remaster(?:ed)?|mix)',
-      'remaster(?:ed)?(?:\\s+\\d{4})?',
-      'mono',
-      'stereo',
-      'explicit'
-    ].join('|') + ')';
+    var TERM = ‘(?:’ + [
+      ‘super\\s+deluxe’,
+      ‘deluxe\\s+edition’,
+      ‘deluxe\\s+version’,
+      ‘deluxe’,
+      ‘special\\s+edition’,
+      ‘(?:\\d+(?:st|nd|rd|th)\\s+)?anniversary\\s+edition’,
+      ‘bonus\\s+tracks?’,
+      ‘expanded\\s+edition’,
+      ‘expanded’,
+      ‘limited\\s+edition’,
+      "collector[‘’]s\\s+edition",
+      ‘\\d{4}\\s+(?:remaster(?:ed)?|mix)’,
+      ‘remaster(?:ed)?\\s+version’,
+      ‘remaster(?:ed)?(?:\\s+\\d{4})?’,
+      ‘reissue’,
+      ‘mono’,
+      ‘stereo’,
+      ‘explicit’
+    ].join(‘|’) + ‘)’;
 
     // Padrão para remover sufixo no final da string:
     // " (Termo)" | " [Termo]" | " - Termo" | " — Termo" | " – Termo"
@@ -757,10 +792,14 @@
       var localRow = localById.get(t.id) ? localById.get(t.id)[0] : null;
 
       if (localRow) {
-        // Faixa existente: preservar título, artista, álbum e ano do LOCAL
+        // Faixa existente: preservar TODOS os campos do registro local,
+        // inclusive os que o código não conhece (m.x, m.ty, m.gs, etc.).
+        // Apenas n (posição) é atualizado para refletir a ordem nova no Spotify.
         var sec = localRow.sec ? localRow.sec : spSec;
         var localYear = String(localRow.date || '').slice(0, 4) || spYear;
-        return [n++, localRow.title, localRow.artist, localRow.album || '', sec, localYear, { id: t.id }];
+        var mCopy = localRow.m ? Object.assign({}, localRow.m) : {id: t.id};
+        if (!mCopy.id) mCopy.id = t.id;
+        return [n++, localRow.title, localRow.artist, localRow.album || '', sec, localYear, mCopy];
       } else {
         // Faixa nova: usar dados do Spotify
         return [n++, t.name, spArtist, spAlbum, spSec, spYear, { id: t.id }];
@@ -983,12 +1022,31 @@
 
       btnRestore.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg><span>Restaurar cópia anterior</span>';
       btnRestore.addEventListener('click', function () {
-        var raw = localStorage.getItem('sync:undo-persist') || localStorage.getItem('sync:undo');
+        var hasPersist = !!localStorage.getItem('sync:undo-persist');
+        var raw = hasPersist
+          ? localStorage.getItem('sync:undo-persist')
+          : localStorage.getItem('sync:undo');
         if (!raw) { showToast('Nenhuma cópia anterior encontrada.'); return; }
         var saved;
         try { saved = JSON.parse(raw); } catch(e) { showToast('Cópia anterior corrompida.'); return; }
         if (!Array.isArray(saved) || !saved.length) { showToast('Cópia anterior vazia.'); return; }
         if (typeof window.syncDoUpdate !== 'function') { showToast('syncDoUpdate não disponível.'); return; }
+
+        // Confirmação com data e total de faixas
+        var tsKey = hasPersist ? 'sync:undo-persist-ts' : 'sync:undo-ts';
+        var tsRaw = localStorage.getItem(tsKey);
+        var dateStr = '';
+        if (tsRaw) {
+          try {
+            var d = new Date(+tsRaw);
+            dateStr = d.toLocaleDateString('pt-BR') + ' às ' + d.toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'});
+          } catch(e) {}
+        }
+        var confirmMsg = 'Restaurar a cópia com ' + saved.length + ' faixas' +
+          (dateStr ? ' (salva em ' + dateStr + ')' : '') +
+          '?\n\nIsto substituirá a playlist atual.';
+        if (!window.confirm(confirmMsg)) return;
+
         var rows = saved.map(function (t) {
           var row = [t.n, t.title, t.artist, t.album, t.sec || 0, t.date];
           if (t.m) row.push(t.m);
