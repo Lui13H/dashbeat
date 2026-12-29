@@ -388,6 +388,19 @@ header.top.np-hd-active > #np-bar:hover{height:5px}
 .chapters{display:flex;flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px;position:relative;scrollbar-width:none;padding-bottom:4px;padding-right:48px}
 .chapters::-webkit-scrollbar{display:none}
 @media(min-width:1400px){.chapters{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));overflow:visible;padding-bottom:0;padding-right:0}}
+/* 5.17b — chapters: grid responsivo ≤1199px (remove scroll lateral e padding-right:48px) */
+@media(max-width:1199px){
+  .chapters{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));overflow:visible;padding-right:0;mask:none;-webkit-mask:none}
+  .chapters>*{min-width:0;width:auto;grid-column:span 3}
+  .chapters>:nth-child(n+5){grid-column:span 4}
+}
+@media(max-width:900px){
+  .chapters>*{grid-column:span 6}
+  .chapters>:nth-child(n+5){grid-column:span 4}
+}
+@media(max-width:600px){
+  .chapters>*,.chapters>:nth-child(n+5){grid-column:1/-1}
+}
 .chap{position:relative;display:flex;flex-direction:column;padding:16px 14px 14px;border-radius:16px;background:rgba(0,0,0,.24);border:1px solid var(--line);overflow:hidden;flex:0 0 auto;min-width:170px;scroll-snap-align:start;transition:transform .35s var(--ease), border-color .3s}
 .chap-cov{position:absolute;right:0;top:0;width:55%;height:100%;background-size:cover;background-position:center top;background-repeat:no-repeat;opacity:.18;mask-image:linear-gradient(to left,black 30%,transparent 100%);-webkit-mask-image:linear-gradient(to left,black 30%,transparent 100%);pointer-events:none}
 .chap:hover{transform:translateY(-3px);border-color:hsla(var(--h),60%,67%,.3)}
@@ -2333,7 +2346,7 @@ a.mt-fase-chip:hover{opacity:1;background:hsla(0,0%,100%,.07)}
 /* genres: ≤900px empilhado: static height + max-height scroll; ≥901px estica com DNA */
 @media(max-width:900px){
   .genre-wide .body{position:static;flex:none;height:auto}
-  .genre-wide .body>.genres{max-height:360px;overflow-y:auto;scrollbar-width:thin}
+  .genre-wide .body>.genres{position:static;inset:auto;max-height:360px;overflow-y:auto;scrollbar-width:thin}
 }
 @media(min-width:901px){
   .genre-wide .body{display:flex;flex-direction:column}
@@ -2342,6 +2355,7 @@ a.mt-fase-chip:hover{opacity:1;background:hsla(0,0%,100%,.07)}
 /* sobrescreve .chart{min-height:400px} de ≤480px */
 @media(max-width:480px){
   .genre-wide{min-height:0}
+  .genre-wide .body>.genres{position:static;inset:auto;max-height:360px;overflow-y:auto}
 }
 /* item 6 — cursor pointer e ícone de play nos itens da lista filtrada */
 .dec-tl-cov,.dec-tl-nm,.fl-large-cov,.fl-large-nm{cursor:pointer}
