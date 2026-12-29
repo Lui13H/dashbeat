@@ -658,6 +658,30 @@ Botoes: 40px. Menus: margem >=8px dos dois lados. Barra >=901px: 65px (linha uni
 **Arquivos:** css/style.css (v5.21), js/script.js (v5.21)
 **Testes:** 45/45 passaram
 
+
+## FASE 5.22 - mini-player nas abas: descida e largura total no celular
+
+**Problema:** Com o player encaixado em #np-dock-slot-tabs (.tabs-play), a pagina transbordava horizontalmente:
+69px em 320px e 29px em 360px no topo; rolada, 111px em 320px, 71 em 360px, 41 em 390px, 1 em 430px.
+
+**Correcao (css/style.css):**
+  @media(max-width:640px){
+    .tabs-play{flex-wrap:wrap;max-width:100%;min-width:0}
+    .tabs-play #np-dock-slot-tabs:has(#now-playing){order:9;flex:1 1 100%;width:100%;min-width:0;margin:0}
+    .tabs-play #now-playing{width:100%;max-width:100%;min-width:0;margin:0}
+    .tabs-play #np-dock-slot-tabs #now-playing.np-docked #np-pill{width:100%;box-sizing:border-box}
+  }
+
+O player desce para baixo das abas (order:9) e ocupa 100% da linha.
+#np-pill recebe width:100% nesse contexto para preencher o espaco disponivel.
+Nao altera posicao salva, arrastar, nem visual em nenhum outro lugar.
+
+**Prova (iframes):** 50/50 OK - 5 larguras (320, 360, 390, 430, 640px) x 5 slots x 2 estados.
+Overflow = 0px em todos os casos.
+
+**Arquivos:** css/style.css (v5.22)
+**Testes:** 45/45 passaram
+
 ## FASE 5.19 (publicada 29/12/2026 — sync-aspas+decadas-altura)
 
 - [x] 1 SYNC SyntaxError: 42 aspas tipograficas (U+2018/U+2019) em isSuffixOnlyChange usadas

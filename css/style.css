@@ -2123,6 +2123,14 @@ a.mt-fase-chip:hover{opacity:1;background:hsla(0,0%,100%,.07)}
   .ic .split.split-viz-heavy{grid-template-columns:1fr}
 }
 
+/* fase 5.22 — mini-player nas abas: descida abaixo e largura total <=640px */
+@media(max-width:640px){
+  .tabs-play{flex-wrap:wrap;max-width:100%;min-width:0}
+  .tabs-play #np-dock-slot-tabs:has(#now-playing){order:9;flex:1 1 100%;width:100%;min-width:0;margin:0}
+  .tabs-play #now-playing{width:100%;max-width:100%;min-width:0;margin:0}
+  .tabs-play #np-dock-slot-tabs #now-playing.np-docked #np-pill{width:100%;box-sizing:border-box}
+}
+
 @media(max-width:480px){
   /* 5.1 — chart header 1-col */
   .chart header{grid-template-columns:1fr}
