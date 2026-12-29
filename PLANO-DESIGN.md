@@ -327,6 +327,8 @@ NÃO MEXER: cálculos, textos dos insights, tooltips, comportamento de clique e 
 - [x] 5.17c Botão Playlist: #dt-ouvindo dinâmico (login/logout); #dt-sync-restore hidden inicial
 - [x] 5.18a SYNC: m completo preservado (m.x, m.ty, m.gs…); trava F aborta se campo se perder; confirmação no restaurar; checkboxes removidos; Deluxe/Remastered Version + Reissue adicionados
 - [x] 5.18b DÉCADAS: dec-col por década em flex; ≤640px coluna única (rótulo + artes); 0 décadas escondidas em 320–1150px
+- [x] 5.18c SYNC SyntaxError: 42 aspas tipográficas em isSuffixOnlyChange substituídas por aspas retas; tests/run-all.js criado (carrega sync.js real)
+- [x] 5.18d DÉCADAS altura: grid 4col ≤640px (rótulo topo + 4 capas em linha); 882px em 390px (meta ≤900px)
 
 ## DIAGNÓSTICO
 1. Cor (problema principal): --accent é hsl(h, 82%, 38%). No azul (h=244) o contraste sobre o card é 1,6 e no roxo (h=273) é 2,1. O mínimo para texto é 4,5.
@@ -598,6 +600,30 @@ Ao fim da fase 1, faça os itens 1 e 2 e confira se a troca de tema funciona. Ao
   Correcao: salvar texto original em ft._ftOrig antes do primeiro uso, restaurar quando
   query ficar vazia.
   Arquivo: js/script.js
+
+## FASE 5.19 (commits locais — sync-aspas+decadas-altura)
+
+- [x] 1 SYNC SyntaxError: 42 aspas tipograficas (U+2018/U+2019) em isSuffixOnlyChange usadas
+  como delimitadores de string causavam SyntaxError e descartavam todo js/sync.js.
+  Substituidas por aspas retas. Causa dos testes nao pegarem: test-sync.js copiava as funcoes
+  em vez de carregar o arquivo real.
+  Arquivo: js/sync.js
+
+- [x] 2 tests/run-all.js: verifica sintaxe (node --check) em todos js/*.js, detecta aspas
+  tipograficas como delimitadores, e executa testes funcionais carregando o js/sync.js REAL
+  com mocks minimos via Function(). Sem dependencias externas.
+  Arquivo: tests/run-all.js (novo)
+
+- [x] 3 DECADAS altura <=640px: layout 2x2 causava 2064px em 390px. Substituido por
+  grid 4 colunas com rotulo no topo (grid-column:1/-1) e 4 capas em uma linha.
+  dec-pair{display:contents} para transparencia no grid. Resultado: 882px em 390px (meta <=900px).
+  Aplica-se a aba Decadas (dec-matrix-pairs) e aba Epocas (dec-matrix:not(.dec-matrix-pairs)).
+  Arquivo: css/style.css
+
+PENDENTES:
+- Testar botao Playlist ao sair e entrar no Spotify (login/logout ao vivo)
+- Testar Exportar/Importar entre publicado (GitHub Pages) e local
+- 640px Decadas: 1182px (acima de 900px; a meta era 390px, que esta OK)
 
 ## FASE 5.18 (commits locais — sync-m-completo+decadas-mobile)
 
