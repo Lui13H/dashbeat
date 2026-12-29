@@ -1,5 +1,6 @@
 {
   "functions": {
-    "api/classify.js": { "memory": 128, "maxDuration": 300 }
+    "api/classify.js": { "memory": 128, "maxDuration": 300 },
+    "api/genres.js":   { "memory": 128, "maxDuration": 10 }
   }
 }
