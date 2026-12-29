@@ -65,12 +65,24 @@
     const mount = getBannerMount();
     if (!mount) return;
 
+    // Resumo: apenas entradas, saídas e duplicatas — sem mencionar mudanças de metadados
     const parts = [];
-    if (diff.added.length)      parts.push(`+${diff.added.length}`);
-    if (diff.removed.length)    parts.push(`-${diff.removed.length}`);
-    if (diff.changed.length)    parts.push(`~${diff.changed.length} mudança${diff.changed.length > 1 ? 's' : ''}`);
-    if (diff.dupes && diff.dupes.length) parts.push(`${diff.dupes.length} duplicada${diff.dupes.length > 1 ? 's' : ''} no Spotify`);
-    if (diff.localDupes && diff.localDupes.length) parts.push(`${diff.localDupes.length} repetida${diff.localDupes.length > 1 ? 's' : ''} no painel`);
+    if (diff.added.length) {
+      parts.push(diff.added.length === 1
+        ? '1 faixa entrou'
+        : diff.added.length + ' faixas entraram');
+    }
+    if (diff.removed.length) {
+      parts.push(diff.removed.length === 1
+        ? '1 saiu'
+        : diff.removed.length + ' saíram');
+    }
+    if (diff.dupes && diff.dupes.length) {
+      parts.push(diff.dupes.length + ' duplicada' + (diff.dupes.length > 1 ? 's' : '') + ' no Spotify');
+    }
+    if (diff.localDupes && diff.localDupes.length) {
+      parts.push(diff.localDupes.length + ' repetida' + (diff.localDupes.length > 1 ? 's' : '') + ' no painel');
+    }
     const summary = parts.join(', ');
 
     mount.innerHTML = `
@@ -148,15 +160,27 @@
       html += '</ul></div>';
     }
 
-    if (diff.changed.length) {
-      html += `<div class="sync-diff-section">
-        <div class="sync-diff-section-title">Mudanças de metadados (${diff.changed.length})</div>
-        <ul class="sync-diff-list">`;
+    // Seção recolhida para diferenças de metadados (não aplicadas)
+    if (diff.changed && diff.changed.length) {
+      html += `<div class="sync-diff-section sync-diff-meta-section">
+        <div class="sync-diff-section-title sync-diff-meta-toggle" role="button" tabindex="0"
+             id="sync-diff-meta-toggle" aria-expanded="false" style="cursor:pointer;user-select:none">
+          Diferenças de nome ou ano (não serão alteradas) <span id="sync-diff-meta-arrow">&#9658;</span>
+        </div>
+        <ul class="sync-diff-list" id="sync-diff-meta-list" style="display:none">`;
       diff.changed.forEach(function (t) {
-        const changes = t.changes.join(' · ');
+        var localParts = [];
+        var spParts = [];
+        if (t.localAlbum) localParts.push('álbum: ' + t.localAlbum);
+        if (t.localYear)  localParts.push('ano: '   + t.localYear);
+        if (t.spAlbum)    spParts.push(t.spAlbum);
+        if (t.spYear)     spParts.push(t.spYear);
+        var lineDesc = 'atual: ' + (localParts.join(', ') || '—') + ' → Spotify: ' + (spParts.join(', ') || '—');
         html += `<li class="sync-diff-item sync-diff-changed">
-          <strong>${esc(t.title)}</strong>
-          <div class="sync-diff-meta">${esc(t.artist)} — ${esc(changes)}</div>
+          <label style="display:flex;align-items:flex-start;gap:8px">
+            <input type="checkbox" disabled style="margin-top:3px;cursor:default">
+            <span><strong>${esc(t.title)}</strong> — ${esc(t.artist)} | ${esc(lineDesc)}</span>
+          </label>
         </li>`;
       });
       html += '</ul></div>';
@@ -212,6 +236,25 @@
       size: 'md'
     });
 
+    // Listener para a seção recolhida de metadados
+    if (md && md.m) {
+      var toggleEl = md.m.querySelector('#sync-diff-meta-toggle');
+      var listEl   = md.m.querySelector('#sync-diff-meta-list');
+      var arrowEl  = md.m.querySelector('#sync-diff-meta-arrow');
+      if (toggleEl && listEl) {
+        function handleMetaToggle() {
+          var expanded = listEl.style.display !== 'none';
+          listEl.style.display = expanded ? 'none' : '';
+          toggleEl.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+          if (arrowEl) arrowEl.innerHTML = expanded ? '&#9658;' : '&#9660;';
+        }
+        toggleEl.addEventListener('click', handleMetaToggle);
+        toggleEl.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleMetaToggle(); }
+        });
+      }
+    }
+
     btnClose.addEventListener('click', function () { md.close(); });
     btnUpdate.addEventListener('click', function () {
       if (!confirmed) {
@@ -225,6 +268,77 @@
       md.close();
       doUpdate(diff, massRemoval);
     });
+  }
+
+  /* ── fusão de dados pessoais de duplicatas ── */
+
+  function mergeAndRemoveDupes(localDupes) {
+    if (!localDupes || !localDupes.length) return;
+
+    var tagsKey = 'catalogo-musical:tags';
+    var tagsData;
+    try {
+      var raw = localStorage.getItem(tagsKey);
+      tagsData = raw ? JSON.parse(raw) : {};
+    } catch (e) {
+      tagsData = {};
+    }
+    if (!tagsData.musicas) tagsData.musicas = {};
+
+    var localRows = window._syncRows || [];
+
+    for (var d = 0; d < localDupes.length; d++) {
+      var dupeId = localDupes[d].id;
+
+      // Todas as linhas do painel com este id
+      var rows = localRows.filter(function (r) {
+        return (r.id || (r.m && r.m.id)) === dupeId;
+      });
+      if (rows.length < 2) continue;
+
+      // Score = favorita (1) + nº de etiquetas
+      function calcScore(row) {
+        var rId = row.id || (row.m && row.m.id) || '';
+        var entry = tagsData.musicas[rId] || {};
+        return (entry.f ? 1 : 0) + (Array.isArray(entry.t) ? entry.t.length : 0);
+      }
+
+      var scored = rows.map(function (r) {
+        return { row: r, score: calcScore(r), n: r.n || 0 };
+      });
+
+      // Maior score vence; empate: menor n (posição mais antiga)
+      scored.sort(function (a, b) {
+        if (b.score !== a.score) return b.score - a.score;
+        return a.n - b.n;
+      });
+
+      var survivorId = scored[0].row.id || (scored[0].row.m && scored[0].row.m.id) || '';
+      var survivorEntry = tagsData.musicas[survivorId] || {};
+
+      // Fundir dados dos perdedores na sobrevivente
+      for (var i = 1; i < scored.length; i++) {
+        var loserId = scored[i].row.id || (scored[i].row.m && scored[i].row.m.id) || '';
+        var loserEntry = tagsData.musicas[loserId] || {};
+
+        if (loserEntry.f) survivorEntry.f = true;
+
+        if (Array.isArray(loserEntry.t) && loserEntry.t.length) {
+          if (!Array.isArray(survivorEntry.t)) survivorEntry.t = [];
+          loserEntry.t.forEach(function (tag) {
+            if (!survivorEntry.t.includes(tag)) survivorEntry.t.push(tag);
+          });
+        }
+      }
+
+      tagsData.musicas[survivorId] = survivorEntry;
+    }
+
+    try {
+      localStorage.setItem(tagsKey, JSON.stringify(tagsData));
+    } catch (e) {
+      console.warn('[sync] mergeAndRemoveDupes: falha ao salvar tags', e);
+    }
   }
 
   /* ── atualização ── */
@@ -256,6 +370,9 @@
     // Registrar também no histórico permanente (não expira)
     try { localStorage.setItem('sync:undo-persist', undoData); } catch(e) {}
 
+    // Fundir dados pessoais de duplicatas antes de remover
+    mergeAndRemoveDupes(diff.localDupes);
+
     if (typeof window.syncDoUpdate === 'function') {
       try {
         window.syncDoUpdate(diff.spotifyRows);
@@ -272,6 +389,10 @@
 
     removeBanner();
     showUndoBar();
+    // Atualizar visibilidade do botão "Restaurar cópia anterior"
+    if (typeof window.syncUpdateRestoreVisibility === 'function') {
+      window.syncUpdateRestoreVisibility();
+    }
   }
 
   function showUndoBar() {
@@ -309,6 +430,10 @@
         clearInterval(timer);
         removeUndoBar();
         localStorage.removeItem('sync:undo');
+        // sync:undo removido — atualizar visibilidade do botão restaurar
+        if (typeof window.syncUpdateRestoreVisibility === 'function') {
+          window.syncUpdateRestoreVisibility();
+        }
       }
     }, 1000);
   }
@@ -342,6 +467,10 @@
 
     localStorage.removeItem('sync:undo');
     removeUndoBar();
+    // sync:undo removido — atualizar visibilidade do botão restaurar
+    if (typeof window.syncUpdateRestoreVisibility === 'function') {
+      window.syncUpdateRestoreVisibility();
+    }
   }
 
   /* ── busca de faixas no Spotify (paginada) ── */
@@ -396,6 +525,59 @@
   function extractYear(releaseDate) {
     if (!releaseDate) return '';
     return String(releaseDate).slice(0, 4);
+  }
+
+  /**
+   * isSuffixOnlyChange(localStr, spStr)
+   * Retorna true se a diferença entre as duas strings é apenas um sufixo de edição especial.
+   * Sufixos reconhecidos (case-insensitive, em parênteses/colchetes ou após hífen/travessão):
+   *   Remastered, Deluxe, Deluxe Edition, Special Edition, Anniversary Edition,
+   *   Nth Anniversary Edition, Bonus Track(s), Expanded, Expanded Edition,
+   *   Limited Edition, Collector's Edition, YYYY Remaster, YYYY Mix,
+   *   Mono, Stereo, Explicit, Super Deluxe
+   */
+  function isSuffixOnlyChange(localStr, spStr) {
+    // Termos que constituem sufixos de edição (padrão sem âncoras)
+    var TERM = '(?:' + [
+      'super\\s+deluxe',
+      'deluxe\\s+edition',
+      'deluxe',
+      'special\\s+edition',
+      '(?:\\d+(?:st|nd|rd|th)\\s+)?anniversary\\s+edition',
+      'bonus\\s+tracks?',
+      'expanded\\s+edition',
+      'expanded',
+      'limited\\s+edition',
+      "collector['’]s\\s+edition",
+      '\\d{4}\\s+(?:remaster(?:ed)?|mix)',
+      'remaster(?:ed)?(?:\\s+\\d{4})?',
+      'mono',
+      'stereo',
+      'explicit'
+    ].join('|') + ')';
+
+    // Padrão para remover sufixo no final da string:
+    // " (Termo)" | " [Termo]" | " - Termo" | " — Termo" | " – Termo"
+    var STRIP_RE = new RegExp(
+      '\\s*(?:' +
+        '\\(\\s*' + TERM + '\\s*\\)|' +   // (Termo)
+        '\\[\\s*' + TERM + '\\s*\\]|' +   // [Termo]
+        '[\\-\\u2013\\u2014]\\s*' + TERM + // - Termo  /  – Termo  /  — Termo
+      ')\\s*$',
+      'i'
+    );
+
+    function stripSuffixes(s) {
+      var result = String(s || '').trim();
+      var prev;
+      do {
+        prev = result;
+        result = result.replace(STRIP_RE, '').trim();
+      } while (result !== prev);
+      return result;
+    }
+
+    return norm(stripSuffixes(localStr)) === norm(stripSuffixes(spStr));
   }
 
   function buildDiff(localRows, spTracks) {
@@ -510,6 +692,7 @@
     }
 
     // Mudanças de metadados (ano, álbum) em faixas que existem nos dois lados
+    // A2: ignorar se a diferença de álbum for apenas sufixo de edição especial
     const changed = [];
     for (const [id, localList] of localById) {
       if (!spUnique.has(id)) continue;
@@ -518,20 +701,30 @@
       const spAlbum = sp.album ? sp.album.name : '';
 
       for (const row of localList) {
-        const changes = [];
         const localYear = String(row.date || '').slice(0, 4);
+
+        // Se o álbum do Spotify difere apenas por sufixo de edição, ignorar
+        // (isso também cobre mudanças de ano causadas pela edição especial)
+        if (isSuffixOnlyChange(row.album || '', spAlbum)) continue;
+
+        const changes = [];
         if (spYear && localYear && spYear !== localYear) {
-          changes.push(`ano: ${localYear} → ${spYear}`);
+          changes.push('ano: ' + localYear + ' → ' + spYear);
         }
         if (spAlbum && norm(spAlbum) !== norm(row.album || '')) {
-          changes.push(`álbum: "${row.album}" → "${spAlbum}"`);
+          changes.push('álbum: "' + row.album + '" → "' + spAlbum + '"');
         }
         if (changes.length) {
           changed.push({
             id,
             title: row.title,
             artist: row.artist,
-            changes
+            changes,
+            localAlbum: row.album || '',
+            localYear: localYear,
+            spAlbum: spAlbum,
+            spYear: spYear,
+            suffixOnly: false
           });
         }
       }
@@ -552,22 +745,26 @@
       if (cnt > 1) { seenLocalDupe.add(id); localDupes.push({ id, title: row.title, artist: row.artist, count: cnt }); }
     }
 
-    // Construir spotifyRows no formato [n, title, artist, album, sec, date, {m}]
-    // Mantendo os dados locais onde possível (preserva sec, dados pessoais etc.)
-    // Este array é passado para syncDoUpdate para substituição completa
+    // A3: Construir spotifyRows preservando metadados locais para faixas existentes
+    // Para faixas novas: usar dados do Spotify normalmente
     let n = 1;
     const spotifyRows = spTracks.map(function (t) {
       const spArtist = (t.artists || []).map(a => a.name).join(', ');
-      const spAlbum = t.album ? t.album.name : '';
-      const spYear = extractYear(t.album ? t.album.release_date : '');
-      const spSec = t.duration_ms ? Math.round(t.duration_ms / 1000) : 0;
+      const spAlbum  = t.album ? t.album.name : '';
+      const spYear   = extractYear(t.album ? t.album.release_date : '');
+      const spSec    = t.duration_ms ? Math.round(t.duration_ms / 1000) : 0;
 
-      // Tentar recuperar dados locais para preservar sec, etc.
-      let localRow = localById.get(t.id) ? localById.get(t.id)[0] : null;
-      const sec = (localRow && localRow.sec) ? localRow.sec : spSec;
+      var localRow = localById.get(t.id) ? localById.get(t.id)[0] : null;
 
-      const row = [n++, t.name, spArtist, spAlbum, sec, spYear, { id: t.id }];
-      return row;
+      if (localRow) {
+        // Faixa existente: preservar título, artista, álbum e ano do LOCAL
+        var sec = localRow.sec ? localRow.sec : spSec;
+        var localYear = String(localRow.date || '').slice(0, 4) || spYear;
+        return [n++, localRow.title, localRow.artist, localRow.album || '', sec, localYear, { id: t.id }];
+      } else {
+        // Faixa nova: usar dados do Spotify
+        return [n++, t.name, spArtist, spAlbum, spSec, spYear, { id: t.id }];
+      }
     });
 
     return { added, removed, dupes, localDupes, changed, spotifyRows };
@@ -641,10 +838,13 @@
 
   /* ── função principal ── */
 
+  // syncCheck retorna Promise<boolean>:
+  //   true  = buildDiff completou com sucesso (com ou sem mudanças)
+  //   false = falha precoce (sem token, sem playlist, erro de rede, etc.)
   async function syncCheck(isAuto) {
     if (typeof window.spotifyUserToken !== 'function') {
       if (!isAuto) showToast('Função spotifyUserToken não disponível.');
-      return;
+      return false;
     }
 
     let token;
@@ -652,12 +852,12 @@
       token = await window.spotifyUserToken();
     } catch (e) {
       if (!isAuto) showToast('Erro ao obter token do Spotify: ' + (e.message || e));
-      return;
+      return false;
     }
 
     if (!token) {
       if (!isAuto) showToast('Faça login no Spotify para verificar mudanças.');
-      return;
+      return false;
     }
 
     // Tentar obter o ID da playlist
@@ -667,7 +867,7 @@
       var filterName = window._syncPlFilterName || null;
       if (!filterName) {
         if (!isAuto) showToast('Nenhuma playlist ativa no painel.');
-        return;
+        return false;
       }
       if (!isAuto) showToast('Verificando…');
       // Tentar achar pelo nome
@@ -680,15 +880,15 @@
       } else {
         // Ambíguo ou não encontrado: mostrar picker
         if (!isAuto) await showLinkModal(token, filterName);
-        else sessionStorage.removeItem('sync:checked'); // deixa tentar na próxima abertura
-        return;
+        // Não marcar session key — deixa tentar na próxima abertura
+        return false;
       }
     }
 
     var localRows = window._syncRows;
     if (!localRows || !localRows.length) {
       if (!isAuto) showToast('Os dados do painel ainda não foram carregados.');
-      return;
+      return false;
     }
 
     if (!isAuto) showToast('Verificando playlist no Spotify…');
@@ -698,7 +898,7 @@
       fetchResult = await fetchAllSpotifyTracks(token, playlistId);
     } catch (e) {
       showToast(e.message || 'Erro ao buscar a playlist no Spotify.');
-      return;
+      return false;
     }
 
     var spTracks = fetchResult.tracks;
@@ -708,7 +908,7 @@
     // Trava B: lista vazia
     if (!spTracks.length && (expectedTotal === null || expectedTotal > 0)) {
       showToast('Não consegui ler nenhuma faixa da playlist. Nada foi alterado.');
-      return;
+      return false;
     }
 
     // Trava A: total não bate (página faltando ou resposta incompleta)
@@ -716,18 +916,20 @@
       var got = spTracks.length + skippedCount, exp = expectedTotal;
       console.warn('[sync] total incompleto: lido ' + got + ', esperado ' + exp);
       showToast('Não consegui ler a playlist inteira (' + got + '/' + exp + '). Nada foi alterado.');
-      return;
+      return false;
     }
 
     var diff = buildDiff(localRows, spTracks);
-    var hasDiff = diff.added.length || diff.removed.length || diff.changed.length || diff.dupes.length || diff.localDupes.length;
+    // Metadados (changed) não contam para disparar o banner — são apenas informativos
+    var hasDiff = diff.added.length || diff.removed.length || diff.dupes.length || diff.localDupes.length;
 
     if (!hasDiff) {
       if (!isAuto) showToast('Playlist está atualizada ✓');
-      return;
+      return true; // sucesso: buildDiff rodou sem erros
     }
 
     showBanner(diff);
+    return true; // sucesso
   }
 
   window.syncCheck = syncCheck;
@@ -744,8 +946,13 @@
     var hasId = typeof state !== 'undefined' && state.playlistSpId;
     var hasName = !!window._syncPlFilterName;
     if (hasId || hasName) {
-      sessionStorage.setItem('sync:checked', '1');
-      syncCheck(true);
+      // B) NÃO marcar a session key antes de syncCheck terminar.
+      // Marcar SOMENTE após resultado bem-sucedido (buildDiff completou).
+      // Em caso de falha (sem token, sem playlist, erro de rede): não marcar,
+      // para que a próxima abertura da página tente novamente.
+      syncCheck(true).then(function (ok) {
+        if (ok) sessionStorage.setItem('sync:checked', '1');
+      });
     } else if (_autoRetries++ < 15) {
       setTimeout(trySyncAutoCheck, 1000);
     }
@@ -762,6 +969,18 @@
 
     var btnRestore = document.getElementById('dt-sync-restore');
     if (btnRestore) {
+      // C) Mostrar o botão somente quando existe cópia de segurança
+      function updateRestoreVisibility() {
+        var hasBackup = !!(localStorage.getItem('sync:undo-persist') || localStorage.getItem('sync:undo'));
+        btnRestore.hidden = !hasBackup;
+      }
+
+      // Expor para chamadas externas (ex.: após doUpdate criar novo backup)
+      window.syncUpdateRestoreVisibility = updateRestoreVisibility;
+
+      // Verificação inicial
+      updateRestoreVisibility();
+
       btnRestore.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg><span>Restaurar cópia anterior</span>';
       btnRestore.addEventListener('click', function () {
         var raw = localStorage.getItem('sync:undo-persist') || localStorage.getItem('sync:undo');
@@ -775,8 +994,15 @@
           if (t.m) row.push(t.m);
           return row;
         });
-        try { window.syncDoUpdate(rows); showToast('Playlist restaurada da cópia anterior ✓'); }
-        catch(e) { showToast('Erro ao restaurar: ' + (e.message || e)); }
+        try {
+          window.syncDoUpdate(rows);
+          showToast('Playlist restaurada da cópia anterior ✓');
+        } catch(e) {
+          showToast('Erro ao restaurar: ' + (e.message || e));
+          return;
+        }
+        // Atualizar visibilidade após restore bem-sucedido
+        updateRestoreVisibility();
       });
     }
   });

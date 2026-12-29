@@ -161,6 +161,25 @@
   flex: none;
 }
 
+/* ── Seção recolhida de metadados no modal de diff ── */
+.sync-diff-meta-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 2px 4px 2px 0;
+  margin-left: -4px;
+  transition: color .15s;
+}
+.sync-diff-meta-toggle:hover {
+  color: var(--ink-2);
+}
+.sync-diff-meta-toggle:focus-visible {
+  outline: 2px solid var(--accent-fill);
+  outline-offset: 2px;
+}
+
 /* ── Loading spinner inline ── */
 .sync-loading {
   display: inline-flex;
