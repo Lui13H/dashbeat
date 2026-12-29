@@ -604,7 +604,7 @@ header.top.np-hd-active > #np-bar:hover{height:5px}
   border:1px solid var(--line-2);border-radius:14px;padding:6px;
   display:flex;flex-direction:column;gap:3px;min-width:190px;max-width:calc(100vw - 16px);
   box-shadow:0 24px 48px -12px #000,0 0 0 1px rgba(0,0,0,.4)}
-.dtool-drop .dbtn{justify-content:flex-start;width:100%;border-color:transparent;border-radius:9px}
+.dtool-drop .dbtn{justify-content:flex-start;width:100%;border-color:transparent;border-radius:9px;white-space:nowrap}
 .dtool-drop .dbtn:hover{background:hsl(var(--h) 10% 15%);border-color:transparent}
 .dtool-drop[hidden]{display:none!important}
 /* fase 5.20 — toolbar: altura 40px fixa e alinhamento central para botões diretos */
@@ -2396,23 +2396,19 @@ a.mt-fase-chip:hover{opacity:1;background:hsla(0,0%,100%,.07)}
   opacity:0;transition:opacity .15s
 }
 .dec-tl-cov:hover::after,.fl-large-cov:hover::after{opacity:1}
-/* toolbar: Limpar e Tocar filtro sempre ícone-only em 1024-1360px */
+/* fase 5.21 — toolbar: visibilidade de texto — regra única
+   <=640px            sempre só ícone (bloco acima)
+   641-1360px + filtro  só ícone
+   901-1360px + bar-on  só ícone
+   >=1361px           sempre texto */
 html{scroll-padding-top:80px}
-@media(min-width:1024px) and (max-width:1360px){
-  #dt-clear span,.tocar-compact-btn .tocar-compact-txt{display:none}
-}
-/* bar-on (mini-player encaixado): todos os botões da toolbar só ícone */
-@media(min-width:901px){
-  .toolbar.bar-on .dtools > .dbtn span,
-  .toolbar.bar-on .dtools > .dtool-grp > .dtool-trg span{display:none}
-}
-/* 641-900px com filtro ativo: toolbar compacta */
-@media(min-width:641px) and (max-width:900px){
+/* B: 641–1360px com filtro ativo */
+@media(min-width:641px) and (max-width:1360px){
   .dtools:has(#dt-clear:not([hidden])) > .dbtn span,
   .dtools:has(#dt-clear:not([hidden])) > .dtool-grp > .dtool-trg span{display:none}
 }
-/* dropdowns da direita: alinhar à direita para não vazar a borda */
-@media(max-width:900px){
-  #dt-grp-export .dtool-drop,
-  #dt-grp-tools .dtool-drop{left:auto;right:0}
+/* C: 901–1360px rolada (bar-on) */
+@media(min-width:901px) and (max-width:1360px){
+  .toolbar.bar-on .dtools > .dbtn span,
+  .toolbar.bar-on .dtools > .dtool-grp > .dtool-trg span{display:none}
 }

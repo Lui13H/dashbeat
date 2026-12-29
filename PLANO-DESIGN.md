@@ -635,6 +635,29 @@ PENDENTES:
 - Testar Exportar/Importar entre publicado (GitHub Pages) e local
 - Confirmar 641-900px com filtro na tela real (prova headless limitada por minimum viewport)
 
+
+## FASE 5.21 - toolbar: visibilidade de texto unificada + menus overflow (commit local)
+
+**Problemas corrigidos (5 itens):**
+
+1. Mistura texto/icone 1024-1360px com filtro: regra unificada oculta todos os spans juntos.
+2. 901px com filtro gerava 2 linhas: regra has(dt-clear) estendida para 641-1360px.
+3. 1440/1920px rolada ocultava texto: media query bar-on restrita a 901-1360px.
+4. Menu Exportar 6px alem da borda: _positionDrop usa clientWidth e offset calculado em px.
+5. Menu Ferramentas quebrava em 2 linhas: white-space:nowrap em .dtool-drop .dbtn.
+
+**Regra unificada (css/style.css):**
+- <=640px: so icone
+- 641-1360px + filtro ativo: so icone
+- 901-1360px + rolada (bar-on): so icone
+- >=1361px: sempre texto
+
+**Prova (iframes):** 44/44 casos OK - 11 larguras x 4 estados.
+Botoes: 40px. Menus: margem >=8px dos dois lados. Barra >=901px: 65px (linha unica).
+
+**Arquivos:** css/style.css (v5.21), js/script.js (v5.21)
+**Testes:** 45/45 passaram
+
 ## FASE 5.19 (publicada 29/12/2026 — sync-aspas+decadas-altura)
 
 - [x] 1 SYNC SyntaxError: 42 aspas tipograficas (U+2018/U+2019) em isSuffixOnlyChange usadas

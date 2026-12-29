@@ -7869,7 +7869,7 @@ const _analysisIcon = '<svg width="14" height="14" viewBox="0 0 16 16" fill="non
 $("#dt-grp-analysis").innerHTML = `${_analysisIcon}<span>Análises</span>${_chev}`;
 $("#dt-grp-export").innerHTML = `${ICON.down}<span>Exportar</span>${_chev}`;
 $("#dt-grp-tools").innerHTML = `${ICON.tools}<span>Ferramentas</span>${_chev}`;
-function _positionDrop(d){d.style.left="0";d.style.right="auto";var r=d.getBoundingClientRect(),vw=window.innerWidth;if(r.right>vw-8){d.style.left="auto";d.style.right="0";var r2=d.getBoundingClientRect();if(r2.left<8){var gl=d.closest(".dtool-grp").getBoundingClientRect().left;d.style.left=Math.max(8-gl,0)+"px";d.style.right="auto";}}else if(r.left<8){var gl2=d.closest(".dtool-grp").getBoundingClientRect().left;d.style.left=Math.max(8-gl2,0)+"px";}}
+function _positionDrop(d){d.style.left="0";d.style.right="auto";var vw=document.documentElement.clientWidth,r=d.getBoundingClientRect(),gl=d.closest(".dtool-grp").getBoundingClientRect().left;if(r.right>vw-8){var newL=(vw-8-r.width)-gl;if(newL<8-gl)newL=8-gl;d.style.left=newL+"px";}else if(r.left<8){d.style.left=Math.max(8-gl,0)+"px";}}
 (function(){
   function closeAll(){ document.querySelectorAll(".dtool-grp .dtool-drop").forEach(d => { if (!d.hidden){ d.hidden = true; d.closest(".dtool-grp").querySelector(".dtool-trg").setAttribute("aria-expanded","false"); } }); }
   document.querySelectorAll(".dtool-grp").forEach(grp => {
