@@ -322,6 +322,9 @@ NÃO MEXER: cálculos, textos dos insights, tooltips, comportamento de clique e 
 - [x] 5.15 Botões de toque ≥40×40px até 768px (área clicável, não o desenho)
 - [x] 5.16 Troca de aba Painel→Insights: ir para o topo; "Ver insight" leva ao card certo
 - [x] 5.17 tutorial.html: "Acessar Ferramenta" visível sem rolar em 1366×768; cor do tema aplicada
+- [x] 5.17a SYNC: metadados preservados; sufixo de edição ignorado; diff recolhido; dupes fundidas; auto-check pós-sucesso; restaurar condicional
+- [x] 5.17b LAYOUT: gêneros ≤900px position:static; chapters grid responsivo (1200/900/600px)
+- [x] 5.17c Botão Playlist: #dt-ouvindo dinâmico (login/logout); #dt-sync-restore hidden inicial
 
 ## DIAGNÓSTICO
 1. Cor (problema principal): --accent é hsl(h, 82%, 38%). No azul (h=244) o contraste sobre o card é 1,6 e no roxo (h=273) é 2,1. O mínimo para texto é 4,5.
@@ -593,6 +596,45 @@ Ao fim da fase 1, faça os itens 1 e 2 e confira se a troca de tema funciona. Ao
   Correcao: salvar texto original em ft._ftOrig antes do primeiro uso, restaurar quando
   query ficar vazia.
   Arquivo: js/script.js
+
+## FASE 5.17 (commits locais — sync+layout+botao-playlist)
+
+- [x] 1 SYNC metadados: "Atualizar painel" preserva titulo/artista/album/ano do painel
+  local para faixas existentes; apenas faixas novas recebem dados do Spotify.
+  isSuffixOnlyChange() ignora diferencas de album que sao so sufixo de edicao especial
+  (Remastered, Deluxe, Special Edition, Anniversary Edition, YYYY Remaster etc.).
+  Secao "Diferencas de nome ou ano (nao serao alteradas)" recolhida por padrao,
+  caixas desabilitadas (nao aplicadas). Arquivos: js/sync.js, css/sync.css
+
+- [x] 2 SYNC duplicatas: mergeAndRemoveDupes() funde favorito (f) e etiquetas (t) da
+  copia removida na sobrevivente, antes de remover. Criterio: maior score (fav+tags),
+  desempate por posicao menor (n menor). Arquivo: js/sync.js
+
+- [x] 3 SYNC auto-check: session key sync:checked marcada SOMENTE apos syncCheck()
+  resolver com sucesso (retorna true). Falhas de rede, sem token ou sem playlist nao
+  marcam a key, permitindo nova tentativa na proxima abertura. Arquivo: js/sync.js
+
+- [x] 4 SYNC restaurar: #dt-sync-restore visivel apenas quando existe backup
+  (sync:undo-persist ou sync:undo em localStorage). window.syncUpdateRestoreVisibility
+  exposta para atualizacoes externas. Arquivos: js/sync.js, index.html
+
+- [x] 5 LAYOUT gêneros ≤900px: .genre-wide .body > .genres recebe position:static;
+  inset:auto; max-height:360px; overflow-y:auto em media(max-width:900px).
+  Causa: classe .list tinha position:absolute;inset:0 global, colapsando o pai.
+  Arquivo: css/style.css
+
+- [x] 6 LAYOUT chapters: grid responsivo substitui overflow-x:auto com peek de 48px.
+  Breakpoints: ≤1199px grid 12col; ≤900px span 6 (1os 4) / span 4; ≤600px col unica.
+  padding-right:0; mask:none em ≤1199px. Arquivo: css/style.css
+
+- [x] 7 BOTAO PLAYLIST: #dt-ouvindo mostra "Playlist" (openImport) quando nao logado
+  e "Minhas Playlists" (openOrStartNpPage) quando logado; troca imediatamente via
+  window._renderOuvintoBtn() chamada em boot e em ambos os ramos de renderSpAccountBar().
+  Arquivo: js/script.js
+
+PENDENTES (nao testados na tela nesta fase):
+- Artistas por decada cortado no celular
+- Testar Exportar/Importar entre o publicado (GitHub Pages) e o local
 
 ## FASE 5.16 (commit local — correcoes pos-teste 5.15)
 
