@@ -5665,11 +5665,13 @@ function renderSpAccountBar(){
   if (!oauth || !oauth.profile){
     bar.style.display = "none"; bar.innerHTML = "";
     if (loginBtn) loginBtn.style.display = "";
+    if (typeof window._renderOuvintoBtn === "function") window._renderOuvintoBtn();
     return;
   }
   if (loginBtn) loginBtn.style.display = "none";
   bar.innerHTML = spotifyChipHtml(oauth.profile);
   bar.style.display = "";
+  if (typeof window._renderOuvintoBtn === "function") window._renderOuvintoBtn();
   const btn = bar.querySelector(".sp-logout-x");
   if (btn) btn.addEventListener("click", () => {
     const name = (loadSpotifyOAuth()?.profile?.name) || "sua conta Spotify";
@@ -7837,8 +7839,24 @@ $("#clear").innerHTML = `${ICON.x}<span>Limpar filtros</span>`;
 $("#dt-theme").innerHTML = `<span class="thm-dot"></span><span>Cor do site</span>`;
 $("#dt-theme").addEventListener("click", openTheme);
 const _npIcon = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 4h9M2 8h9M2 12h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M13.5 7.5v4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><circle cx="13.5" cy="12.5" r="1.5" fill="currentColor"/></svg>';
-$("#dt-ouvindo").innerHTML = `${_npIcon}<span>Minhas Playlists</span>`;
-$("#dt-ouvindo").addEventListener("click", () => window.openOrStartNpPage && window.openOrStartNpPage());
+window._renderOuvintoBtn = function() {
+  const btn = $("#dt-ouvindo");
+  if (!btn) return;
+  if (loadSpotifyOAuth()?.profile) {
+    btn.innerHTML = `${_npIcon}<span>Minhas Playlists</span>`;
+    btn.setAttribute("title", "Minhas Playlists — abrir o painel de reprodução e catálogo");
+    btn.setAttribute("aria-label", "Minhas Playlists");
+  } else {
+    btn.innerHTML = `${ICON.up}<span>Playlist</span>`;
+    btn.setAttribute("title", "Adicionar músicas ou carregar nova playlist");
+    btn.setAttribute("aria-label", "Playlist");
+  }
+};
+window._renderOuvintoBtn();
+$("#dt-ouvindo").addEventListener("click", () => {
+  if (loadSpotifyOAuth()?.profile) window.openOrStartNpPage && window.openOrStartNpPage();
+  else openImport();
+});
 $("#dt-tags").innerHTML = `${ICON.tag}<span>Favoritas</span>`;
 $("#dt-clear").innerHTML = `${ICON.x}<span>Limpar filtros</span>`;
 $("#dt-clear").addEventListener("click", clearFilters);
