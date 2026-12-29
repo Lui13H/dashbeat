@@ -570,26 +570,26 @@
    */
   function isSuffixOnlyChange(localStr, spStr) {
     // Termos que constituem sufixos de edição (padrão sem âncoras)
-    var TERM = ‘(?:’ + [
-      ‘super\\s+deluxe’,
-      ‘deluxe\\s+edition’,
-      ‘deluxe\\s+version’,
-      ‘deluxe’,
-      ‘special\\s+edition’,
-      ‘(?:\\d+(?:st|nd|rd|th)\\s+)?anniversary\\s+edition’,
-      ‘bonus\\s+tracks?’,
-      ‘expanded\\s+edition’,
-      ‘expanded’,
-      ‘limited\\s+edition’,
-      "collector[‘’]s\\s+edition",
-      ‘\\d{4}\\s+(?:remaster(?:ed)?|mix)’,
-      ‘remaster(?:ed)?\\s+version’,
-      ‘remaster(?:ed)?(?:\\s+\\d{4})?’,
-      ‘reissue’,
-      ‘mono’,
-      ‘stereo’,
-      ‘explicit’
-    ].join(‘|’) + ‘)’;
+    var TERM = '(?:' + [
+      'super\\s+deluxe',
+      'deluxe\\s+edition',
+      'deluxe\\s+version',
+      'deluxe',
+      'special\\s+edition',
+      '(?:\\d+(?:st|nd|rd|th)\\s+)?anniversary\\s+edition',
+      'bonus\\s+tracks?',
+      'expanded\\s+edition',
+      'expanded',
+      'limited\\s+edition',
+      "collector['']s\\s+edition",
+      '\\d{4}\\s+(?:remaster(?:ed)?|mix)',
+      'remaster(?:ed)?\\s+version',
+      'remaster(?:ed)?(?:\\s+\\d{4})?',
+      'reissue',
+      'mono',
+      'stereo',
+      'explicit'
+    ].join('|') + ')';
 
     // Padrão para remover sufixo no final da string:
     // " (Termo)" | " [Termo]" | " - Termo" | " — Termo" | " – Termo"
