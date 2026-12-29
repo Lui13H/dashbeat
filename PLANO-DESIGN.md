@@ -682,6 +682,34 @@ Overflow = 0px em todos os casos.
 **Arquivos:** css/style.css (v5.22)
 **Testes:** 45/45 passaram
 
+
+## FASE 5.23 - banco compartilhado de generos + correcoes visuais
+
+### Visual (agent2)
+A) Mini-player no header (<=640px): slot np-dock-slot-hd desce para linha propria abaixo do header (order:9; flex:1 1 100%). CSS do visual expandido (posicao absoluta, controles centralizados) sobrescrito por visual compacto padrao. Prova: 60/60 OK (6 larguras x 5 slots x 2 estados, overflow=0px).
+
+B) Limpar filtros duplo: IntersectionObserver em #clear. Quando #clear.on esta visivel, dt-clear fica oculto. Quando #clear sai da tela, dt-clear aparece. Outros .clr-btn nao afetados.
+
+### Banco de generos (agent1)
+Diagnostico: o banco ja existia (Upstash Redis via KV_REST_API_URL/TOKEN em classify.js). Faltavam: endpoint dedicado de upload, cliente JS, e suporte em modo local.
+
+api/genres.js (NOVO): POST {action:get} batch-fetch de ate 200 faixas. POST {action:put} batch-save com resolucao de conflito (flash>lite, mais generos>menos). Validacao completa. Rate limit 20/5 req/min. Sem autenticacao.
+
+js/generos-banco.js (NOVO): fetchFromBank, saveToBank, shareLocalGenres. Funciona em modo local E proxy. Silencia erros.
+
+js/gemini.js: fase 1 agora usa GenerosBanco.fetchFromBank (funciona sem proxy). Apos batch IA, salva no banco. Botao dt-share-genres. Modal mostra N do banco / N da IA / faltam N.
+
+Armazenamento: Upstash Redis ja configurado. Sem nova conta necessaria. Limite gratuito: 256MB (~1.2M musicas) e 10K requests/mes.
+
+### Versoes
+css/style.css?v=5.23, js/script.js?v=5.23, js/gemini.js?v=5.23, js/generos-banco.js?v=5.23
+
+### Testes
+run-all.js: 47/47. banco.test.js: 25/25. Prova overflow: 60/60.
+
+### Proxima task anotada
+Fila da IA que continua sozinha: usa modelo fraco enquanto o forte recarrega, mostra situacao na tela em tempo real.
+
 ## FASE 5.19 (publicada 29/12/2026 — sync-aspas+decadas-altura)
 
 - [x] 1 SYNC SyntaxError: 42 aspas tipograficas (U+2018/U+2019) em isSuffixOnlyChange usadas
