@@ -601,7 +601,7 @@ Ao fim da fase 1, faça os itens 1 e 2 e confira se a troca de tema funciona. Ao
   query ficar vazia.
   Arquivo: js/script.js
 
-## FASE 5.19 (commits locais — sync-aspas+decadas-altura)
+## FASE 5.19 (publicada 29/12/2026 — sync-aspas+decadas-altura)
 
 - [x] 1 SYNC SyntaxError: 42 aspas tipograficas (U+2018/U+2019) em isSuffixOnlyChange usadas
   como delimitadores de string causavam SyntaxError e descartavam todo js/sync.js.
