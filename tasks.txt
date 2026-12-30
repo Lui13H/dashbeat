@@ -689,6 +689,16 @@ proxy — funciona local E produção. Rate-limit 2h para resultados vazios (_ba
 Não inicia a fila de IA, não substitui gênero flash/manual existente.
 
 ---------------------------------------------------------------------
+✅ TASK 81 — NORMALIZAÇÃO UNIFORME DE CHAVE NO BANCO (fase 5.26)
+---------------------------------------------------------------------
+Bug: fetchFromBank montava Map com chave do servidor ("Metallica|One" maiusculo);
+_runBankAutoQuery buscava com lowercase ("metallica|one") — zero matches, 571 no Map.
+Fix: generos-banco.js linha 58: map.set(_normStr(key), ...). Uma linha.
+banco-queue.js: _makeKey com NFD (consistencia). _updateShareBtn removida.
+index.html: ?v=5.26 em todos os arquivos alterados (style.css, script.js, banco-queue.js, generos-banco.js, gemini.js).
+tests/banco-key.test.js: prova antes/depois com 21 casos. banco.test.js: +8 nomes dificeis.
+
+---------------------------------------------------------------------
 ✅ TASK 80 — BANCO RECEBE E ENVIA AUTOMATICAMENTE (fase 5.25)
 ---------------------------------------------------------------------
 Bug corrigido: _applyResult não escrevia em _cache; banco retornava 571 mas localStorage

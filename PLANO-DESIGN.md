@@ -779,6 +779,39 @@ css/style.css?v=5.25, js/gemini.js?v=5.25, js/banco-queue.js?v=5.25
 ### Testes
 run-all.js: 49/49. banco.test.js: 44/44.
 
+## FASE 5.26 — normalização uniforme de chave no banco (commit local)
+
+### Bug critico: fetchFromBank nao normalizava as chaves do servidor (agent1)
+Problema: banco retornava 571 registros com chaves como "Metallica|One" (maiusculas).
+_runBankAutoQuery buscava com _ck() = lowercase "metallica|one" — zero entradas encontradas.
+Causa: generos-banco.js linha 58 fazia map.set(key, ...) sem normalizar; "key" vinha do servidor com maiusculas.
+Correcao: map.set(_normStr(key), ...) — uma linha, resolve o Map inteiro.
+
+### Outros pontos de chave verificados
+- gemini.js _ck(artist,title): ja era lowercase, independente do banco — correto
+- gemini.js _bankCheckedAt: usa _normStrBanco, identico ao _normStr — correto
+- banco-queue.js _makeKey: era so .toLowerCase() sem NFD — corrigido para NFD + lowercase (consistencia)
+- api/genres.js: grava E le com _normStr no KV — sem divergencia, sem migracao necessaria
+
+### Servidor: sem migracao necessaria
+api/genres.js usa _normStr para gravar ("gai:v1:" + normStr) e para ler. As 3.557 musicas existentes
+continuam sendo encontradas. A resposta JSON usa a chave como veio no request (podendo ter maiusculas),
+mas agora o cliente normaliza antes de inserir no Map.
+
+### Alarme no console
+Apos o fix, se banco retornar entradas e nenhuma for aplicada:
+console.warn('[Dashbeat] banco retornou X entradas mas nenhuma foi aplicada — verificar normalização de chave')
+
+### Remocao de codigo morto
+_updateShareBtn() removida de gemini.js (elemento #dt-share-genres nao existe no DOM; funcao e 4 chamadas apagadas).
+
+### Versoes
+css/style.css?v=5.26, js/script.js?v=5.26, js/banco-queue.js?v=5.26, js/generos-banco.js?v=5.26, js/gemini.js?v=5.26
+
+### Testes
+banco-key.test.js: 21/21 (prova antes/depois da normalizacao).
+run-all.js: 49/49. banco.test.js: 52/52 (+8 nomes dificeis: What If...?, acentos, &, apostrofo, pipe, Remastered).
+
 ## FASE 5.19 (publicada 29/12/2026 — sync-aspas+decadas-altura)
 
 - [x] 1 SYNC SyntaxError: 42 aspas tipograficas (U+2018/U+2019) em isSuffixOnlyChange usadas
