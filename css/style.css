@@ -147,7 +147,7 @@ header.top.np-hd-active > #np-bar:hover{height:5px}
 .chip:hover{background:hsla(var(--h),84%,40%,.2)}
 .chip .x{flex:none;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:rgba(0,0,0,.25);font-size:var(--fs-sm);line-height:1}
 @keyframes pop{from{opacity:0;transform:scale(.85)}to{opacity:1;transform:none}}
-.clear{display:none;align-items:center;gap:7px;border:1px solid hsla(var(--h),65%,62%,.35);background:var(--accent-soft);color:var(--accent-text);font:600 var(--fs-sm) var(--body);padding:9px 14px;border-radius:12px;cursor:pointer;transition:all .25s;white-space:nowrap}
+.clear{display:none;align-items:center;gap:7px;border:1px solid hsla(var(--h),65%,62%,.35);background:var(--accent-soft);color:var(--accent-text);font:600 var(--fs-sm) var(--body);padding:9px 14px;border-radius:12px;cursor:pointer;transition:all .25s;white-space:nowrap;height:40px;min-height:40px;box-sizing:border-box}
 .clear.on{display:flex}
 .clear:hover{color:var(--accent-text);border-color:hsla(var(--h),65%,62%,.5);opacity:.85}
 
@@ -691,7 +691,7 @@ button:focus-visible{outline:2px solid var(--accent-text);outline-offset:2px}
 #now-playing.np-dragging:hover #np-controls,#now-playing.np-dragging:focus-within #np-controls,#now-playing.np-follow:hover #np-controls,#now-playing.np-follow:focus-within #np-controls{max-height:0!important;opacity:0!important;padding-bottom:0!important}
 #np-controls button{display:inline-flex;align-items:center;justify-content:center;background:none;border:none;color:var(--ink-2);cursor:pointer;border-radius:50%;width:30px;height:30px;padding:0;transition:color .2s,background .2s}
 #np-controls button:hover{color:var(--ink);background:hsla(var(--h),40%,55%,.12)}
-#np-playpause{width:34px !important;height:34px !important;background:hsla(var(--h),40%,55%,.12) !important;color:var(--ink) !important}
+#np-playpause{width:34px !important;height:34px !important;min-width:34px !important;flex-shrink:0 !important;background:hsla(var(--h),40%,55%,.12) !important;color:var(--ink) !important}
 #np-playpause:hover{background:hsla(var(--h),40%,55%,.22) !important}
 #np-bar{height:2px;background:hsla(var(--h),40%,55%,.12)}
 #np-prog{height:100%;background:linear-gradient(90deg,hsl(var(--h),60%,45%),hsl(var(--h),65%,65%));border-radius:0 2px 2px 0}
@@ -2266,6 +2266,8 @@ a.mt-fase-chip:hover{opacity:1;background:hsla(0,0%,100%,.07)}
 
 /* 1.1 — np-dock-slot: oculto quando vazio */
 #np-dock-slot:empty{display:none}
+/* 5.25 — filt-r oculto quando vazio para não criar gap de 12px antes de #clear no mobile */
+#np-dock-slot-filt-r:empty{display:none}
 
 /* 2.3 — blocos: ocupa 2 colunas (evita buraco) */
 @media(min-width:1060px){
