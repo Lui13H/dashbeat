@@ -404,6 +404,8 @@ let _doneFilter = 'all'; // 'all' | 'flash' | 'lite'
 let _phase   = 0;    // 0=inativo 1=banco 2=classificando 3=refinando
 let _running = false;
 let _paused  = false;
+const _bankCheckedAt  = new Map(); // key → timestamp da última consulta ao banco sem resultado
+let _bankAutoDebounce = null;
 let _avgMs   = 8000; // média móvel por faixa individual
 const RATE_MS          = 5000; // delay mínimo entre lotes (12 req/min < 15 RPM)
 const BATCH_SIZE       = 30;   // músicas por requisição
@@ -861,6 +863,69 @@ async function _runPhase1(){
   _saveCache();
   console.log(`[gemini fase1] proxy: flash=${totalFlash} lite_novo=${totalLiteNovo} lite_ja_tinha=${totalLiteJaTinha} nada=${totalNone}`);
 }
+
+/* ---- Consulta automática ao banco (sem IA, sem alterar _phase) ---- */
+const _BANK_RECHECK_MS = 2 * 60 * 60 * 1000; // 2 horas
+async function _runBankAutoQuery(){
+  if (typeof window.GenerosBanco === 'undefined') return;
+  const T = window.T || [];
+  const candidatos = T.filter(t =>
+    !t.gaiManual &&
+    t.gaiModel !== 'flash' &&
+    (() => {
+      const key = _normStrBanco(t.artist) + '|' + _normStrBanco(t.title);
+      const checkedAt = _bankCheckedAt.get(key);
+      return !checkedAt || (Date.now() - checkedAt) >= _BANK_RECHECK_MS;
+    })()
+  );
+  if (!candidatos.length) return;
+  let totalFlash = 0, totalLiteNovo = 0;
+  try {
+    const bankMap = await window.GenerosBanco.fetchFromBank(candidatos);
+    for (const t of candidatos){
+      const key   = _normStrBanco(t.artist) + '|' + _normStrBanco(t.title);
+      const entry = bankMap.get(key);
+      if (!entry || !entry.genres || !entry.genres.length){
+        _bankCheckedAt.set(key, Date.now());
+        continue;
+      }
+      const model = entry.model || 'flash';
+      if (model === 'flash'){
+        _applyResult(t, entry.genres, 'flash');
+        t.gaiFromBank = true;
+        totalFlash++;
+      } else if (!t.gai){
+        _applyResult(t, entry.genres, 'lite');
+        t.gaiFromBank = true;
+        totalLiteNovo++;
+      }
+    }
+  } catch(e){
+    console.warn('[gemini banco-auto] erro:', e.message);
+    return;
+  }
+  _saveCache();
+  _updateShareBtn();
+  if (totalFlash + totalLiteNovo > 0){
+    console.log(`[gemini banco-auto] flash=${totalFlash} lite_novo=${totalLiteNovo}`);
+    window.dispatchEvent(new Event('fx:refresh'));
+  }
+}
+
+async function _waitBankThenAutoQuery(attempts){
+  const T = window.T || [];
+  if (T.length > 0){
+    await _runBankAutoQuery();
+  } else if (attempts > 0){
+    setTimeout(() => _waitBankThenAutoQuery(attempts - 1), 1000);
+  }
+}
+
+/* debounce: ouve fx:refresh para re-consultar banco quando playlist muda */
+window.addEventListener('fx:refresh', () => {
+  clearTimeout(_bankAutoDebounce);
+  _bankAutoDebounce = setTimeout(_runBankAutoQuery, 500);
+});
 
 function startQueue(){
   if (_running && !_paused) return;
@@ -1385,6 +1450,8 @@ async function _init(){
     _loadDailyState();         // lê localStorage → _pendingDailyState (não aplica ainda)
     await _prefetchKeyCount(); // define keyNum, aplica daily state, reagenda timers
   }
+  /* consulta banco silenciosa — funciona local E produção, sem gating de proxy */
+  _waitBankThenAutoQuery(20);
   /* auto-start só em produção — em dev/Live Server o usuário clica manualmente */
   if (_useProxy()){
     _waitCatalogThenStart(20);
