@@ -2498,6 +2498,18 @@ function renderGenres(){
       _genreStatusSuffix = ` · ${bancoCount} do banco · ${iaCount} da IA${unknownPart} · ${faltamTxt}`;
     }
   }
+  /* status da fila de IA */
+  if (typeof window.geminiQueueStatus === 'function'){
+    const qs = window.geminiQueueStatus();
+    if (qs){
+      if      (qs.state === 'running') _genreStatusSuffix += ` · Classificando ${qs.done} de ${qs.all}`;
+      else if (qs.state === 'lite')    _genreStatusSuffix += ` · Modelo fraco ativo`;
+      else if (qs.state === 'daily')   _genreStatusSuffix += ` · Sem cota · volta às ${qs.resetAt}`;
+      else if (qs.state === 'paused')  _genreStatusSuffix += ` · Pausado (${qs.done}/${qs.all})`;
+      else if (qs.state === 'done')    _genreStatusSuffix += ` · Completo`;
+      else if (qs.state === 'blocked') _genreStatusSuffix += ` · IA bloqueada`;
+    }
+  }
   // Buckets ponderados: cada faixa contribui com seu peso (gai_pct/total) por gênero
   const buckets = new Map(); // bucket → { trackNs: Set, weight: float, subs: Map<genre, { trackNs: Set, weight: float }> }
   const orphans = new Map(); // genre → { trackNs: Set, weight: float }

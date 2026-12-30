@@ -404,6 +404,32 @@ let _doneFilter = 'all'; // 'all' | 'flash' | 'lite'
 let _phase   = 0;    // 0=inativo 1=banco 2=classificando 3=refinando
 let _running = false;
 let _paused  = false;
+let _sessionCount = 0;  // classificações feitas nesta sessão (reset ao iniciar)
+window._geminiBlocked = false; // true quando conta restrita/sem chave
+
+/* ---- lock entre abas ---- */
+const IA_LOCK_KEY = 'catalogo-musical:ia-lock';
+const IA_LOCK_TTL = 30000; // 30s
+let _iaLockRenewTimer = null;
+function _acquireIaLock(){
+  try {
+    const raw = localStorage.getItem(IA_LOCK_KEY);
+    if (raw){ const { ts } = JSON.parse(raw); if (Date.now() - ts < IA_LOCK_TTL) return false; }
+    localStorage.setItem(IA_LOCK_KEY, JSON.stringify({ ts: Date.now() }));
+    return true;
+  } catch(e){ return true; }
+}
+function _renewIaLock(){
+  try { localStorage.setItem(IA_LOCK_KEY, JSON.stringify({ ts: Date.now() })); } catch(e){}
+}
+function _releaseIaLock(){
+  try { localStorage.removeItem(IA_LOCK_KEY); } catch(e){}
+  if (_iaLockRenewTimer){ clearInterval(_iaLockRenewTimer); _iaLockRenewTimer = null; }
+}
+function _startLockRenew(){
+  if (_iaLockRenewTimer) clearInterval(_iaLockRenewTimer);
+  _iaLockRenewTimer = setInterval(() => { if (_running && !_paused) _renewIaLock(); }, 10000);
+}
 const _bankCheckedAt  = new Map(); // key → timestamp da última consulta ao banco sem resultado
 let _bankAutoDebounce = null;
 window._bancoStatus = 'unknown'; // 'unknown' | 'ok' | 'offline'
@@ -443,11 +469,11 @@ function _buildDoneFromCache(){
 function _buildQueue(){
   const all = window.T || [];
   const plIds = window.state && window.state.playlistIds;
-  const freshAll = all.filter(t => !t.gai);
+  const freshAll = all.filter(t => !t.gai && !t.gaiFromBank);
   const plFirst  = plIds ? freshAll.filter(t => t.m && plIds.has(t.m.id)) : [];
   const restFresh = freshAll.filter(t => !plFirst.includes(t));
   const reclassify = all
-    .filter(t => t.gai && t.gaiModel === 'lite')
+    .filter(t => t.gai && t.gaiModel === 'lite' && !t.gaiFromBank)
     .map(t => ({ ...t, _reclassify: true }));
   _queue = [...plFirst, ...restFresh, ...reclassify];
   _buildDoneFromCache();
@@ -457,7 +483,7 @@ function _buildQueue(){
 function _buildQueuePhase2(){
   const all = window.T || [];
   const plIds = window.state && window.state.playlistIds;
-  const freshAll  = all.filter(t => !t.gai);
+  const freshAll  = all.filter(t => !t.gai && !t.gaiFromBank);
   const plFirst   = plIds ? freshAll.filter(t => t.m && plIds.has(t.m.id)) : [];
   const restFresh = freshAll.filter(t => !plFirst.includes(t));
   _queue = [...plFirst, ...restFresh];
@@ -470,6 +496,7 @@ function _buildQueuePhase3(){
     .map(t => ({ ...t, _reclassify: true }));
 }
 
+const SESSION_LIMIT = 200; // classificações por sessão (soft limit)
 function _applyResult(t, pairs, model = 'flash'){
   t.gai      = _pairsToNames(pairs);
   t.gai_pct  = typeof pairs[0] === 'string' ? pairs.map(g => [g, null]) : pairs;
@@ -477,6 +504,11 @@ function _applyResult(t, pairs, model = 'flash'){
   t.gaiAt    = Date.now();
   _done.unshift({t, pairs: t.gai_pct, model});
   if (_done.length > 20) _done.length = 20;
+  _sessionCount++;
+  if (_sessionCount >= SESSION_LIMIT && _running && !_paused){
+    pauseQueue();
+    toast(`⏸ ${SESSION_LIMIT} faixas classificadas nesta sessão — clique em "Gênero IA" para continuar`);
+  }
 }
 
 async function _processNext(w){
@@ -691,14 +723,17 @@ async function _processNext(w){
 
     } else if (err.code === 'no-key-slot'){
       w.noKey = true; w.state = 'no-key'; w.daily = true; w.inProgress = false;
+      if (_workers.every(x => x.noKey)) window._geminiBlocked = true;
 
     } else if (err.code === 'restricted'){
       w.inProgress = false;
+      window._geminiBlocked = true;
       _stopQueue();
       toast('A classificação por IA está restrita no momento');
       _updateDonut('error');
     } else if (err.code === 'unauthorized'){
       w.inProgress = false;
+      window._geminiBlocked = true;
       _stopQueue();
       toast('Classificação bloqueada — faça login com o Spotify primeiro');
       _updateDonut('error');
@@ -720,6 +755,7 @@ async function _processNext(w){
 
 function _stopQueue(){
   _running = false; _paused = false;
+  _releaseIaLock();
   _workers.forEach(w => {
     w.current = null;
     if (w.timer){ clearTimeout(w.timer); w.timer = null; }
@@ -751,6 +787,7 @@ function _resumeWorkers(){
 function _doFinish(){
   _running = false; _paused = false;
   _phase = 0;
+  _releaseIaLock();
   _workers.forEach(w => { w.current = null; });
   _updateDonut('done');
   _updateModalLive();
@@ -960,15 +997,20 @@ window.addEventListener('fx:refresh', () => {
 function startQueue(){
   if (_running && !_paused) return;
   if (!_useProxy() && !getKey()){ showKeyModal(()=>startQueue()); return; }
+  /* tab lock: só uma aba classifica por vez */
+  if (!_paused && !_acquireIaLock()){ toast('Classificação já em andamento em outra aba'); return; }
   _phase = 2;
   _buildQueuePhase2();
   _buildDoneFromCache();
   if (!_queue.length){
     /* nenhuma faixa nova — tenta refino se houver Lite */
     _buildQueuePhase3();
-    if (!_queue.length){ toast('Todas as faixas já estão classificadas'); return; }
+    if (!_queue.length){ _releaseIaLock(); toast('Todas as faixas já estão classificadas'); return; }
     _phase = 3;
   }
+  _sessionCount = 0;
+  window._geminiBlocked = false;
+  _startLockRenew();
   _running = true; _paused = false;
   _workers.forEach(w => {
     w.retries = 0;
@@ -1001,6 +1043,9 @@ function pauseQueue(){
 function resumeQueue(){
   if (!_running || !_paused) return;
   _paused = false;
+  _sessionCount = 0;
+  _renewIaLock();
+  _startLockRenew();
   _workers.forEach(w => { w.retries = 0; });
   _updateToolbarBtn();
   let off = 0;
@@ -1428,6 +1473,11 @@ async function _waitCatalogThenStart(attempts){
     /* nenhuma faixa nova → tenta fase 3 diretamente */
     _buildQueuePhase3();
     if (_queue.length > 0){
+      /* tab lock antes de iniciar workers */
+      if (!_acquireIaLock()) return; // outra aba já classifica
+      _sessionCount = 0;
+      window._geminiBlocked = false;
+      _startLockRenew();
       _phase = 3;
       _resumeWorkers();
     } else {
@@ -1437,6 +1487,11 @@ async function _waitCatalogThenStart(attempts){
     }
     return;
   }
+  /* tab lock antes de iniciar workers */
+  if (!_acquireIaLock()) return; // outra aba já classifica
+  _sessionCount = 0;
+  window._geminiBlocked = false;
+  _startLockRenew();
   _resumeWorkers();
 }
 
@@ -1485,5 +1540,30 @@ window.geminiPauseQueue   = pauseQueue;
 window.geminiResumeQueue  = resumeQueue;
 window.geminiOpenModal    = openQueueModal;
 window._gmSetDoneFilter   = f => { _doneFilter = f; _updateModalLive(); };
+
+/* expõe estado da fila para o card de gêneros em script.js */
+window.geminiQueueStatus = function(){
+  if (!_running && !_paused && _phase === 0) return null; // inativo
+  const all  = (window.T || []).length;
+  const done = (window.T || []).filter(t => t.gai).length;
+  if (window._geminiBlocked) return { state: 'blocked' };
+  const activeWs = _workers.filter(w => !w.noKey && w.keySlot < _activeKeyCount);
+  const allDaily = activeWs.length > 0 && activeWs.every(w => w.daily);
+  if (allDaily){
+    const times = activeWs.map(w => w.dailyUntil || 0).filter(t => t > Date.now());
+    const nextReset = times.length ? Math.min(...times) : 0;
+    const hhmm = nextReset > Date.now()
+      ? new Date(nextReset).toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'})
+      : _resetTimeStr().replace(' BRT','');
+    return { state: 'daily', resetAt: hhmm };
+  }
+  if (_paused) return { state: 'paused', done, all };
+  const flashOnly = activeWs.some(w => !w.dailyFlash) === false && activeWs.some(w => !w.dailyLite);
+  if (_running && !_paused && _phase > 0){
+    return { state: flashOnly ? 'lite' : 'running', done, all };
+  }
+  if (_phase === 0 && done === all && all > 0) return { state: 'done', done, all };
+  return null;
+};
 
 })();
