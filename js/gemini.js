@@ -60,9 +60,9 @@ function hydrate(){
   if (window.BY_PLAYLIST && window.BY_PLAYLIST !== window.T) pools.push(window.BY_PLAYLIST);
   for (const pool of pools){
     for (const t of pool){
-      const pairs = getCached(t.artist, t.title);
-      if (pairs){ t.gai = _pairsToNames(pairs); t.gai_pct = pairs; t.gaiModel = _getCacheModel(t.artist, t.title) || 'flash'; t.gaiAt = _getCacheEntry(t.artist, t.title)?.at || 0; }
-      else { delete t.gai; delete t.gai_pct; delete t.gaiModel; delete t.gaiAt; }
+      const ce = _getCacheEntry(t.artist, t.title);
+      if (ce && ce.genres){ t.gai = _pairsToNames(ce.genres); t.gai_pct = ce.genres; t.gaiModel = ce.model || 'flash'; t.gaiAt = ce.at || 0; if (ce.fromBank === true) t.gaiFromBank = true; else delete t.gaiFromBank; }
+      else { delete t.gai; delete t.gai_pct; delete t.gaiModel; delete t.gaiAt; delete t.gaiFromBank; }
     }
   }
 }
@@ -803,12 +803,12 @@ async function _runPhase1(){
         const model = entry.model || 'flash';
         if (model === 'flash'){
           _applyResult(t, entry.genres, 'flash');
-          _cache[_ck(t.artist, t.title)] = { genres: entry.genres, model: 'flash', at: Date.now() };
+          _cache[_ck(t.artist, t.title)] = { genres: entry.genres, model: 'flash', at: Date.now(), fromBank: true };
           t.gaiFromBank = true;
           totalFlash++;
         } else if (!t.gai || (Array.isArray(t.gai_pct) && entry.genres.length > t.gai_pct.length)){
           _applyResult(t, entry.genres, 'lite');
-          _cache[_ck(t.artist, t.title)] = { genres: entry.genres, model: 'lite', at: Date.now() };
+          _cache[_ck(t.artist, t.title)] = { genres: entry.genres, model: 'lite', at: Date.now(), fromBank: true };
           t.gaiFromBank = true;
           totalLiteNovo++;
         } else {
@@ -885,13 +885,13 @@ async function _runBankAutoQuery(){
       const model = entry.model || 'flash';
       if (model === 'flash'){
         _applyResult(t, entry.genres, 'flash');
-        _cache[_ck(t.artist, t.title)] = { genres: entry.genres, model: 'flash', at: Date.now() };
+        _cache[_ck(t.artist, t.title)] = { genres: entry.genres, model: 'flash', at: Date.now(), fromBank: true };
         t.gaiFromBank = true;
         totalFlash++;
       } else if (!t.gai || (Array.isArray(t.gai_pct) && entry.genres.length > t.gai_pct.length)){
         // aceita Lite do banco se faixa não tem gênero OU se o novo tem mais subgêneros (mais específico)
         _applyResult(t, entry.genres, 'lite');
-        _cache[_ck(t.artist, t.title)] = { genres: entry.genres, model: 'lite', at: Date.now() };
+        _cache[_ck(t.artist, t.title)] = { genres: entry.genres, model: 'lite', at: Date.now(), fromBank: true };
         t.gaiFromBank = true;
         totalLiteNovo++;
       }
@@ -921,10 +921,31 @@ async function _runBankAutoQuery(){
   }
 }
 
+/* ---- legado: envia ao banco gêneros já classificados, uma vez por dispositivo ---- */
+const _LEGACY_SYNC_KEY = 'catalogo-musical:banco-sync-done';
+async function _legacySyncBank(){
+  if (!_useProxy()) return;
+  if (typeof window.BancoQueue === 'undefined') return;
+  try {
+    if (localStorage.getItem(_LEGACY_SYNC_KEY)) return;
+    const T = window.T || [];
+    const toSend = T.filter(t => t.gai && t.gai_pct?.length).map(t => ({
+      artist: t.artist, title: t.title, genres: t.gai_pct,
+      model: t.gaiModel || 'flash', at: t.gaiAt || Date.now(),
+      gaiManual: t.gaiManual, gaiFromBank: t.gaiFromBank,
+    }));
+    if (!toSend.length) return;
+    window.BancoQueue.add(toSend);
+    localStorage.setItem(_LEGACY_SYNC_KEY, '1');
+    console.log('[gemini legacy-sync] agendados ao banco:', toSend.length);
+  } catch(e) { console.warn('[gemini legacy-sync] erro:', e); }
+}
+
 async function _waitBankThenAutoQuery(attempts){
   const T = window.T || [];
   if (T.length > 0){
     await _runBankAutoQuery();
+    _legacySyncBank();
   } else if (attempts > 0){
     setTimeout(() => _waitBankThenAutoQuery(attempts - 1), 1000);
   }
