@@ -835,11 +835,48 @@ run-all.js: 49/49. banco.test.js: 52/52 (+8 nomes dificeis: What If...?, acentos
 - flag catalogo-musical:banco-sync-done evita re-envio na mesma sessão/dispositivo
 - chamado após _runBankAutoQuery no _waitBankThenAutoQuery
 
-### Versoes
+### Versoes (agent1)
 js/script.js?v=5.27, js/gemini.js?v=5.27
 
-### Testes
+### Testes (agent1)
 run-all.js: 49/49.
+
+## FASE 5.27 — fila IA autônoma: lock, session, bloqueio, status card (agent2 — commit local)
+
+### Task D: gaiFromBank excluído das filas de IA
+- _buildQueue/_buildQueuePhase2: `!t.gaiFromBank` adicionado ao filtro
+- _buildQueue reclassify (fase 3): `!t.gaiFromBank` — banco-lite NÃO é rerefinado pela IA
+- Resultado: tracks já classificados pelo banco não desperdiçam cota da IA
+
+### Task E: Lock entre abas
+- IA_LOCK_KEY = 'catalogo-musical:ia-lock', TTL 30s
+- _acquireIaLock/_renewIaLock/_releaseIaLock/_startLockRenew (renova a cada 10s)
+- startQueue/_waitCatalogThenStart: adquire lock antes de iniciar workers
+- _stopQueue/_doFinish: libera lock
+- Segunda aba que tenta iniciar recebe toast "Classificação já em andamento em outra aba"
+
+### Task F: Limite de sessão (_sessionCount)
+- SESSION_LIMIT = 200 classificações por sessão
+- _applyResult: incrementa _sessionCount; ao atingir 200 chama pauseQueue() + toast
+- startQueue/resumeQueue: zera _sessionCount (cada sessão começa do zero)
+
+### Task G: window._geminiBlocked
+- Setado em 'restricted', 'unauthorized', e quando todos workers têm noKey=true
+- Resetado em startQueue/resumeQueue
+- Usado por geminiQueueStatus() para expor estado ao card de gêneros
+
+### Task H: Status da fila no card de gêneros
+- window.geminiQueueStatus(): expõe { state, done, all, resetAt }
+  states: 'running' | 'lite' | 'daily' | 'paused' | 'done' | 'blocked'
+- script.js renderGenres: adiciona ao #gen-hint:
+  "Classificando N de M" / "Modelo fraco ativo" / "Sem cota · volta às HH:MM"
+  "Pausado (N/M)" / "Completo" / "IA bloqueada"
+
+### Versoes (agent2)
+js/script.js?v=5.27, js/gemini.js?v=5.27
+
+### Testes (agent2)
+run-all.js: 49/49. fila-ia.test.js: 36/36. banco-key.test.js: 21/21. banco.test.js: 52/52.
 
 ## FASE 5.19 (publicada 29/12/2026 — sync-aspas+decadas-altura)
 

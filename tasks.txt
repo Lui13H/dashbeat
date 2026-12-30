@@ -726,13 +726,17 @@ renderGenres trata bancoCount/iaCount/unknownOrigin com ===true/===false/==null.
 Dados legados sem fromBank: exibe "N com gênero detalhado" (sem inventar origem).
 
 ---------------------------------------------------------------------
-TASK 78 — FILA IA AUTÔNOMA (usa Lite enquanto Flash recarrega)
 ---------------------------------------------------------------------
-Quando todas as chaves Flash esgotam a cota diária, a fila para e espera até
-meia-noite Pacífico. Objetivo: continuar classificando com Lite enquanto Flash
-não volta, mostrar situação na tela em tempo real (qual modelo está ativo, cota
-restante estimada, tempo até Flash voltar), e retomar Flash automaticamente
-ao resetar — sem perder o progresso da fila.
+✅ TASK 78 — FILA IA AUTÔNOMA (fase 5.27 agent2)
+---------------------------------------------------------------------
+gaiFromBank excluído das filas (banco já classificou, não gasta cota da IA).
+Tab lock (IA_LOCK_KEY, TTL 30s): só uma aba classifica por vez.
+_sessionCount: pausa automática aos 200/sessão com toast.
+window._geminiBlocked: setado em restricted/unauthorized/todos noKey.
+window.geminiQueueStatus(): expõe estado da fila; renderGenres mostra no #gen-hint:
+"Classificando N de M" / "Modelo fraco ativo" / "Sem cota · volta às HH:MM" /
+"Pausado" / "Completo" / "IA bloqueada".
+tests/fila-ia.test.js: 36 asserções, 6 cenários (36/36 passam).
 
 ---------------------------------------------------------------------
 TASK 79 — PROTEGER /api/keys (autenticação extra se necessário)
