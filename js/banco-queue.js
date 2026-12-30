@@ -39,7 +39,8 @@ function _save() {
 }
 
 function _makeKey(artist, title) {
-  return (String(artist) + '|' + String(title)).toLowerCase();
+  const norm = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
+  return norm(artist) + '|' + norm(title);
 }
 
 /* ---- lock entre abas ---- */

@@ -55,7 +55,7 @@
         if (!data || !data.results) continue;
         for (const [key, entry] of Object.entries(data.results)) {
           if (entry && Array.isArray(entry.genres) && entry.genres.length) {
-            map.set(key, { genres: entry.genres, model: entry.model || 'flash', at: entry.at || 0 });
+            map.set(_normStr(key), { genres: entry.genres, model: entry.model || 'flash', at: entry.at || 0 });
           }
         }
       } catch (e) {
