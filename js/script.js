@@ -7971,7 +7971,20 @@ addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(() => { doc
 function boot(){
   placePill();
   renderSpAccountBar();
-  const _spLoginBtn = $("#sp-login-btn");
+  // auto-sync refresh button
+  const _syncRefreshBtn = $("#sync-refresh-btn");
+  if (_syncRefreshBtn) {
+    _syncRefreshBtn.hidden = false;
+    _syncRefreshBtn.addEventListener("click", function () {
+      const lastCheck = window._syncAuto && window._syncAuto.getLastCheck();
+      if (lastCheck) {
+        const mins = Math.round((Date.now() - Number(lastCheck)) / 60000);
+        _syncRefreshBtn.title = mins <= 0 ? "Verificar agora" : "Conferida há " + mins + " min";
+      }
+      if (window._syncAuto) window._syncAuto.checkNow();
+    });
+  }
+    const _spLoginBtn = $("#sp-login-btn");
   if (_spLoginBtn) _spLoginBtn.addEventListener("click", () => {
     const creds = loadSpotifyCreds();
     if (creds && creds.id) spotifyLogin(creds.id, "", "");
