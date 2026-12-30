@@ -431,7 +431,8 @@ function _startLockRenew(){
   _iaLockRenewTimer = setInterval(() => { if (_running && !_paused) _renewIaLock(); }, 10000);
 }
 const _bankCheckedAt  = new Map(); // key → timestamp da última consulta ao banco sem resultado
-let _bankAutoDebounce = null;
+let _bankAutoDebounce  = null;
+let _legacySyncDebounce = null;
 window._bancoStatus = 'unknown'; // 'unknown' | 'ok' | 'offline'
 let _avgMs   = 8000; // média móvel por faixa individual
 const RATE_MS          = 5000; // delay mínimo entre lotes (12 req/min < 15 RPM)
@@ -961,11 +962,18 @@ async function _runBankAutoQuery(){
 /* ---- legado: envia ao banco gêneros já classificados, uma vez por dispositivo ---- */
 const _LEGACY_SYNC_KEY = 'catalogo-musical:banco-sync-done';
 async function _legacySyncBank(){
-  if (!_useProxy()) return;
+  // Nota: fetchFromBank funciona em localhost E produção (BANCO_URL direto).
+  // Só bloquear o envio via BancoQueue em localhost (para não poluir o banco com testes).
   if (localStorage.getItem(_LEGACY_SYNC_KEY)) return;
-  // aguardar BancoQueue e GenerosBanco (podem não estar prontos ainda por timing)
+  // aguardar window.T (pode não estar pronto ainda — máx 15 s)
+  let _twait = 0;
+  while ((!window.T || !window.T.length) && _twait < 30){
+    await new Promise(r => setTimeout(r, 500));
+    _twait++;
+  }
+  // aguardar BancoQueue e GenerosBanco (máx 10 s)
   let _attempts = 0;
-  while ((typeof window.BancoQueue === 'undefined' || typeof window.GenerosBanco === 'undefined') && _attempts < 10){
+  while ((typeof window.BancoQueue === 'undefined' || typeof window.GenerosBanco === 'undefined') && _attempts < 20){
     await new Promise(r => setTimeout(r, 500));
     _attempts++;
   }
@@ -979,6 +987,7 @@ async function _legacySyncBank(){
     if (!candidates.length){ localStorage.setItem(_LEGACY_SYNC_KEY, String(Date.now())); return; }
     // comparar com banco para saber quais já existem
     const bankMap = await window.GenerosBanco.fetchFromBank(candidates);
+    if (!bankMap) { console.warn('[gemini legacy-sync] servidor falhou, tentará amanhã'); return; }
     // aplicar gaiFromBank=true nos que existem no banco
     let applied = 0;
     for (const t of candidates){
@@ -988,13 +997,15 @@ async function _legacySyncBank(){
       }
     }
     if (applied > 0){ _saveCache(); window.dispatchEvent(new Event('fx:refresh')); }
-    // enviar ao banco os que faltam (BancoQueue já filtra: flash, não-manual, não-banco)
-    const toSend = candidates
-      .filter(t => !t.gaiFromBank && t.gaiModel === 'flash' && !t.gaiManual)
-      .map(t => ({ artist: t.artist, title: t.title, genres: t.gai_pct, model: 'flash', at: t.gaiAt || 0 }));
-    if (toSend.length) window.BancoQueue.add(toSend);
+    // enviar ao banco os que faltam — só em produção, para não poluir banco com dados locais
+    if (_useProxy()){
+      const toSend = candidates
+        .filter(t => !t.gaiFromBank && t.gaiModel === 'flash' && !t.gaiManual)
+        .map(t => ({ artist: t.artist, title: t.title, genres: t.gai_pct, model: 'flash', at: t.gaiAt || 0 }));
+      if (toSend.length) window.BancoQueue.add(toSend);
+    }
     localStorage.setItem(_LEGACY_SYNC_KEY, String(Date.now()));
-    console.log(`[gemini legacy-sync] banco=${applied} enviados=${toSend.length}`);
+    console.log(`[gemini legacy-sync] banco=${applied} concluído`);
   } catch(e) { console.warn('[gemini legacy-sync] erro:', e); }
 }
 
@@ -1012,6 +1023,12 @@ async function _waitBankThenAutoQuery(attempts){
 window.addEventListener('fx:refresh', () => {
   clearTimeout(_bankAutoDebounce);
   _bankAutoDebounce = setTimeout(_runBankAutoQuery, 500);
+  /* legacy-sync: roda uma vez por dispositivo para marcar origem dos gêneros antigos.
+     Agendado com 2000ms (depois que _runBankAutoQuery terminar) para não competir. */
+  if (!localStorage.getItem(_LEGACY_SYNC_KEY)){
+    clearTimeout(_legacySyncDebounce);
+    _legacySyncDebounce = setTimeout(_legacySyncBank, 2000);
+  }
 });
 
 function startQueue(){
