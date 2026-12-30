@@ -812,6 +812,35 @@ css/style.css?v=5.26, js/script.js?v=5.26, js/banco-queue.js?v=5.26, js/generos-
 banco-key.test.js: 21/21 (prova antes/depois da normalizacao).
 run-all.js: 49/49. banco.test.js: 52/52 (+8 nomes dificeis: What If...?, acentos, &, apostrofo, pipe, Remastered).
 
+## FASE 5.27 — card gêneros: abas Principal/Todos, origem persistida, sync legado (commit local)
+
+### Task A: Toggle Principal/Todos no card de gêneros
+- genreCardView (dashbeat:genres-view) salvo em localStorage; default: 'all'
+- getTrackGenresPrimary: retorna só [[normGenre(gai_pct[0][0]), 1]]
+- rows() usa primary match (t.gai_pct[0]) em modo 'primary'
+- chip label mostra "Gênero (principal)" ou "Gênero (todos)" conforme o modo
+- #genres-view: botões seg com aria-pressed sincronizados via renderGenres
+- renderGenres usa getActiveGenres tanto no bucket-building quanto no withG
+
+### Task B: gaiFromBank persistido no cache
+- hydrate() restaura gaiFromBank de ce.fromBank: true→true, ausente→delete (undefined)
+- _runBankAutoQuery e _runPhase1 gravam { ..., fromBank: true } no cache
+- renderGenres: bancoCount (===true), iaCount (===false), unknownOrigin (==null)
+- Dados legados sem fromBank em cache: exibe "N com gênero detalhado · completo"
+- Quando há mix de origens conhecidas: "N do banco · M da IA · K sem origem"
+
+### Task C: sync legado — uma vez por dispositivo
+- _legacySyncBank: envia ao banco todos os tracks flash/não-manual via BancoQueue.add()
+- BancoQueue.add já filtra: só flash, não-manual, não-banco (gaiFromBank falsy)
+- flag catalogo-musical:banco-sync-done evita re-envio na mesma sessão/dispositivo
+- chamado após _runBankAutoQuery no _waitBankThenAutoQuery
+
+### Versoes
+js/script.js?v=5.27, js/gemini.js?v=5.27
+
+### Testes
+run-all.js: 49/49.
+
 ## FASE 5.19 (publicada 29/12/2026 — sync-aspas+decadas-altura)
 
 - [x] 1 SYNC SyntaxError: 42 aspas tipograficas (U+2018/U+2019) em isSuffixOnlyChange usadas

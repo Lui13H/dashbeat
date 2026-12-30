@@ -710,21 +710,20 @@ Botão "Refinar com IA" só aparece quando faltam > 0.
 CSS: .clear 40px (classe correta), gap 12px antes de #clear no mobile, play 34x34px.
 
 ---------------------------------------------------------------------
-TASK 82 — CONTAR GÊNEROS IGUAL NO CARD E NO FILTRO
+✅ TASK 82 — CONTAR GÊNEROS IGUAL NO CARD E NO FILTRO
 ---------------------------------------------------------------------
-Card "Groove Metal" mostra 94, mas clicar filtra 263 musicas.
-Card e filtro precisam contar do mesmo jeito (mesmo critério de inclusao: genero raiz?
-subgenero? threshold de pct?), ou a diferença precisa ser explicada na tela com tooltip.
-Investigar antes de codificar.
+Resolvido na fase 5.27 (agent1/card-5.27).
+Toggle "Todos/Principal" no card: modo Principal usa só gai_pct[0] para contar E filtrar,
+eliminando a divergência. Modo Todos mantém comportamento ponderado anterior.
 
 ---------------------------------------------------------------------
-TASK 83 — CORRIGIR ORIGEM DO BANCO AO SALVAR/RECARREGAR
+✅ TASK 83 — CORRIGIR ORIGEM DO BANCO AO SALVAR/RECARREGAR
 ---------------------------------------------------------------------
-Apos recarregar, card mostra "0 do banco · 571 da IA" mesmo as 571 vindo do banco.
-gaiFromBank se perde ao persistir ou recarregar o localStorage.
-Corrigir para que gaiFromBank=true persista e seja relido corretamente.
-Tambem garantir que o envio automatico (BancoQueue) nao reenvie o que veio do banco
-(so envia Flash nao-manual nao-banco — verificar se a condicao !gaiFromBank esta no filtro).
+Resolvido na fase 5.27 (agent1/card-5.27).
+hydrate() agora restaura gaiFromBank de ce.fromBank (true/undefined).
+_runBankAutoQuery e _runPhase1 gravam fromBank:true no cache.
+renderGenres trata bancoCount/iaCount/unknownOrigin com ===true/===false/==null.
+Dados legados sem fromBank: exibe "N com gênero detalhado" (sem inventar origem).
 
 ---------------------------------------------------------------------
 TASK 78 — FILA IA AUTÔNOMA (usa Lite enquanto Flash recarrega)
