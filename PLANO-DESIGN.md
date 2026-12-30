@@ -1237,5 +1237,6 @@ PENDENTES (nao testados na tela nesta fase):
 - [x] tests/legacy-sync.test.js: prova FALHA(5.28)→PASSA(5.29), 19 testes
 
 ### Resultado final
-- 51/51 testes passando no master
+- 111 testes passando no master: 51 (run-all) + 41 (auto-sync) + 19 (legacy-sync)
 - Commits: merge(agent1/autosync-5.29) + merge(agent2/legacysync-5.29)
+- ?v=5.29: css/sync.css, js/auto-sync.js, js/gemini.js
