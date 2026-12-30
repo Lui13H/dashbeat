@@ -401,6 +401,11 @@ function getTrackGenres(t){
   return [];
 }
 function getTrackGenreNames(t){ return getTrackGenres(t).map(([g]) => g); }
+function getTrackGenresPrimary(t){
+  if (t.gai_pct && t.gai_pct.length) return [[normGenre(t.gai_pct[0][0]), 1]];
+  if (t.ge && t.ge.length) return [[gTitleCase(t.ge[0]), 1]];
+  return [];
+}
 /* coluna 7 (opcional): dados extras que vêm de graça na resposta do Spotify —
    x explícita (0/1) · ty tipo do lançamento (album/single/compilation) · tn nº da faixa no álbum ·
    tt total de faixas do álbum · aid IDs dos artistas */
@@ -626,7 +631,7 @@ function rows(useBand = true, useAlbum = true, useGenre = true, useTime = true, 
                        (!useBand || !state.bands.size || t.bands.some(b => state.bands.has(b))) &&
                        (!useAlbum || !state.albums.size || state.albums.has(t.album)) &&
                        (!useYear || !state.years.size || state.years.has(t.year)) &&
-                       (!useGenre || !state.genres.size || getTrackGenreNames(t).some(g => state.genres.has(g))) &&
+                       (!useGenre || !state.genres.size || (genreCardView === 'primary' ? (t.gai_pct?.length ? state.genres.has(normGenre(t.gai_pct[0][0])) : getTrackGenreNames(t).some(g => state.genres.has(g))) : getTrackGenreNames(t).some(g => state.genres.has(g)))) &&
                        (!useTags || !state.tags.size || (state.tags.has("♥") && isFavT(t)) || [...state.tags].filter(x => x !== "♥").some(tag => trackHasTagVal(t, tag))));
 }
 const bandEnabled = () => true;
@@ -803,7 +808,7 @@ function renderFilters(){
   if (chips._sig !== sig){   // só reconstrói quando os filtros mudam: a cada quadro da máquina do tempo isso fazia os chips piscarem
     chips._sig = sig;
     const nodes = [];
-    for (const [kind, set, lbl] of [["band", state.bands, "Banda"], ["album", state.albums, "Álbum"], ["genre", state.genres, "Gênero"], ["year", state.years, "Ano"], ["tag", state.tags, "Categoria"]]){
+    for (const [kind, set, lbl] of [["band", state.bands, "Banda"], ["album", state.albums, "Álbum"], ["genre", state.genres, genreCardView === 'primary' ? "Gênero (principal)" : "Gênero (todos)"], ["year", state.years, "Ano"], ["tag", state.tags, "Categoria"]]){
       for (const v of [...set].sort((a, b) => kind === "year" ? (a === NI ? 1 : b === NI ? -1 : a - b) : 0)){
         const c = document.createElement("button");
         c.className = "chip"; c.type = "button"; c.setAttribute("aria-label", `Remover filtro ${v}`);
@@ -1962,6 +1967,8 @@ function albumTip(a){
 /* card de álbuns com duas visões ("abas"): por quantidade de faixas (padrão) ou pelo tempo total somado (como era antes) */
 const ALB_KEY = "catalogo-musical:albums-mode";
 let albMode = (() => { try { const v = localStorage.getItem(ALB_KEY); return v === "duracao" ? "duracao" : v === "faixas" ? "faixas" : "cobertura"; } catch (e) { return "cobertura"; } })();
+const GENRE_VIEW_KEY = 'dashbeat:genres-view';
+let genreCardView = (() => { try { const v = localStorage.getItem(GENRE_VIEW_KEY); return v === 'primary' ? 'primary' : 'all'; } catch(e) { return 'all'; } })();
 function renderAlbumCoverage(){
   if (albMode !== "cobertura") return;
   const el = $("#coverage"); if (!el) return;
@@ -2471,23 +2478,31 @@ function renderDecades(){
 }
 function renderGenres(){
   const base = rows(true, true, false), el = $("#genres");
+  const getActiveGenres = genreCardView === 'primary' ? getTrackGenresPrimary : getTrackGenres;
+  document.querySelectorAll("#genres-view button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.m === genreCardView)));
   const missing = base.filter(t => !t.gai_pct?.length).length;
-  const withG = base.filter(t => getTrackGenres(t).length > 0).length;
+  const withG = base.filter(t => getActiveGenres(t).length > 0).length;
   // contagens de fonte de gênero para o card
-  const bancoCount = base.filter(t => t.gai && t.gaiFromBank).length;
-  const iaCount    = base.filter(t => t.gai && !t.gaiFromBank).length;
+  const bancoCount    = base.filter(t => t.gai && t.gaiFromBank === true).length;
+  const iaCount       = base.filter(t => t.gai && t.gaiFromBank === false).length;
+  const unknownOrigin = base.filter(t => t.gai && t.gaiFromBank == null).length;
   let _genreStatusSuffix = '';
-  if (window._bancoStatus === 'offline' && bancoCount + iaCount === 0) {
+  if (window._bancoStatus === 'offline' && bancoCount + iaCount + unknownOrigin === 0) {
     _genreStatusSuffix = ' · banco indisponível agora';
-  } else if (bancoCount + iaCount > 0) {
+  } else if (bancoCount + iaCount + unknownOrigin > 0) {
     const faltamTxt = missing ? `${nf(missing)} sem gênero` : 'completo';
-    _genreStatusSuffix = ` · ${bancoCount} do banco · ${iaCount} da IA · ${faltamTxt}`;
+    if (bancoCount + iaCount === 0) {
+      _genreStatusSuffix = ` · ${nf(unknownOrigin)} com gênero detalhado · ${faltamTxt}`;
+    } else {
+      const unknownPart = unknownOrigin > 0 ? ` · ${nf(unknownOrigin)} sem origem` : '';
+      _genreStatusSuffix = ` · ${bancoCount} do banco · ${iaCount} da IA${unknownPart} · ${faltamTxt}`;
+    }
   }
   // Buckets ponderados: cada faixa contribui com seu peso (gai_pct/total) por gênero
   const buckets = new Map(); // bucket → { trackNs: Set, weight: float, subs: Map<genre, { trackNs: Set, weight: float }> }
   const orphans = new Map(); // genre → { trackNs: Set, weight: float }
   for (const t of base){
-    for (const [g, w] of getTrackGenres(t)){
+    for (const [g, w] of getActiveGenres(t)){
       const root = genreToRoot(g);
       if (root){
         if (!buckets.has(root)) buckets.set(root, { trackNs: new Set(), weight: 0, subs: new Map() });
@@ -2769,6 +2784,11 @@ document.querySelector("#genres")?.addEventListener("click", e => {
   } else if (subRow){
     toggle("genre", subRow.dataset.genre);
   }
+});
+document.getElementById("genres-view")?.addEventListener("click", e => {
+  const b = e.target.closest("button[data-m]"); if (!b || b.dataset.m === genreCardView) return;
+  genreCardView = b.dataset.m; try { localStorage.setItem(GENRE_VIEW_KEY, genreCardView); } catch(err) {}
+  renderGenres();
 });
 /* ---- DNA Musical: radar de 6 dimensões, dividido por metade das épocas ---- */
 function _dnaDims(R){
