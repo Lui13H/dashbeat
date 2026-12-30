@@ -1185,3 +1185,31 @@ PENDENTES (nao testados na tela nesta fase):
   .fl-grid .fl-genre-chip: max-width:none para nao truncar.
   Arquivo: css/style.css
 
+
+## FASE 5.28: REGRA 40% GÊNEROS + AUTO-SYNC PLAYLIST (2026-12-30)
+
+### Agente 1 — card Músicas por Gênero
+- [x] getTrackGenreKeys(t, mode): regra nova — Principal = gênero máximo + empates + ≥40%; Todos = todos os gêneros
+- [x] PRIMARY_THRESHOLD = 40 como constante única em script.js
+- [x] Card conta músicas (inteiros), não soma de pesos
+- [x] Aba "Principal" é o padrão (localStorage default alterado)
+- [x] Tooltip nas duas abas explicando a regra de contagem
+- [x] _legacySyncBank reescrita: polling 10×500ms aguarda BancoQueue/GenerosBanco; compara com banco antes de enviar; aplica gaiFromBank=true nos que já estão no banco; só envia os que faltam; marca banco-sync-done com timestamp
+- [x] 33 novos testes em tests/genres.test.js
+
+### Agente 2 — Auto-sync playlist
+- [x] js/auto-sync.js (novo): verifica snapshot_id Spotify a cada 10 min (setInterval + visibilitychange)
+- [x] Tab lock TAB_LOCK_KEY TTL 60s entre abas
+- [x] Mudança normal (≤20 tracks ou ≤10%): aplica automaticamente + toast "N entraram, N saíram" com Ver/Desfazer
+- [x] Mudança suspeita (>20 ou >10% ou resposta vazia): modal de confirmação
+- [x] Desfazer: snapshot salvo antes de aplicar; SyncHelper.restore() disponível
+- [x] Novas músicas consultam banco de gêneros (NÃO disparam IA)
+- [x] window._syncAuto exposto: checkNow, isEnabled, enable, disable, getLastCheck
+- [x] css/sync.css (novo): toast + modal de confirmação
+- [x] #sync-refresh-btn no header para verificação manual
+- [x] 31 novos testes em tests/auto-sync.test.js (11 cenários, todos mockados)
+- [ ] Toggle "Atualizar sozinho" na UI de Ferramentas (pendente — só via window._syncAuto por ora)
+
+### Resultado final
+- 51/51 testes passando no master
+- Commits: merge(agent1/genres-5.28) + merge(agent2/autosync-5.28)
