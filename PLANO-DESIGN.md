@@ -1213,3 +1213,29 @@ PENDENTES (nao testados na tela nesta fase):
 ### Resultado final
 - 51/51 testes passando no master
 - Commits: merge(agent1/genres-5.28) + merge(agent2/autosync-5.28)
+
+## FASE 5.29: AUTO-SYNC CORRIGIDO + _legacySyncBank DIAGNÓSTICO (2026-12-30)
+
+### Agente 1 — auto-sync boot + botão + alerta suspeito
+- [x] _waitForTokenAndCheck: aguarda window._spotifyToken (500ms×30) antes do check inicial
+- [x] Mudança normal aplica direto, sem modal de confirmação
+- [x] Toast sem "Desfazer"; removidos enable/disable/isEnabled/AUTO_SYNC_KEY
+- [x] Resposta suspeita: retenta em 10s; se persistir → alerta com "Tentar de novo", "Fui eu que apaguei", "Avisar o dev"
+- [x] "Fui eu que apaguei" oculto quando resposta vazia ou 0 músicas
+- [x] "Avisar o dev": copia msg sem dados pessoais; fallback texto na tela
+- [x] Alerta não repete por 24h por evento (dashbeat:weird-spotify-last)
+- [x] #sync-refresh-btn: 40×40px área de toque, inline com #srcline, gira durante check
+- [x] css/sync.css: keyframe syncSpin, layout flex com #srcline
+- [x] window._syncAuto = { checkNow, getLastCheck } (sem enable/disable)
+
+### Agente 2 — _legacySyncBank causa e correção
+- [x] CAUSA A: _legacySyncBank nunca chamada — listener fx:refresh só chamava _runBankAutoQuery; _waitBankThenAutoQuery fecha antes de window.T estar pronto
+- [x] CAUSA B: !_useProxy() bloqueava em localhost; fetchFromBank funciona sem proxy
+- [x] Correção: _legacySyncBank agora aguarda window.T (15s) e window.BancoQueue/GenerosBanco (10s) com polling próprio; chamada adicionada ao caminho correto
+- [x] Servidor falha → não marca banco-sync-done (tenta amanhã)
+- [x] window.GenerosBanco confirmado como nome correto (linha 135 de generos-banco.js)
+- [x] tests/legacy-sync.test.js: prova FALHA(5.28)→PASSA(5.29), 19 testes
+
+### Resultado final
+- 51/51 testes passando no master
+- Commits: merge(agent1/autosync-5.29) + merge(agent2/legacysync-5.29)

@@ -718,6 +718,25 @@ Fase 5.28 (agent1/genres-5.28): getTrackGenreKeys(t,mode) — Principal = gêner
 _legacySyncBank reescrita com polling + comparação com banco antes de enviar.
 
 ---------------------------------------------------------------------
+✅ TASK 85 — AUTO-SYNC: BOOT + BOTÃO + ALERTA SUSPEITO (fase 5.29 agent1)
+---------------------------------------------------------------------
+_waitForTokenAndCheck: aguarda window._spotifyToken antes do check inicial.
+Mudança normal aplica direto; toast sem Desfazer; removidos enable/disable/AUTO_SYNC_KEY.
+Resposta suspeita: retenta em 10s; se persistir: alerta 3 botões (Tentar de novo, Fui eu
+que apaguei oculto se vazia, Avisar o dev com msg sem dados pessoais, cooldown 24h).
+#sync-refresh-btn: 40x40px inline com #srcline, gira durante check.
+window._syncAuto = { checkNow, getLastCheck }.
+
+---------------------------------------------------------------------
+✅ TASK 86 — _legacySyncBank: CAUSA REAL E CORREÇÃO (fase 5.29 agent2)
+---------------------------------------------------------------------
+Causa A: listener fx:refresh só chamava _runBankAutoQuery; _legacySyncBank nunca chamada.
+Causa B: !_useProxy() bloqueava em localhost; corrigido.
+Fix: _legacySyncBank aguarda window.T (15s) e BancoQueue/GenerosBanco (10s); adicionada
+ao caminho correto. Servidor falha: não marca banco-sync-done. window.GenerosBanco confirmado.
+tests/legacy-sync.test.js: prova FALHA(5.28)→PASSA(5.29), 19 testes.
+
+---------------------------------------------------------------------
 ✅ TASK 84 — AUTO-SYNC PLAYLIST (fase 5.28 agent2/autosync-5.28)
 ---------------------------------------------------------------------
 js/auto-sync.js: verifica snapshot_id Spotify a cada 10 min (setInterval + visibilitychange).
@@ -726,6 +745,33 @@ Suspeita (>20 ou >10% ou vazia): modal de confirmação. Novas músicas consulta
 gêneros (não disparam IA). css/sync.css: toast + modal. #sync-refresh-btn no header.
 window._syncAuto: checkNow/isEnabled/enable/disable/getLastCheck.
 31 testes em tests/auto-sync.test.js (11 cenários, todos mockados).
+
+---------------------------------------------------------------------
+✅ TASK 85 — AUTO-SYNC V2: BOOT IMEDIATO + BOTÃO 40PX + ALERTA SUSPEITO (fase 5.29 agent1)
+---------------------------------------------------------------------
+js/auto-sync.js: _waitForTokenAndCheck aguarda window._spotifyToken (30×500ms) antes da
+1ª verificação — sem depender do setInterval de 10min. Botão #sync-refresh-btn: 40×40px
+touch target, ícone SVG de seta circular, começa hidden, revelado quando token disponível.
+Spinner CSS: @keyframes syncSpin, .spinning via _btnSpinStart/_btnSpinStop.
+Removidos: enable(), disable(), isEnabled(), AUTO_SYNC_KEY, botão "Desfazer" do toast.
+_showWeirdAlert (.swa): 3 botões — Tentar de novo, Fui eu que apaguei, Avisar o dev;
+"Fui eu que apaguei" oculto quando vazio ou incompleto; cooldown 24h via WEIRD_COOLDOWN_KEY;
+Avisar o dev copia relatório sem dados pessoais no clipboard.
+Suspeita: retenta em 10s; se ainda suspeita → alerta; se normal → aplica sem alerta.
+css/sync.css: .srcline-row flex, .swa alert (bottom-right), 40×40px btn. index.html: wrapping.
+41 testes em tests/auto-sync.test.js (cenários 1–15, incluindo retry e cooldown).
+
+---------------------------------------------------------------------
+✅ TASK 86 — _LEGACYSYNCBANK CORRIGIDA (fase 5.29 agent2)
+---------------------------------------------------------------------
+js/gemini.js: removido `if (!_useProxy()) return` que bloqueava em localhost.
+Polling interno de window.T (máx 15s / 500ms). _legacySyncDebounce: agenda _legacySyncBank
+2000ms após fx:refresh (depois de _runBankAutoQuery). fetchFromBank null tratado como falha
+de servidor — não marca banco-sync-done, tenta no próximo dia. BancoQueue.add só em produção
+(_useProxy()) para não poluir banco com testes locais.
+tests/legacy-sync.test.js (novo): 19 cenários — prova FALHA→PASSA: bug 5.28 (localhost
+bloqueado, T vazio marcava sem comparar) e fix 5.29 (localhost OK, servidor falha, já marcado,
+sem candidates, 2 no banco, 1 faltando, guard de reagendamento). 19/19 passam.
 
 ---------------------------------------------------------------------
 ✅ TASK 83 — CORRIGIR ORIGEM DO BANCO AO SALVAR/RECARREGAR
