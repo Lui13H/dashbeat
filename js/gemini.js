@@ -406,6 +406,7 @@ let _running = false;
 let _paused  = false;
 const _bankCheckedAt  = new Map(); // key → timestamp da última consulta ao banco sem resultado
 let _bankAutoDebounce = null;
+window._bancoStatus = 'unknown'; // 'unknown' | 'ok' | 'offline'
 let _avgMs   = 8000; // média móvel por faixa individual
 const RATE_MS          = 5000; // delay mínimo entre lotes (12 req/min < 15 RPM)
 const BATCH_SIZE       = 30;   // músicas por requisição
@@ -573,9 +574,9 @@ async function _processNext(w){
     }
     if (failed.length) _queue.unshift(...failed);
 
-    /* salva resultados Flash novos no banco compartilhado */
-    if (typeof window.GenerosBanco !== 'undefined') {
-      const toBank = [];
+    /* enfileira resultados Flash novos para envio ao banco compartilhado (via BancoQueue) */
+    if (window.BancoQueue) {
+      const toQueue = [];
       for (let i = 0; i < batch.length; i++){
         const item  = batch[i];
         const id    = `t${i}`;
@@ -586,10 +587,10 @@ async function _processNext(w){
         const origTrack = item._reclassify
           ? (window.T || []).find(t => t.artist === item.artist && t.title === item.title) || item
           : item;
-        if (!origTrack.gaiManual)
-          toBank.push({ artist: origTrack.artist, title: origTrack.title, genres: pairs, model: 'flash', at: Date.now() });
+        if (!origTrack.gaiManual && !origTrack.gaiFromBank)
+          toQueue.push({ artist: origTrack.artist, title: origTrack.title, genres: pairs, model: 'flash', at: Date.now() });
       }
-      if (toBank.length) window.GenerosBanco.saveToBank(toBank).catch(() => {});
+      if (toQueue.length) window.BancoQueue.add(toQueue);
     }
     _updateShareBtn();
 
@@ -811,10 +812,12 @@ async function _runPhase1(){
         const model = entry.model || 'flash';
         if (model === 'flash'){
           _applyResult(t, entry.genres, 'flash');
+          _cache[_ck(t.artist, t.title)] = { genres: entry.genres, model: 'flash', at: Date.now() };
           t.gaiFromBank = true;
           totalFlash++;
-        } else if (!t.gai){
+        } else if (!t.gai || (Array.isArray(t.gai_pct) && entry.genres.length > t.gai_pct.length)){
           _applyResult(t, entry.genres, 'lite');
+          _cache[_ck(t.artist, t.title)] = { genres: entry.genres, model: 'lite', at: Date.now() };
           t.gaiFromBank = true;
           totalLiteNovo++;
         } else {
@@ -822,7 +825,7 @@ async function _runPhase1(){
         }
       }
     } catch(e){
-      console.warn('[gemini fase1] GenerosBanco error:', e.message);
+      console.warn('[gemini fase1] GenerosBanco error:', e.message || e);
     }
     _saveCache();
     _updateShareBtn();
@@ -886,29 +889,43 @@ async function _runBankAutoQuery(){
       const key   = _normStrBanco(t.artist) + '|' + _normStrBanco(t.title);
       const entry = bankMap.get(key);
       if (!entry || !entry.genres || !entry.genres.length){
-        _bankCheckedAt.set(key, Date.now());
+        _bankCheckedAt.set(key, Date.now()); // banco alcançável mas não tem esta faixa
         continue;
       }
       const model = entry.model || 'flash';
       if (model === 'flash'){
         _applyResult(t, entry.genres, 'flash');
+        _cache[_ck(t.artist, t.title)] = { genres: entry.genres, model: 'flash', at: Date.now() };
         t.gaiFromBank = true;
         totalFlash++;
-      } else if (!t.gai){
+      } else if (!t.gai || (Array.isArray(t.gai_pct) && entry.genres.length > t.gai_pct.length)){
+        // aceita Lite do banco se faixa não tem gênero OU se o novo tem mais subgêneros (mais específico)
         _applyResult(t, entry.genres, 'lite');
+        _cache[_ck(t.artist, t.title)] = { genres: entry.genres, model: 'lite', at: Date.now() };
         t.gaiFromBank = true;
         totalLiteNovo++;
       }
     }
   } catch(e){
-    console.warn('[gemini banco-auto] erro:', e.message);
+    console.warn('[gemini banco-auto] erro:', e.message || e);
+    window._bancoStatus = 'offline';
     return;
   }
+  window._bancoStatus = 'ok';
   _saveCache();
   _updateShareBtn();
   if (totalFlash + totalLiteNovo > 0){
     console.log(`[gemini banco-auto] flash=${totalFlash} lite_novo=${totalLiteNovo}`);
     window.dispatchEvent(new Event('fx:refresh'));
+  }
+  /* 2c: enviar ao banco os gêneros Flash locais que o banco ainda não tem (uma vez, em segundo plano) */
+  if (window.BancoQueue) {
+    const toQueue = (window.T || []).filter(t =>
+      t.gai_pct && t.gaiModel === 'flash' && !t.gaiManual && !t.gaiFromBank
+    ).map(t => ({
+      artist: t.artist, title: t.title, genres: t.gai_pct, model: 'flash', at: t.gaiAt || 0
+    }));
+    if (toQueue.length) window.BancoQueue.add(toQueue);
   }
 }
 
@@ -1290,7 +1307,8 @@ function _updateModalLive(){
           ${allDoneItems || '<div class="gm-ml-more">Nenhuma ainda</div>'}
         </div>
       </div>
-    </div>`;
+    </div>
+    <p class="gm-modal-share-note">Os gêneros encontrados são compartilhados de forma anônima com quem usa o Dashbeat.</p>`;
 
   /* restaura scroll */
   const qEl = _modalBody.querySelector('.gm-modal-col-scroll-queue');
@@ -1422,28 +1440,6 @@ async function _init(){
       else { startQueue(); }
     });
   }
-
-  /* botão Compartilhar gêneros */
-  const shareBtn = document.createElement('button');
-  shareBtn.className = 'dbtn';
-  shareBtn.id = 'dt-share-genres';
-  shareBtn.type = 'button';
-  shareBtn.title = 'Compartilhar gêneros Flash já encontrados com o banco (todos os usuários aproveitam)';
-  shareBtn.hidden = true;
-  const _shareIcon = `<svg width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="12" cy="4" r="2" stroke="currentColor" stroke-width="1.4"/><circle cx="12" cy="12" r="2" stroke="currentColor" stroke-width="1.4"/><circle cx="4" cy="8" r="2" stroke="currentColor" stroke-width="1.4"/><line x1="5.9" y1="6.9" x2="10.1" y2="5.1" stroke="currentColor" stroke-width="1.3"/><line x1="5.9" y1="9.1" x2="10.1" y2="10.9" stroke="currentColor" stroke-width="1.3"/></svg>`;
-  shareBtn.innerHTML = `${_shareIcon}<span>Compartilhar</span>`;
-  shareBtn.addEventListener('click', async () => {
-    if (typeof window.GenerosBanco === 'undefined') return;
-    const flashCount = (window.T || []).filter(t => t.gai_pct && t.gaiModel === 'flash' && !t.gaiManual).length;
-    if (!flashCount){ toast('Nenhum gênero Flash para compartilhar'); return; }
-    shareBtn.disabled = true;
-    toast(`Enviando ${flashCount} gênero(s)…`);
-    const { sent, skipped } = await window.GenerosBanco.shareLocalGenres();
-    shareBtn.disabled = false;
-    toast(`${sent} enviado(s) · ${skipped} já existiam ou foram ignorados`);
-  });
-  if (btn && btn.parentNode) btn.parentNode.insertBefore(shareBtn, btn.nextSibling);
-  else { const dt = document.querySelector('.dtools'); if (dt) dt.appendChild(shareBtn); }
 
   /* hidrata + restaura estado em qualquer ambiente que tenha chave/proxy */
   if (_useProxy() || getKey()){
