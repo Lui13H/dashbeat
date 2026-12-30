@@ -406,6 +406,24 @@ function getTrackGenresPrimary(t){
   if (t.ge && t.ge.length) return [[gTitleCase(t.ge[0]), 1]];
   return [];
 }
+const PRIMARY_THRESHOLD = 40;
+/* retorna array de nomes de gênero (strings) para pertencimento — sem pesos */
+function getTrackGenreKeys(t, mode) {
+  if (!t.gai_pct || !t.gai_pct.length) {
+    if (!t.ge || !t.ge.length) return [];
+    if (mode === 'all') return t.ge.map(g => gTitleCase(g));
+    return [gTitleCase(t.ge[0])];
+  }
+  if (mode === 'all') {
+    return [...new Set(t.gai_pct.map(([g]) => normGenre(g)))];
+  }
+  const maxPct = t.gai_pct[0][1];
+  return [...new Set(
+    t.gai_pct
+      .filter(([, p]) => p === maxPct || p >= PRIMARY_THRESHOLD)
+      .map(([g]) => normGenre(g))
+  )];
+}
 /* coluna 7 (opcional): dados extras que vêm de graça na resposta do Spotify —
    x explícita (0/1) · ty tipo do lançamento (album/single/compilation) · tn nº da faixa no álbum ·
    tt total de faixas do álbum · aid IDs dos artistas */
@@ -631,7 +649,7 @@ function rows(useBand = true, useAlbum = true, useGenre = true, useTime = true, 
                        (!useBand || !state.bands.size || t.bands.some(b => state.bands.has(b))) &&
                        (!useAlbum || !state.albums.size || state.albums.has(t.album)) &&
                        (!useYear || !state.years.size || state.years.has(t.year)) &&
-                       (!useGenre || !state.genres.size || (genreCardView === 'primary' ? (t.gai_pct?.length ? state.genres.has(normGenre(t.gai_pct[0][0])) : getTrackGenreNames(t).some(g => state.genres.has(g))) : getTrackGenreNames(t).some(g => state.genres.has(g)))) &&
+                       (!useGenre || !state.genres.size || getTrackGenreKeys(t, genreCardView).some(g => state.genres.has(g))) &&
                        (!useTags || !state.tags.size || (state.tags.has("♥") && isFavT(t)) || [...state.tags].filter(x => x !== "♥").some(tag => trackHasTagVal(t, tag))));
 }
 const bandEnabled = () => true;
@@ -1968,7 +1986,7 @@ function albumTip(a){
 const ALB_KEY = "catalogo-musical:albums-mode";
 let albMode = (() => { try { const v = localStorage.getItem(ALB_KEY); return v === "duracao" ? "duracao" : v === "faixas" ? "faixas" : "cobertura"; } catch (e) { return "cobertura"; } })();
 const GENRE_VIEW_KEY = 'dashbeat:genres-view';
-let genreCardView = (() => { try { const v = localStorage.getItem(GENRE_VIEW_KEY); return v === 'primary' ? 'primary' : 'all'; } catch(e) { return 'all'; } })();
+let genreCardView = (() => { try { const v = localStorage.getItem(GENRE_VIEW_KEY); return v === 'all' ? 'all' : 'primary'; } catch(e) { return 'primary'; } })();
 function renderAlbumCoverage(){
   if (albMode !== "cobertura") return;
   const el = $("#coverage"); if (!el) return;
@@ -2478,10 +2496,9 @@ function renderDecades(){
 }
 function renderGenres(){
   const base = rows(true, true, false), el = $("#genres");
-  const getActiveGenres = genreCardView === 'primary' ? getTrackGenresPrimary : getTrackGenres;
   document.querySelectorAll("#genres-view button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.m === genreCardView)));
   const missing = base.filter(t => !t.gai_pct?.length).length;
-  const withG = base.filter(t => getActiveGenres(t).length > 0).length;
+  const withG = base.filter(t => getTrackGenreKeys(t, genreCardView).length > 0).length;
   // contagens de fonte de gênero para o card
   const bancoCount    = base.filter(t => t.gai && t.gaiFromBank === true).length;
   const iaCount       = base.filter(t => t.gai && t.gaiFromBank === false).length;
@@ -2510,21 +2527,23 @@ function renderGenres(){
       else if (qs.state === 'blocked') _genreStatusSuffix += ` · IA bloqueada`;
     }
   }
-  // Buckets ponderados: cada faixa contribui com seu peso (gai_pct/total) por gênero
+  // Buckets por contagem de músicas: cada faixa conta 1 por gênero ao qual pertence
   const buckets = new Map(); // bucket → { trackNs: Set, weight: float, subs: Map<genre, { trackNs: Set, weight: float }> }
   const orphans = new Map(); // genre → { trackNs: Set, weight: float }
   for (const t of base){
-    for (const [g, w] of getActiveGenres(t)){
+    for (const g of getTrackGenreKeys(t, genreCardView)){
       const root = genreToRoot(g);
       if (root){
         if (!buckets.has(root)) buckets.set(root, { trackNs: new Set(), weight: 0, subs: new Map() });
         const b = buckets.get(root);
-        b.trackNs.add(t.n); b.weight += w;
+        if (!b.trackNs.has(t.n)){ b.trackNs.add(t.n); b.weight += 1; }
         if (!b.subs.has(g)) b.subs.set(g, { trackNs: new Set(), weight: 0 });
-        const s = b.subs.get(g); s.trackNs.add(t.n); s.weight += w;
+        const s = b.subs.get(g);
+        if (!s.trackNs.has(t.n)){ s.trackNs.add(t.n); s.weight += 1; }
       } else {
         if (!orphans.has(g)) orphans.set(g, { trackNs: new Set(), weight: 0 });
-        const o = orphans.get(g); o.trackNs.add(t.n); o.weight += w;
+        const o = orphans.get(g);
+        if (!o.trackNs.has(t.n)){ o.trackNs.add(t.n); o.weight += 1; }
       }
     }
   }
