@@ -710,6 +710,23 @@ Botão "Refinar com IA" só aparece quando faltam > 0.
 CSS: .clear 40px (classe correta), gap 12px antes de #clear no mobile, play 34x34px.
 
 ---------------------------------------------------------------------
+TASK 82 — CONTAR GÊNEROS IGUAL NO CARD E NO FILTRO
+---------------------------------------------------------------------
+Card "Groove Metal" mostra 94, mas clicar filtra 263 musicas.
+Card e filtro precisam contar do mesmo jeito (mesmo critério de inclusao: genero raiz?
+subgenero? threshold de pct?), ou a diferença precisa ser explicada na tela com tooltip.
+Investigar antes de codificar.
+
+---------------------------------------------------------------------
+TASK 83 — CORRIGIR ORIGEM DO BANCO AO SALVAR/RECARREGAR
+---------------------------------------------------------------------
+Apos recarregar, card mostra "0 do banco · 571 da IA" mesmo as 571 vindo do banco.
+gaiFromBank se perde ao persistir ou recarregar o localStorage.
+Corrigir para que gaiFromBank=true persista e seja relido corretamente.
+Tambem garantir que o envio automatico (BancoQueue) nao reenvie o que veio do banco
+(so envia Flash nao-manual nao-banco — verificar se a condicao !gaiFromBank esta no filtro).
+
+---------------------------------------------------------------------
 TASK 78 — FILA IA AUTÔNOMA (usa Lite enquanto Flash recarrega)
 ---------------------------------------------------------------------
 Quando todas as chaves Flash esgotam a cota diária, a fila para e espera até
