@@ -747,33 +747,6 @@ window._syncAuto: checkNow/isEnabled/enable/disable/getLastCheck.
 31 testes em tests/auto-sync.test.js (11 cenários, todos mockados).
 
 ---------------------------------------------------------------------
-✅ TASK 85 — AUTO-SYNC V2: BOOT IMEDIATO + BOTÃO 40PX + ALERTA SUSPEITO (fase 5.29 agent1)
----------------------------------------------------------------------
-js/auto-sync.js: _waitForTokenAndCheck aguarda window._spotifyToken (30×500ms) antes da
-1ª verificação — sem depender do setInterval de 10min. Botão #sync-refresh-btn: 40×40px
-touch target, ícone SVG de seta circular, começa hidden, revelado quando token disponível.
-Spinner CSS: @keyframes syncSpin, .spinning via _btnSpinStart/_btnSpinStop.
-Removidos: enable(), disable(), isEnabled(), AUTO_SYNC_KEY, botão "Desfazer" do toast.
-_showWeirdAlert (.swa): 3 botões — Tentar de novo, Fui eu que apaguei, Avisar o dev;
-"Fui eu que apaguei" oculto quando vazio ou incompleto; cooldown 24h via WEIRD_COOLDOWN_KEY;
-Avisar o dev copia relatório sem dados pessoais no clipboard.
-Suspeita: retenta em 10s; se ainda suspeita → alerta; se normal → aplica sem alerta.
-css/sync.css: .srcline-row flex, .swa alert (bottom-right), 40×40px btn. index.html: wrapping.
-41 testes em tests/auto-sync.test.js (cenários 1–15, incluindo retry e cooldown).
-
----------------------------------------------------------------------
-✅ TASK 86 — _LEGACYSYNCBANK CORRIGIDA (fase 5.29 agent2)
----------------------------------------------------------------------
-js/gemini.js: removido `if (!_useProxy()) return` que bloqueava em localhost.
-Polling interno de window.T (máx 15s / 500ms). _legacySyncDebounce: agenda _legacySyncBank
-2000ms após fx:refresh (depois de _runBankAutoQuery). fetchFromBank null tratado como falha
-de servidor — não marca banco-sync-done, tenta no próximo dia. BancoQueue.add só em produção
-(_useProxy()) para não poluir banco com testes locais.
-tests/legacy-sync.test.js (novo): 19 cenários — prova FALHA→PASSA: bug 5.28 (localhost
-bloqueado, T vazio marcava sem comparar) e fix 5.29 (localhost OK, servidor falha, já marcado,
-sem candidates, 2 no banco, 1 faltando, guard de reagendamento). 19/19 passam.
-
----------------------------------------------------------------------
 ✅ TASK 83 — CORRIGIR ORIGEM DO BANCO AO SALVAR/RECARREGAR
 ---------------------------------------------------------------------
 Resolvido na fase 5.27 (agent1/card-5.27).
