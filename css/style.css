@@ -2133,9 +2133,9 @@ a.mt-fase-chip:hover{opacity:1;background:hsla(0,0%,100%,.07)}
 
 /* fase 5.23 — header: player em linha própria ≤640px */
 @media(max-width:640px){
-  #np-dock-slot-hd:not(:empty){order:9;flex:1 1 100%;align-self:auto;min-height:0}
+  #np-dock-slot-hd:not(:empty){order:9;flex:1 1 100%;align-self:auto;min-height:0;width:100%;box-sizing:border-box}
   /* reset do visual header expandido → compacto padrão */
-  #np-dock-slot-hd #now-playing.np-docked{height:auto!important;background:hsla(var(--h),40%,10%,.75)!important;border:1px solid hsla(var(--h),50%,55%,.22)!important;border-radius:10px!important;padding:0}
+  #np-dock-slot-hd #now-playing.np-docked{height:auto!important;background:hsla(var(--h),40%,10%,.75)!important;border:1px solid hsla(var(--h),50%,55%,.22)!important;border-radius:10px!important;padding:0;width:100%!important;max-width:100%!important;box-sizing:border-box!important}
   /* pill: retira pos. absoluta do modo header */
   #np-dock-slot-hd #now-playing.np-docked #np-pill{position:static!important;right:auto;top:auto;transform:none!important;max-width:none;width:100%;box-sizing:border-box;padding:5px 10px 5px 7px}
   /* controles: retira pos. absoluta centralizada do modo header */
@@ -2147,6 +2147,10 @@ a.mt-fase-chip:hover{opacity:1;background:hsla(0,0%,100%,.07)}
   #np-dock-slot-hd #now-playing.np-docked #np-artist{font-size:inherit!important}
   /* barra de progresso: exibe */
   #np-dock-slot-hd #now-playing.np-docked #np-bar{display:block!important}
+  /* 5.24 — botão play: impede encolhimento e corrige dimensão oval */
+  #np-dock-slot-hd #now-playing.np-docked #np-playpause{min-width:40px!important;width:40px!important;height:40px!important;flex-shrink:0!important}
+  /* 5.24 — botão limpar: garante altura mínima 40px em mobile */
+  .clr-btn{min-height:40px!important}
 }
 
 @media(max-width:480px){
