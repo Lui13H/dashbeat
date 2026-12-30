@@ -592,7 +592,6 @@ async function _processNext(w){
       }
       if (toQueue.length) window.BancoQueue.add(toQueue);
     }
-    _updateShareBtn();
 
     console.log(
       `[gemini batch] slot=${w.keySlot} model=${respModel || w.model} sent=${batch.length} ok=${batch.length - failed.length}` +
@@ -749,13 +748,6 @@ function _resumeWorkers(){
     });
 }
 
-function _updateShareBtn(){
-  const btn = document.getElementById('dt-share-genres');
-  if (!btn) return;
-  const count = (window.T || []).filter(t => t.gai_pct && t.gaiModel === 'flash' && !t.gaiManual).length;
-  btn.hidden = count === 0;
-}
-
 function _doFinish(){
   _running = false; _paused = false;
   _phase = 0;
@@ -763,7 +755,6 @@ function _doFinish(){
   _updateDonut('done');
   _updateModalLive();
   _updateToolbarBtn();
-  _updateShareBtn();
   toast(`✦ ${(window.T||[]).filter(t=>t.gai).length} faixas classificadas pela IA`);
   setTimeout(()=>{ if (!_modalOpen) _hideDonut(); }, 6000);
 }
@@ -828,7 +819,6 @@ async function _runPhase1(){
       console.warn('[gemini fase1] GenerosBanco error:', e.message || e);
     }
     _saveCache();
-    _updateShareBtn();
     console.log(`[gemini fase1] banco: flash=${totalFlash} lite_novo=${totalLiteNovo} lite_ja_tinha=${totalLiteJaTinha} nada=${totalNone}`);
     return;
   }
@@ -913,7 +903,9 @@ async function _runBankAutoQuery(){
   }
   window._bancoStatus = 'ok';
   _saveCache();
-  _updateShareBtn();
+  if (totalFlash + totalLiteNovo === 0 && bankMap.size > 0){
+    console.warn('[Dashbeat] banco retornou', bankMap.size, 'entradas mas nenhuma foi aplicada — verificar normalização de chave');
+  }
   if (totalFlash + totalLiteNovo > 0){
     console.log(`[gemini banco-auto] flash=${totalFlash} lite_novo=${totalLiteNovo}`);
     window.dispatchEvent(new Event('fx:refresh'));

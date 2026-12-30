@@ -638,8 +638,40 @@ function runTest16() {
       ok('banco-auto exceção: track não foi alterado');
     else
       fail('banco-auto exceção: track foi alterado inesperadamente');
-  })().then(() => {
-    report();
-    process.exit(failed > 0 ? 1 : 0);
-  });
+  })().then(runTest17);
+}
+
+// ── Teste 17: normalização de chave — nomes difíceis ─────────────────────────
+function runTest17() {
+  console.log('\n── Teste 17: normalização de chave — nomes difíceis ──');
+
+  /* A chave do servidor vem COM maiúsculas; a busca usa _normStrT (lowercase+NFD).
+     Após a correção 5.26, _normStr(serverKey) deve igual a searchKey. */
+  const cases = [
+    // [serverKey,              artist,            title,              desc]
+    ['What If...?|Artista',    'What If...?',     'Artista',          'pontuação especial What If...?'],
+    ['Café de Flore|Artiste',  'Café de Flore',   'Artiste',          'acento NFD: Café'],
+    ['AC/DC|Highway to Hell',  'AC/DC',           'Highway to Hell',  'barra: AC/DC'],
+    ["Guns N\u2019 Roses|November Rain", "Guns N\u2019 Roses", 'November Rain', 'apóstrofo curvo'],
+    ["Don't Stop|Journey",     "Don't Stop",      'Journey',          'apóstrofo reto'],
+    ['Artist  Duplo|Titulo',   'Artist  Duplo',   'Titulo',           'espaço duplo colapsado'],
+    ['Artist|Feat|Title',      'Artist',          'Feat|Title',       'pipe no título'],
+    ['Master of Puppets - Remastered|Metallica', 'Master of Puppets - Remastered', 'Metallica', 'sufixo Remastered'],
+  ];
+
+  for (const [serverKey, artist, title, desc] of cases) {
+    const normalizedServerKey = _normStrT(serverKey);
+    const searchKey = _normStrT(artist) + '|' + _normStrT(title);
+
+    // simula Map pós-5.26 (chave já normalizada)
+    const map = new Map([[normalizedServerKey, { genres: [['Rock', 100]], model: 'flash' }]]);
+
+    if (map.has(searchKey))
+      ok('nomes difíceis: ' + desc + ' — encontrado após normalização');
+    else
+      fail('nomes difíceis: ' + desc + ' — NÃO encontrado. serverKey="' + normalizedServerKey + '" searchKey="' + searchKey + '"');
+  }
+
+  report();
+  process.exit(failed > 0 ? 1 : 0);
 }
