@@ -681,12 +681,28 @@ de outros usuários. Implementar somente quando a infra de banco de dados estive
 disponível (ver TASK 11).
 
 ---------------------------------------------------------------------
-TASK 66 — AUTO-ATIVAR BUSCA DE GÊNERO AO ANALISAR PLAYLIST
-⛔ PARADA. A classificação atual continua igual.
+✅ TASK 66 — AUTO-ATIVAR BUSCA DE GÊNERO AO ANALISAR PLAYLIST (fase 5.24)
 ---------------------------------------------------------------------
-Quando o usuário adicionar músicas e abrir a análise no painel, verificar
-automaticamente se há faixas sem gênero e (consultando o banco compartilhado
-primeiro) iniciar a classificação por IA sem exigir clique manual em "Gênero IA".
+_runBankAutoQuery() em js/gemini.js: consulta GenerosBanco silenciosamente ao abrir
+a página e ao trocar de playlist (via fx:refresh + debounce 500ms). Sem gating de
+proxy — funciona local E produção. Rate-limit 2h para resultados vazios (_bankCheckedAt).
+Não inicia a fila de IA, não substitui gênero flash/manual existente.
+
+---------------------------------------------------------------------
+TASK 78 — FILA IA AUTÔNOMA (usa Lite enquanto Flash recarrega)
+---------------------------------------------------------------------
+Quando todas as chaves Flash esgotam a cota diária, a fila para e espera até
+meia-noite Pacífico. Objetivo: continuar classificando com Lite enquanto Flash
+não volta, mostrar situação na tela em tempo real (qual modelo está ativo, cota
+restante estimada, tempo até Flash voltar), e retomar Flash automaticamente
+ao resetar — sem perder o progresso da fila.
+
+---------------------------------------------------------------------
+TASK 79 — PROTEGER /api/keys (autenticação extra se necessário)
+---------------------------------------------------------------------
+/api/keys retorna {count, order} (nunca as chaves em si) só para origens permitidas
+(GitHub Pages, Vercel, localhost). Avaliar se é necessário autenticar adicionalmente
+(e.g. HMAC timestamp) ou se o CORS atual já é suficiente como primeira barreira.
 
 ---------------------------------------------------------------------
 TASK 77 — COMBINAR PLAYLISTS
@@ -1118,3 +1134,25 @@ automático de visibilidade após o encaixe inicial.
   achar, me avisar na hora, sem mostrar a chave.
 Pronto quando: o eixo vai de #1 a #563 em ordem, nenhum trecho fica invertido e
 funciona com e sem filtro.
+
+Faça uma varredura completa em TODO o repositório/site para auditar e aplicar otimizações de performance percebida (UX), mantendo arquitetura modular, tema escuro e feedback inline (sem usar `alert()` nativo).
+
+Antes de editar arquivos, mapeie rotas, componentes, formulários, botões, chamadas de rede/API e estados de carregamento. Aplique e/ou proponha um plano por arquivo cobrindo estas 8 regras:
+
+1. **Lei de Postel**: aceite entradas flexíveis do usuário (espaços, pontuação, máscaras soltas, caixa alta/baixa) e normalize/formate automaticamente no blur ou no submit sem bloquear digitação útil.
+2. **Ilusão do trabalho**: substitua spinners genéricos em fluxos longos/processamentos por etapas descritivas de progresso (com cópia clara e coerente ao contexto, evitando prometer dados reais que não existem).
+3. **Validação na hora**: valide campos no `blur`/interação relevante (e de forma não intrusiva enquanto digita), exibindo mensagens inline próximas ao campo antes de sair dele.
+4. **Mostrar aos poucos (Progressive Disclosure)**: priorize as opções mais usadas visíveis e recolha configurações avançadas/secundárias em accordions, drawers ou "mais opções".
+5. **Tela esqueleto (Skeleton Screens)**: adicione placeholders estruturais com o layout aproximado dos cards/listas/tabelas durante o carregamento inicial para evitar saltos de layout (CLS).
+6. **Interface otimista (Optimistic UI)**: em ações reversíveis ou de alta frequência, atualize o estado visual imediatamente e faça rollback com aviso inline se a requisição falhar.
+7. **Regra do 0,1 segundo**: garanta resposta visual imediata (`:active`/estado pressionado/feedback instantâneo) em todo botão e controle interativo em até ~100ms, mesmo que o resultado final dependa de rede.
+8. **Efeito do padrão + fim da espera sem prazo**: pré-selecione a opção padrão mais segura/comum quando fizer sentido e, em carregamentos/filas/uploads, exiba estimativa ou indicador de andamento com prazo quando houver dado confiável (ou estado indeterminado honesto quando não houver).
+
+Regras de execução:
+- Não quebre acessibilidade (`aria-live`, foco no teclado, contraste) nem responsividade.
+- Preserve separação de responsabilidades (evite misturar lógica de validação/formatação dentro de templates soltos).
+- Ao final, entregue: (a) resumo do que foi alterado por arquivo, (b) o que ficou apenas como recomendação (ex.: exige backend/métrica real) e (c) checklist rápido de testes manuais.
+-
+
+
+local para reportação de erros, pagina propria para isso que mostra os problemas reportados e os resolvidos, e tambem quero que os problemas sejam classificados em escala de urgencia e so quem pode alterar a urgencia é o meu usuario com a minha conta do spotify logada, ai esses problemas ficam salvoas la no banco de dados e aparecendo na pagina de problemas reportados ou algo do tipo

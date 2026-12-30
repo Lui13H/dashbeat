@@ -710,6 +710,40 @@ run-all.js: 47/47. banco.test.js: 25/25. Prova overflow: 60/60.
 ### Proxima task anotada
 Fila da IA que continua sozinha: usa modelo fraco enquanto o forte recarrega, mostra situacao na tela em tempo real.
 
+## FASE 5.24 — banco auto-query + player mobile (commit local, nao publicada)
+
+### Player mobile (agent2)
+A) Botao play oval (29x42px) no header docked <=640px: adicionado min-width:40px;width:40px;height:40px;flex-shrink:0 com !important a #np-playpause. Causa: flex container encolhia o botao apesar de width:42px!important da regra base.
+B) Player 373px em 640px: adicionado width:100%;box-sizing:border-box ao slot #np-dock-slot-hd:not(:empty), e width:100%!important;max-width:100%!important;box-sizing:border-box!important ao #now-playing.np-docked no header. Removia o cap de 220px da regra generica .np-docked.
+C) #clear 38px: adicionado .clr-btn{min-height:40px!important} dentro de @media(<=640px).
+
+### Banco auto-query (agent1)
+Problema: _runPhase1() so era chamada pelo usuario clicando "Genero IA". Localmente nunca disparava; no publicado nao disparava ao trocar de playlist.
+
+Solucao: _runBankAutoQuery() independente da fila de IA:
+- Filtra candidatos: exclui gaiManual, gaiModel===flash, e tracks vazios recentes (<2h via _bankCheckedAt Map)
+- Busca GenerosBanco.fetchFromBank sem _useProxy()
+- Aplica flash/lite com _applyResult; marca gaiFromBank=true
+- Salva cache e dispara fx:refresh somente se houve mudancas (evita loop)
+- Silencia excecoes
+
+_waitBankThenAutoQuery(20): polling inicial, chama _runBankAutoQuery quando window.T populado.
+Listener fx:refresh com debounce 500ms: re-consulta banco quando "Atualizar painel" ou troca de playlist.
+_init(): chama _waitBankThenAutoQuery(20) sem gating de proxy (funciona local E producao).
+
+api/genres.js: corrigido comentario sobre limite do plano free — 500K cmds/mes, 256MB (nao 10K).
+tests/banco.test.js: +6 testes para _runBankAutoQuery (flash, lite, manual, flash-existente, vazio, server-off).
+
+### Versoes
+css/style.css?v=5.24, js/gemini.js?v=5.24
+
+### Testes
+run-all.js: 47/47. banco.test.js: 44/44 (incluindo 6 novos).
+
+### Proximas tasks anotadas
+1. Proteger /api/keys: embora nao exponha as chaves, endpoint retorna count+ordem sem autenticacao para origems permitidas. Avaliar se e necessario autenticar.
+2. Fila da IA autonoma: usa modelo fraco (Lite) enquanto Flash recarrega, mostra situacao na tela em tempo real.
+
 ## FASE 5.19 (publicada 29/12/2026 — sync-aspas+decadas-altura)
 
 - [x] 1 SYNC SyntaxError: 42 aspas tipograficas (U+2018/U+2019) em isSuffixOnlyChange usadas
