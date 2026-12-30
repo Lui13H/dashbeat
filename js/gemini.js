@@ -962,19 +962,39 @@ async function _runBankAutoQuery(){
 const _LEGACY_SYNC_KEY = 'catalogo-musical:banco-sync-done';
 async function _legacySyncBank(){
   if (!_useProxy()) return;
-  if (typeof window.BancoQueue === 'undefined') return;
+  if (localStorage.getItem(_LEGACY_SYNC_KEY)) return;
+  // aguardar BancoQueue e GenerosBanco (podem não estar prontos ainda por timing)
+  let _attempts = 0;
+  while ((typeof window.BancoQueue === 'undefined' || typeof window.GenerosBanco === 'undefined') && _attempts < 10){
+    await new Promise(r => setTimeout(r, 500));
+    _attempts++;
+  }
+  if (typeof window.BancoQueue === 'undefined' || typeof window.GenerosBanco === 'undefined') {
+    console.warn('[gemini legacy-sync] BancoQueue/GenerosBanco indisponível após espera');
+    return;
+  }
   try {
-    if (localStorage.getItem(_LEGACY_SYNC_KEY)) return;
-    const T = window.T || [];
-    const toSend = T.filter(t => t.gai && t.gai_pct?.length).map(t => ({
-      artist: t.artist, title: t.title, genres: t.gai_pct,
-      model: t.gaiModel || 'flash', at: t.gaiAt || Date.now(),
-      gaiManual: t.gaiManual, gaiFromBank: t.gaiFromBank,
-    }));
-    if (!toSend.length) return;
-    window.BancoQueue.add(toSend);
-    localStorage.setItem(_LEGACY_SYNC_KEY, '1');
-    console.log('[gemini legacy-sync] agendados ao banco:', toSend.length);
+    const _T = window.T || [];
+    const candidates = _T.filter(t => t.gai_pct?.length);
+    if (!candidates.length){ localStorage.setItem(_LEGACY_SYNC_KEY, String(Date.now())); return; }
+    // comparar com banco para saber quais já existem
+    const bankMap = await window.GenerosBanco.fetchFromBank(candidates);
+    // aplicar gaiFromBank=true nos que existem no banco
+    let applied = 0;
+    for (const t of candidates){
+      const key = (t.artist + '|' + t.title).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
+      if (bankMap.get(key)){
+        if (!t.gaiFromBank){ t.gaiFromBank = true; const ce = _cache[_ck(t.artist,t.title)]; if (ce) ce.fromBank = true; applied++; }
+      }
+    }
+    if (applied > 0){ _saveCache(); window.dispatchEvent(new Event('fx:refresh')); }
+    // enviar ao banco os que faltam (BancoQueue já filtra: flash, não-manual, não-banco)
+    const toSend = candidates
+      .filter(t => !t.gaiFromBank && t.gaiModel === 'flash' && !t.gaiManual)
+      .map(t => ({ artist: t.artist, title: t.title, genres: t.gai_pct, model: 'flash', at: t.gaiAt || 0 }));
+    if (toSend.length) window.BancoQueue.add(toSend);
+    localStorage.setItem(_LEGACY_SYNC_KEY, String(Date.now()));
+    console.log(`[gemini legacy-sync] banco=${applied} enviados=${toSend.length}`);
   } catch(e) { console.warn('[gemini legacy-sync] erro:', e); }
 }
 
