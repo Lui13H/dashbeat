@@ -6,7 +6,8 @@
      POST {action:'get', tracks:[{artist,title},...]}       → {results:{...}}
      POST {action:'put', items:[{artist,title,genres,...}]} → {saved:N, skipped:N}
 
-   Armazenamento: mesmo KV do classify.js (KV_REST_API_URL + KV_REST_API_TOKEN).
+   Armazenamento: Upstash Redis (KV_REST_API_URL + KV_REST_API_TOKEN).
+   Plano gratuito: 500K comandos/mês, 256MB.
    Formato de chave: gai:v1:{artist_norm}|{title_norm}
    Formato de valor: {genres:[[name,pct],...], model:'flash'|'lite', at:timestamp} */
 

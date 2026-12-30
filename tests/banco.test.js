@@ -420,6 +420,224 @@ function runTest10() {
       fail('gaiManual: M2 ou M4 não enviados — ' + JSON.stringify(sentArtists));
 
     mockWindowBanco.T = [];
+  })().then(runTest11);
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// TESTES 11-16: _runBankAutoQuery (lógica inline — sem carregar gemini.js)
+// ════════════════════════════════════════════════════════════════════════════
+
+/* helper: reimplementa a lógica de _runBankAutoQuery com dependências injetáveis */
+const _bankCheckedAt_t = new Map();
+const _BANK_RECHECK_MS = 2 * 60 * 60 * 1000;
+
+function _normStrT(s) {
+  return String(s).toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ').trim();
+}
+
+function _applyResultT(t, pairs, model) {
+  t.gai      = pairs.map(p => p[0]);
+  t.gai_pct  = pairs;
+  t.gaiModel = model;
+  t.gaiAt    = Date.now();
+}
+
+async function _runBankAutoQueryT(T, fetchFromBank, checkedAtMap) {
+  const map = checkedAtMap || _bankCheckedAt_t;
+  const candidatos = T.filter(t => {
+    if (t.gaiManual)        return false;
+    if (t.gaiModel === 'flash') return false;
+    const key = _normStrT(t.artist) + '|' + _normStrT(t.title);
+    const checkedAt = map.get(key);
+    return !checkedAt || (Date.now() - checkedAt) >= _BANK_RECHECK_MS;
+  });
+  if (!candidatos.length) return { totalFlash: 0, totalLiteNovo: 0, refreshed: false };
+  let totalFlash = 0, totalLiteNovo = 0;
+  try {
+    const bankMap = await fetchFromBank(candidatos);
+    for (const t of candidatos) {
+      const key   = _normStrT(t.artist) + '|' + _normStrT(t.title);
+      const entry = bankMap.get(key);
+      if (!entry || !entry.genres || !entry.genres.length) {
+        map.set(key, Date.now());
+        continue;
+      }
+      const model = entry.model || 'flash';
+      if (model === 'flash') {
+        _applyResultT(t, entry.genres, 'flash');
+        t.gaiFromBank = true;
+        totalFlash++;
+      } else if (!t.gai) {
+        _applyResultT(t, entry.genres, 'lite');
+        t.gaiFromBank = true;
+        totalLiteNovo++;
+      }
+    }
+  } catch(e) {
+    return { totalFlash: 0, totalLiteNovo: 0, refreshed: false, threw: true };
+  }
+  const refreshed = totalFlash + totalLiteNovo > 0;
+  return { totalFlash, totalLiteNovo, refreshed };
+}
+
+// ── Teste 11: banco retorna flash → track ganha gênero, gaiFromBank=true, refreshed ──
+function runTest11() {
+  console.log('\n── Teste 11: banco-auto — flash aplicado ──');
+  (async () => {
+    const t = { artist: 'Banda X', title: 'Musica Y' };
+    const T = [t];
+    const fakeBank = async (tracks) => {
+      const m = new Map();
+      for (const tr of tracks) {
+        m.set(_normStrT(tr.artist) + '|' + _normStrT(tr.title),
+              { genres: [['Rock', 60], ['Metal', 40]], model: 'flash', at: Date.now() });
+      }
+      return m;
+    };
+    const result = await _runBankAutoQueryT(T, fakeBank, new Map());
+    if (result.totalFlash === 1) ok('banco-auto flash: totalFlash=1');
+    else                         fail('banco-auto flash: totalFlash=' + result.totalFlash);
+    if (t.gaiModel === 'flash')  ok('banco-auto flash: gaiModel=flash no track');
+    else                         fail('banco-auto flash: gaiModel=' + t.gaiModel);
+    if (t.gaiFromBank === true)  ok('banco-auto flash: gaiFromBank=true');
+    else                         fail('banco-auto flash: gaiFromBank=' + t.gaiFromBank);
+    if (result.refreshed === true) ok('banco-auto flash: refreshed=true');
+    else                           fail('banco-auto flash: refreshed=' + result.refreshed);
+  })().then(runTest12);
+}
+
+// ── Teste 12: banco retorna lite → sem-gênero recebe lite; com-gênero fica ──
+function runTest12() {
+  console.log('\n── Teste 12: banco-auto — lite aplicado apenas em sem-gênero ──');
+  (async () => {
+    const tSem = { artist: 'A1', title: 'T1' };
+    const tCom = { artist: 'A2', title: 'T2', gai: ['Pop'], gaiModel: 'lite' };
+    const T = [tSem, tCom];
+    const fakeBank = async (tracks) => {
+      const m = new Map();
+      for (const tr of tracks) {
+        m.set(_normStrT(tr.artist) + '|' + _normStrT(tr.title),
+              { genres: [['Jazz', 70], ['Soul', 30]], model: 'lite', at: Date.now() });
+      }
+      return m;
+    };
+    const result = await _runBankAutoQueryT(T, fakeBank, new Map());
+    if (tSem.gaiModel === 'lite' && tSem.gaiFromBank)
+      ok('banco-auto lite: sem-gênero recebeu lite');
+    else
+      fail('banco-auto lite: sem-gênero não recebeu lite — gaiModel=' + tSem.gaiModel);
+    if (!tCom.gaiFromBank && tCom.gaiModel === 'lite' && tCom.gai[0] === 'Pop')
+      ok('banco-auto lite: com-gênero lite inalterado');
+    else
+      fail('banco-auto lite: com-gênero foi alterado — ' + JSON.stringify(tCom));
+    if (result.totalLiteNovo === 1) ok('banco-auto lite: totalLiteNovo=1');
+    else                            fail('banco-auto lite: totalLiteNovo=' + result.totalLiteNovo);
+  })().then(runTest13);
+}
+
+// ── Teste 13: gaiManual=true → não substituído ────────────────────────────────
+function runTest13() {
+  console.log('\n── Teste 13: banco-auto — gaiManual não substituído ──');
+  (async () => {
+    const t = { artist: 'Manual', title: 'Track', gai: ['Folk'], gaiModel: 'lite', gaiManual: true };
+    const T = [t];
+    let bankCalled = false;
+    const fakeBank = async (tracks) => {
+      bankCalled = tracks.length > 0;
+      const m = new Map();
+      for (const tr of tracks) {
+        m.set(_normStrT(tr.artist) + '|' + _normStrT(tr.title),
+              { genres: [['Pop', 100]], model: 'flash', at: Date.now() });
+      }
+      return m;
+    };
+    const result = await _runBankAutoQueryT(T, fakeBank, new Map());
+    if (!bankCalled)             ok('banco-auto manual: gaiManual filtrado antes do banco');
+    else                         fail('banco-auto manual: banco foi consultado para gaiManual');
+    if (t.gai[0] === 'Folk')     ok('banco-auto manual: gênero original preservado');
+    else                         fail('banco-auto manual: gênero foi substituído — ' + t.gai[0]);
+    if (result.totalFlash === 0) ok('banco-auto manual: totalFlash=0');
+    else                         fail('banco-auto manual: totalFlash=' + result.totalFlash);
+  })().then(runTest14);
+}
+
+// ── Teste 14: track já tem flash → não entra em candidatos ───────────────────
+function runTest14() {
+  console.log('\n── Teste 14: banco-auto — flash existente não consultado ──');
+  (async () => {
+    const t = { artist: 'Flash', title: 'Track', gai: ['Rock'], gaiModel: 'flash' };
+    const T = [t];
+    let bankCalled = false;
+    const fakeBank = async (tracks) => {
+      bankCalled = tracks.length > 0;
+      return new Map();
+    };
+    const result = await _runBankAutoQueryT(T, fakeBank, new Map());
+    if (!bankCalled)             ok('banco-auto flash-existente: banco não consultado');
+    else                         fail('banco-auto flash-existente: banco foi consultado desnecessariamente');
+    if (t.gai[0] === 'Rock')     ok('banco-auto flash-existente: gênero inalterado');
+    else                         fail('banco-auto flash-existente: gênero foi alterado');
+    if (result.totalFlash === 0) ok('banco-auto flash-existente: totalFlash=0');
+    else                         fail('banco-auto flash-existente: totalFlash=' + result.totalFlash);
+  })().then(runTest15);
+}
+
+// ── Teste 15: banco retorna vazio → _bankCheckedAt bloqueia re-query por 2h ──
+function runTest15() {
+  console.log('\n── Teste 15: banco-auto — vazio registrado em _bankCheckedAt ──');
+  (async () => {
+    const t = { artist: 'Vazio', title: 'Track' };
+    const T = [t];
+    const checkedAtMap = new Map();
+    const fakeBank = async () => new Map(); // banco retorna vazio
+    const result1 = await _runBankAutoQueryT(T, fakeBank, checkedAtMap);
+    if (result1.totalFlash === 0 && result1.totalLiteNovo === 0)
+      ok('banco-auto vazio: primeira consulta retornou sem gênero');
+    else
+      fail('banco-auto vazio: resultado inesperado na primeira consulta');
+    const key = _normStrT(t.artist) + '|' + _normStrT(t.title);
+    if (checkedAtMap.has(key))
+      ok('banco-auto vazio: _bankCheckedAt registrou a consulta');
+    else
+      fail('banco-auto vazio: _bankCheckedAt não registrou a consulta');
+
+    // Segunda chamada imediata: deve ser bloqueada (candidatos vazio → retorna sem consultar)
+    let bankCalledAgain = false;
+    const fakeBank2 = async (tracks) => { bankCalledAgain = tracks.length > 0; return new Map(); };
+    const result2 = await _runBankAutoQueryT(T, fakeBank2, checkedAtMap);
+    if (!bankCalledAgain)
+      ok('banco-auto vazio: re-query imediata bloqueada por _bankCheckedAt');
+    else
+      fail('banco-auto vazio: re-query não foi bloqueada');
+  })().then(runTest16);
+}
+
+// ── Teste 16: servidor fora (exceção) → silencia, não quebra ─────────────────
+function runTest16() {
+  console.log('\n── Teste 16: banco-auto — exceção do servidor silenciada ──');
+  (async () => {
+    const t = { artist: 'Error', title: 'Track' };
+    const T = [t];
+    const fakeBank = async () => { throw new Error('Network error'); };
+    let threw = false;
+    let result;
+    try {
+      result = await _runBankAutoQueryT(T, fakeBank, new Map());
+    } catch(e) {
+      threw = true;
+    }
+    if (!threw)              ok('banco-auto exceção: função não lançou exceção');
+    else                     fail('banco-auto exceção: função lançou exceção');
+    if (result && result.threw === true)
+      ok('banco-auto exceção: threw=true na resposta interna');
+    else
+      fail('banco-auto exceção: esperado {threw:true}, obtido ' + JSON.stringify(result));
+    if (!t.gaiModel && !t.gai)
+      ok('banco-auto exceção: track não foi alterado');
+    else
+      fail('banco-auto exceção: track foi alterado inesperadamente');
   })().then(() => {
     report();
     process.exit(failed > 0 ? 1 : 0);
