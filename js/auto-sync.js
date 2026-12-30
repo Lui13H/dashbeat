@@ -6,7 +6,7 @@
  *   window._syncRows            — [{id, n, title, artist, album, date, sec, m}, ...]
  *   window.syncDoUpdate(rows)   — aplica atualização no painel
  *   window.GenerosBanco         — opcional, consulta banco de gêneros
- *   window.toast(msg)           — opcional, toast simples
+ *   window.openModal({...})     — modal genérico do painel
  */
 (function () {
   'use strict';
@@ -14,12 +14,13 @@
   /* ── constantes ── */
   const AUTO_SYNC_INTERVAL  = 10 * 60 * 1000;          // 10 min
   const TAB_LOCK_TTL        = 60 * 1000;               // 60s
-  const AUTO_SYNC_KEY       = 'dashbeat:auto-sync';    // 'on'|'off'
   const SNAPSHOT_KEY        = 'dashbeat:last-snapshot-id';
   const LAST_CHECK_KEY      = 'dashbeat:last-sync-check';
   const TAB_LOCK_KEY        = 'dashbeat:sync-tab-lock';
   const SNAP_LATEST_KEY     = 'dashbeat:sync-snapshot-latest';
+  const WEIRD_COOLDOWN_KEY  = 'dashbeat:weird-spotify-last';
   const TOAST_TIMEOUT       = 8000;
+  const SITE_VERSION        = '5.29';
 
   /* ── utilitários ── */
 
@@ -52,9 +53,33 @@
   function _releaseLock() { lsDel(TAB_LOCK_KEY); }
   function _updateLastCheck() { lsSet(LAST_CHECK_KEY, String(Date.now())); }
 
+  /* ── botão de refresh: estado visual ── */
+
+  function _btnSpinStart() {
+    const btn = document.getElementById('sync-refresh-btn');
+    if (btn) btn.classList.add('spinning');
+  }
+
+  function _btnSpinStop(title) {
+    const btn = document.getElementById('sync-refresh-btn');
+    if (!btn) return;
+    btn.classList.remove('spinning');
+    if (title) btn.title = title;
+  }
+
+  function _btnUpdateTitle() {
+    const btn = document.getElementById('sync-refresh-btn');
+    if (!btn) return;
+    const last = lsGet(LAST_CHECK_KEY);
+    if (!last) { btn.title = 'Nunca conferida'; return; }
+    const mins = Math.round((Date.now() - Number(last)) / 60000);
+    btn.title = mins <= 1 ? 'Conferida há menos de 1 min'
+      : 'Conferida há ' + mins + ' min';
+  }
+
   /* ── toast ── */
 
-  function _showToast(msg, snap) {
+  function _showToast(msg, diff) {
     let el = document.getElementById('sync-auto-toast');
     if (!el) {
       el = document.createElement('div');
@@ -63,25 +88,19 @@
       document.body.appendChild(el);
     }
 
-    const hasActions = snap && snap._rows;
     el.innerHTML =
       '<span class="sat-msg">' + esc(msg) + '</span>' +
       '<div class="sat-btns">' +
-      (hasActions
-        ? '<button class="sat-ver" type="button">Ver</button>' +
-          '<button class="sat-undo" type="button">Desfazer</button>'
+      (diff
+        ? '<button class="sat-ver" type="button">Ver</button>'
         : '') +
       '</div>';
 
     el.classList.remove('hidden');
 
-    if (hasActions) {
-      el.querySelector('.sat-undo').addEventListener('click', function () {
-        el.classList.add('hidden');
-        _undoUpdate(snap);
-      });
+    if (diff) {
       el.querySelector('.sat-ver').addEventListener('click', function () {
-        _showDiffSummary(snap._diff);
+        _showDiffSummary(diff);
       });
     }
 
@@ -95,43 +114,100 @@
     if (!diff) return;
     if (typeof window.openModal === 'function') {
       const lines = [];
-      if (diff.added.length) lines.push('Entraram: ' + diff.added.map(function (t) { return esc(t.title) + ' — ' + esc(t.artist); }).join(', '));
-      if (diff.removed.length) lines.push('Saíram: ' + diff.removed.map(function (t) { return esc(t.title) + ' — ' + esc(t.artist); }).join(', '));
-      window.openModal({ title: 'Mudanças aplicadas', body: '<p style="font-size:var(--fs-sm);line-height:1.6">' + lines.join('<br><br>') + '</p>', size: 'sm' });
+      if (diff.added && diff.added.length)
+        lines.push('<strong>Entraram:</strong><br>' + diff.added.map(function (t) {
+          return '+ ' + esc(t.name || t.title) + ' — ' + esc((t.artists && t.artists[0] && t.artists[0].name) || t.artist);
+        }).join('<br>'));
+      if (diff.removed && diff.removed.length)
+        lines.push('<strong>Saíram:</strong><br>' + diff.removed.map(function (t) {
+          return '− ' + esc(t.title) + ' — ' + esc(t.artist);
+        }).join('<br>'));
+      window.openModal({
+        title: 'Mudanças aplicadas',
+        body: '<div style="font-size:var(--fs-sm);line-height:1.6">' + lines.join('<br><br>') + '</div>',
+        size: 'sm',
+      });
     }
   }
 
-  /* ── modal de confirmação (mudanças suspeitas) ── */
+  /* ── alerta de resposta estranha ── */
 
-  function _askUserBeforeApplying(diff, spotifyRows) {
-    let modal = document.getElementById('sync-auto-confirm-modal');
-    if (!modal) {
-      modal = document.createElement('div');
-      modal.id = 'sync-auto-confirm-modal';
-      modal.className = 'sacm hidden';
-      document.body.appendChild(modal);
+  const WEIRD_COOLDOWN_MS = 24 * 60 * 60 * 1000; // 24h
+
+  function _canShowWeirdAlert() {
+    const last = lsGet(WEIRD_COOLDOWN_KEY);
+    return !last || (Date.now() - Number(last) > WEIRD_COOLDOWN_MS);
+  }
+
+  function _showWeirdAlert(expected, received, isEmpty, isIncomplete, onRetry, onApply) {
+    if (!_canShowWeirdAlert()) return;
+
+    let el = document.getElementById('sync-weird-alert');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'sync-weird-alert';
+      el.className = 'swa hidden';
+      document.body.appendChild(el);
     }
 
-    modal.innerHTML =
-      '<div class="sacm-box">' +
-        '<h3>Sua playlist mudou muito de uma vez</h3>' +
-        '<p>Entraram: <strong>' + diff.added.length + '</strong> músicas<br>' +
-           'Saíram: <strong>' + diff.removed.length + '</strong> músicas</p>' +
-        '<p>Deseja aplicar essas mudanças?</p>' +
-        '<div class="sacm-btns">' +
-          '<button class="sacm-cancel" type="button">Cancelar</button>' +
-          '<button class="sacm-apply" type="button">Aplicar</button>' +
+    const showApply = !isEmpty && !isIncomplete;
+    const devMsg =
+      '[Dashbeat bug report]\n' +
+      'O que aconteceu: playlist retornou ' + received + ' músicas (esperado: ' + expected + ')\n' +
+      'Código de erro: (nenhum — resposta 200 com conteúdo suspeito)\n' +
+      'Versão do site: ' + SITE_VERSION + '\n' +
+      'Data/hora: ' + new Date().toISOString() + '\n' +
+      'Navegador: ' + navigator.userAgent;
+
+    el.innerHTML =
+      '<div class="swa-box">' +
+        '<p class="swa-title">O Spotify mandou sua playlist estranha.</p>' +
+        '<p class="swa-body">Você tinha <strong>' + expected + '</strong> músicas e vieram só <strong>' + received + '</strong>.<br>Deixei o painel como estava.</p>' +
+        '<div class="swa-btns">' +
+          '<button class="swa-retry" type="button">Tentar de novo</button>' +
+          (showApply ? '<button class="swa-apply" type="button">Fui eu que apaguei</button>' : '') +
+          '<button class="swa-dev" type="button">Avisar o dev</button>' +
         '</div>' +
+        '<div class="swa-copied hidden">Copiado! Cole e mande para o dev do Dashbeat.</div>' +
+        '<pre class="swa-devtext hidden">' + esc(devMsg) + '</pre>' +
+        '<button class="swa-close" type="button" aria-label="Fechar">✕</button>' +
       '</div>';
 
-    modal.classList.remove('hidden');
+    el.classList.remove('hidden');
 
-    modal.querySelector('.sacm-cancel').addEventListener('click', function () {
-      modal.classList.add('hidden');
+    el.querySelector('.swa-close').addEventListener('click', function () {
+      lsSet(WEIRD_COOLDOWN_KEY, String(Date.now()));
+      el.classList.add('hidden');
     });
-    modal.querySelector('.sacm-apply').addEventListener('click', function () {
-      modal.classList.add('hidden');
-      _applyUpdate(diff, spotifyRows);
+
+    el.querySelector('.swa-retry').addEventListener('click', function () {
+      el.classList.add('hidden');
+      if (typeof onRetry === 'function') onRetry();
+    });
+
+    if (showApply) {
+      el.querySelector('.swa-apply').addEventListener('click', function () {
+        lsSet(WEIRD_COOLDOWN_KEY, String(Date.now()));
+        el.classList.add('hidden');
+        if (typeof onApply === 'function') onApply();
+      });
+    }
+
+    el.querySelector('.swa-dev').addEventListener('click', function () {
+      const copiedEl  = el.querySelector('.swa-copied');
+      const devtextEl = el.querySelector('.swa-devtext');
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(devMsg).then(function () {
+          copiedEl.classList.remove('hidden');
+          devtextEl.classList.add('hidden');
+        }).catch(function () {
+          copiedEl.classList.add('hidden');
+          devtextEl.classList.remove('hidden');
+        });
+      } else {
+        copiedEl.classList.add('hidden');
+        devtextEl.classList.remove('hidden');
+      }
     });
   }
 
@@ -142,7 +218,7 @@
       'https://api.spotify.com/v1/playlists/' + encodeURIComponent(playlistId) + '?fields=snapshot_id',
       { headers: { Authorization: 'Bearer ' + token } }
     );
-    if (!resp.ok) throw new Error('Spotify snapshot_id: ' + resp.status);
+    if (!resp.ok) throw Object.assign(new Error('Spotify snapshot_id: ' + resp.status), { status: resp.status });
     const data = await resp.json();
     return data.snapshot_id;
   }
@@ -153,21 +229,27 @@
     const tracks = [];
     let url = 'https://api.spotify.com/v1/playlists/' + encodeURIComponent(playlistId) +
       '/items?limit=100&fields=total,next,items(' +
-      'item(id,name,artists(name),album(name,release_date),duration_ms,is_local),' +
-      'track(id,name,artists(name),album(name,release_date),duration_ms,is_local))';
+      'item(id,name,artists(name),album(name,release_date),duration_ms,is_local,added_at),' +
+      'track(id,name,artists(name),album(name,release_date),duration_ms,is_local),added_at)';
+
+    let totalExpected = null;
+    let pagesOk = 0;
 
     while (url) {
       const resp = await fetch(url, { headers: { Authorization: 'Bearer ' + token } });
-      if (!resp.ok) throw new Error('Spotify tracks: ' + resp.status);
+      if (!resp.ok) throw Object.assign(new Error('Spotify tracks: ' + resp.status), { status: resp.status });
       const data = await resp.json();
+      if (totalExpected === null && data.total != null) totalExpected = data.total;
       for (const item of (data.items || [])) {
         const t = item ? (item.item || item.track) : null;
         if (!t || t.is_local || !t.id) continue;
-        tracks.push(t);
+        tracks.push(Object.assign({}, t, { _addedAt: item.added_at || null }));
       }
+      pagesOk++;
       url = data.next || null;
     }
-    return tracks;
+
+    return { tracks, totalExpected, pagesOk };
   }
 
   /* ── diff leve (adicionados / removidos por ID) ── */
@@ -188,7 +270,7 @@
     return { added, removed };
   }
 
-  /* ── construção de spotifyRows preservando metadados locais ── */
+  /* ── construção de spotifyRows preservando metadados locais e respeitando ordem ── */
 
   function _buildSpotifyRows(localRows, spTracks) {
     const localById = new Map();
@@ -197,6 +279,9 @@
       if (id && !localById.has(id)) localById.set(id, row);
     }
 
+    // Detectar se a playlist local usa added_at como ordem primária
+    // Se a correlação entre t.n e added_at for alta, usar added_at para ordenar novas músicas
+    // Na prática: manter a posição relativa do Spotify, que já reflete a ordem do usuário
     let n = 1;
     return spTracks.map(function (t) {
       const spArtist = (t.artists || []).map(function (a) { return a.name; }).join(', ');
@@ -223,18 +308,20 @@
       return;
     }
 
-    const snap = { _rows: lsGet('catalogo-musical:v1'), _diff: diff };
-    try { lsSet(SNAP_LATEST_KEY, snap._rows || ''); } catch(e) {}
+    // Cópia de segurança antes de aplicar
+    const snapRows = lsGet('catalogo-musical:v1');
+    try { lsSet(SNAP_LATEST_KEY, snapRows || ''); } catch(e) {}
 
     try {
       window.syncDoUpdate(spotifyRows);
     } catch(e) {
       console.error('[auto-sync] syncDoUpdate falhou', e);
       _showToast('Erro ao aplicar atualização: ' + (e.message || e), null);
+      _btnSpinStop('Erro ao atualizar');
       return;
     }
 
-    // consultar banco para novas músicas (nunca dispara IA)
+    // Consultar banco para novas músicas (nunca dispara IA)
     if (diff.added.length && window.GenerosBanco && window.GenerosBanco.fetchFromBank) {
       try {
         const addedIds = new Set(diff.added.map(function (a) { return a.id; }));
@@ -257,10 +344,11 @@
     if (diff.removed.length)
       parts.push(diff.removed.length + (diff.removed.length === 1 ? ' saiu' : ' saíram'));
 
-    _showToast(parts.length ? 'Playlist atualizada: ' + parts.join(', ') : 'Playlist atualizada', snap);
+    _showToast(parts.length ? 'Playlist atualizada: ' + parts.join(', ') : 'Playlist atualizada', diff);
+    _btnSpinStop(parts.length ? 'Atualizado há menos de 1 min' : 'Tudo em dia');
   }
 
-  /* ── desfazer ── */
+  /* ── desfazer (usado por Ferramentas → Restaurar cópia anterior) ── */
 
   function _undoUpdate(snap) {
     if (!snap || !snap._rows) { _showToast('Nada para desfazer.', null); return; }
@@ -269,7 +357,6 @@
     let saved;
     try { saved = JSON.parse(snap._rows); } catch(e) { _showToast('Cópia inválida.', null); return; }
 
-    // aceita tanto {rows:[]} quanto [] direto
     const rawRows = Array.isArray(saved) ? saved : (saved && Array.isArray(saved.rows) ? saved.rows : null);
     if (!rawRows) { _showToast('Cópia inválida.', null); return; }
 
@@ -285,20 +372,29 @@
   /* ── verificação principal ── */
 
   async function _checkForUpdates(forced) {
-    if (!forced && lsGet(AUTO_SYNC_KEY) === 'off') return;
     if (!_acquireLock()) return;
+    _btnSpinStart();
 
     try {
-      if (typeof window.spotifyUserToken !== 'function') { _releaseLock(); return; }
-
       let token;
-      try { token = await window.spotifyUserToken(); } catch(e) { _releaseLock(); return; }
-      if (!token) { _releaseLock(); return; }
+      if (typeof window.spotifyUserToken === 'function') {
+        try { token = await window.spotifyUserToken(); } catch(e) {}
+      }
+      // Fallback: alguns builds expõem diretamente window._spotifyToken
+      if (!token) token = window._spotifyToken || null;
+
+      if (!token) {
+        _releaseLock();
+        _btnSpinStop('Sem login — conecte o Spotify');
+        return;
+      }
 
       if (!forced) {
         const lastCheck = lsGet(LAST_CHECK_KEY);
         if (lastCheck && Date.now() - Number(lastCheck) < AUTO_SYNC_INTERVAL) {
-          _releaseLock(); return;
+          _releaseLock();
+          _btnUpdateTitle();
+          return;
         }
       }
 
@@ -306,66 +402,167 @@
       const playlistId = (typeof state !== 'undefined' && state && state.playlistSpId)
         ? state.playlistSpId : null;
       /* eslint-enable no-undef */
-      if (!playlistId) { _releaseLock(); _updateLastCheck(); return; }
+      if (!playlistId) { _releaseLock(); _updateLastCheck(); _btnSpinStop('Tudo em dia'); return; }
 
       let currentSnapshot;
       try { currentSnapshot = await _fetchSnapshotId(token, playlistId); } catch(e) {
+        const st = e.status;
+        if (st === 401 || st === 429) { _releaseLock(); _btnSpinStop(); _btnUpdateTitle(); return; }
         console.warn('[auto-sync] snapshot_id falhou:', e.message);
-        _releaseLock(); return;
+        _releaseLock(); _btnSpinStop(); return;
       }
 
       const savedSnapshot = lsGet(SNAPSHOT_KEY);
       if (savedSnapshot === currentSnapshot) {
         _updateLastCheck();
         _releaseLock();
+        _btnSpinStop('Tudo em dia');
         return;
       }
 
       const localRows = window._syncRows;
-      if (!localRows || !localRows.length) { _releaseLock(); return; }
+      if (!localRows || !localRows.length) { _releaseLock(); _btnSpinStop(); return; }
 
-      let spTracks;
-      try { spTracks = await _fetchAllTracks(token, playlistId); } catch(e) {
+      let fetchResult;
+      try { fetchResult = await _fetchAllTracks(token, playlistId); } catch(e) {
+        const st = e.status;
+        if (st === 401 || st === 429) { _releaseLock(); _btnSpinStop(); _btnUpdateTitle(); return; }
         console.warn('[auto-sync] fetch tracks falhou:', e.message);
-        _releaseLock(); return;
+        _releaseLock(); _btnSpinStop(); return;
       }
-      if (!spTracks.length) { _releaseLock(); return; }
+
+      const { tracks: spTracks, totalExpected, pagesOk } = fetchResult;
+      const isIncomplete = totalExpected !== null && spTracks.length < totalExpected * 0.9 && pagesOk > 0;
+      const isEmpty = spTracks.length === 0;
 
       const diff = _lightDiff(localRows, spTracks);
       diff._newSnapshotId = currentSnapshot;
 
-      if (!diff.added.length && !diff.removed.length) {
+      if (!isEmpty && !diff.added.length && !diff.removed.length) {
         lsSet(SNAPSHOT_KEY, currentSnapshot);
         _updateLastCheck();
         _releaseLock();
+        _btnSpinStop('Tudo em dia');
         return;
       }
 
-      const isSuspicious =
-        diff.added.length > 20 || diff.removed.length > 20 ||
-        (diff.added.length + diff.removed.length) > localRows.length * 0.1 ||
-        spTracks.length === 0;
+      const isSuspicious = isEmpty || isIncomplete ||
+        diff.removed.length > 20 ||
+        (diff.added.length + diff.removed.length) > localRows.length * 0.1;
 
       const spotifyRows = _buildSpotifyRows(localRows, spTracks);
       _releaseLock();
 
-      if (isSuspicious) {
-        _askUserBeforeApplying(diff, spotifyRows);
-      } else {
+      if (!isSuspicious) {
+        _btnSpinStop();
         await _applyUpdate(diff, spotifyRows);
+        return;
       }
+
+      // Resposta suspeita: tentar de novo após 10s
+      _btnSpinStop();
+      console.warn('[auto-sync] resposta suspeita, retentando em 10s');
+      await new Promise(function (r) { setTimeout(r, 10000); });
+
+      // Segunda tentativa
+      let token2;
+      if (typeof window.spotifyUserToken === 'function') {
+        try { token2 = await window.spotifyUserToken(); } catch(e) {}
+      }
+      if (!token2) token2 = window._spotifyToken || null;
+      if (!token2) return;
+
+      let fetchResult2;
+      try { fetchResult2 = await _fetchAllTracks(token2, playlistId); } catch(e) { return; }
+
+      const { tracks: spTracks2 } = fetchResult2;
+      const isIncomplete2 = fetchResult2.totalExpected !== null && spTracks2.length < fetchResult2.totalExpected * 0.9;
+      const isEmpty2 = spTracks2.length === 0;
+
+      const diff2 = _lightDiff(localRows, spTracks2);
+      diff2._newSnapshotId = currentSnapshot;
+
+      const isSuspicious2 = isEmpty2 || isIncomplete2 ||
+        diff2.removed.length > 20 ||
+        (diff2.added.length + diff2.removed.length) > localRows.length * 0.1;
+
+      if (!isSuspicious2 && !isEmpty2) {
+        // Segunda resposta normal: aplicar
+        const spotifyRows2 = _buildSpotifyRows(localRows, spTracks2);
+        await _applyUpdate(diff2, spotifyRows2);
+        return;
+      }
+
+      // Segunda também suspeita: mostrar alerta
+      const received = isEmpty2 ? 0 : spTracks2.length;
+      const expected = localRows.length;
+
+      _showWeirdAlert(
+        expected,
+        received,
+        isEmpty2,
+        isIncomplete2,
+        function onRetry() { _checkForUpdates(true); },
+        function onApply() {
+          const rows2 = _buildSpotifyRows(localRows, spTracks2);
+          _applyUpdate(diff2, rows2);
+        }
+      );
     } catch(e) {
       console.warn('[auto-sync] erro inesperado:', e);
       _releaseLock();
+      _btnSpinStop();
     }
+  }
+
+  /* ── aguardar token e verificar (boot) ── */
+
+  async function _waitForTokenAndCheck() {
+    let tries = 0;
+    while (tries < 30) {
+      const hasToken = (typeof window.spotifyUserToken === 'function') || !!window._spotifyToken;
+      if (hasToken) {
+        // Checar se tem token real (não só a função)
+        let tok = window._spotifyToken;
+        if (!tok && typeof window.spotifyUserToken === 'function') {
+          try { tok = await window.spotifyUserToken(); } catch(e) {}
+        }
+        if (tok) {
+          // Revelar o botão assim que o login estiver pronto
+          const btn = document.getElementById('sync-refresh-btn');
+          if (btn) {
+            btn.removeAttribute('hidden');
+            _btnUpdateTitle();
+          }
+          _checkForUpdates(false);
+          return;
+        }
+      }
+      await new Promise(function (r) { setTimeout(r, 500); });
+      tries++;
+    }
+    // Token não apareceu em 15s — desiste silenciosamente
   }
 
   /* ── inicialização ── */
 
   document.addEventListener('DOMContentLoaded', function () {
+    // Verificação inicial após o token estar disponível
+    _waitForTokenAndCheck();
+
+    // Verificação periódica
     setInterval(function () { _checkForUpdates(false); }, AUTO_SYNC_INTERVAL);
+
+    // Verificar ao voltar para a aba (apenas se passaram 10 min)
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'visible') _checkForUpdates(false);
+    });
+
+    // Listener do botão de refresh manual
+    document.addEventListener('click', function (e) {
+      if (e.target && e.target.closest && e.target.closest('#sync-refresh-btn')) {
+        _checkForUpdates(true);
+      }
     });
   });
 
@@ -373,10 +570,14 @@
 
   window._syncAuto = {
     checkNow:    function ()    { return _checkForUpdates(true); },
-    isEnabled:   function ()    { return lsGet(AUTO_SYNC_KEY) !== 'off'; },
-    enable:      function ()    { lsSet(AUTO_SYNC_KEY, 'on'); },
-    disable:     function ()    { lsSet(AUTO_SYNC_KEY, 'off'); },
     getLastCheck: function ()   { return lsGet(LAST_CHECK_KEY); },
+
+    // expor para "Restaurar cópia anterior" em Ferramentas
+    undoUpdate:  _undoUpdate,
+    getLatestSnap: function ()  {
+      const raw = lsGet(SNAP_LATEST_KEY);
+      return raw ? { _rows: raw, _diff: null } : null;
+    },
 
     // expor funções internas para testes
     _lightDiff:         _lightDiff,
@@ -384,6 +585,7 @@
     _acquireLock:       _acquireLock,
     _releaseLock:       _releaseLock,
     _updateLastCheck:   _updateLastCheck,
+    _canShowWeirdAlert: _canShowWeirdAlert,
   };
 
 })();
