@@ -689,6 +689,17 @@ proxy — funciona local E produção. Rate-limit 2h para resultados vazios (_ba
 Não inicia a fila de IA, não substitui gênero flash/manual existente.
 
 ---------------------------------------------------------------------
+✅ TASK 80 — BANCO RECEBE E ENVIA AUTOMATICAMENTE (fase 5.25)
+---------------------------------------------------------------------
+Bug corrigido: _applyResult não escrevia em _cache; banco retornava 571 mas localStorage
+ficava {}. Corrigido em _runBankAutoQuery e _runPhase1.
+banco-queue.js (novo): fila persistida, envia só {artist,title,genres,model,at},
+debounce 3s, lotes de 50, retry exponencial, lock entre abas.
+script.js: card mostra "N do banco · N da IA · faltam N" / "banco indisponível agora".
+Botão "Refinar com IA" só aparece quando faltam > 0.
+CSS: .clear 40px (classe correta), gap 12px antes de #clear no mobile, play 34x34px.
+
+---------------------------------------------------------------------
 TASK 78 — FILA IA AUTÔNOMA (usa Lite enquanto Flash recarrega)
 ---------------------------------------------------------------------
 Quando todas as chaves Flash esgotam a cota diária, a fila para e espera até

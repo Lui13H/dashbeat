@@ -744,6 +744,41 @@ run-all.js: 47/47. banco.test.js: 44/44 (incluindo 6 novos).
 1. Proteger /api/keys: embora nao exponha as chaves, endpoint retorna count+ordem sem autenticacao para origems permitidas. Avaliar se e necessario autenticar.
 2. Fila da IA autonoma: usa modelo fraco (Lite) enquanto Flash recarrega, mostra situacao na tela em tempo real.
 
+## FASE 5.25 — banco recebe e envia automaticamente (commit local)
+
+### Bug critico: _applyResult nao salvava em _cache (agent1)
+Problema: _runBankAutoQuery buscava 571 generos do banco, aplicava com _applyResult, mas localStorage ficava {}.
+Causa: _applyResult() (linha 472) so atualiza os campos do objeto track (gai, gai_pct, gaiModel, gaiAt). Nao escreve em _cache. O fluxo da IA fazia isso explicitamente nas linhas 179/190, mas o banco nao fazia.
+Correcao: apos cada _applyResult(), agora tambem: _cache[_ck(t.artist, t.title)] = { genres: entry.genres, model, at: Date.now() }. Aplicado em _runBankAutoQuery E em _runPhase1 (que tinha o mesmo gap potencial).
+
+### fila automatica de envio ao banco (agent1)
+js/banco-queue.js (novo, 219 linhas):
+- add(items): filtra so Flash nao-manual nao-banco, deduplica, persiste em localStorage
+- flush(): adquire soft lock (10s TTL), envia lotes de ate 50, retry exponencial
+- Coordenacao entre abas via window.addEventListener('storage', ...)
+- Envia apenas: {artist, title, genres, model, at} — sem dados pessoais
+- IP so em memoria para rate limit (60s, nao persistido)
+
+### card "N do banco · N da IA · faltam N" (agent1 — script.js)
+renderGenres() computa bancoCount, iaCount, _genreStatusSuffix.
+Mostra "banco indisponivel agora" quando _bancoStatus===offline e nao ha nenhum genero.
+Botao refinar IA so aparece quando faltam > 0 (antes: quando genericOnly > 0).
+
+### Remocao do botao #dt-share-genres (agent1 — gemini.js)
+Funcao createDtShareBtn removida. Substituida por BancoQueue.add() em _processNext.
+Texto informativo adicionado ao modal Genero IA.
+
+### CSS ajustes (agent2 — style.css)
+A) #clear 38->40px: class correta era .clear (nao .clr-btn da 5.24). Adicionado height:40px;min-height:40px;box-sizing:border-box diretamente na regra .clear (linha 150).
+B) #np-dock-slot-filt-r vazio criava gap de 12px antes de #clear no mobile. Correcao: #np-dock-slot-filt-r:empty{display:none} (linha 2270).
+C) #np-playpause 32x34px em alguns slots. Correcao: adicionado min-width:34px!important;flex-shrink:0!important na regra base #np-playpause (linha 694).
+
+### Versoes
+css/style.css?v=5.25, js/gemini.js?v=5.25, js/banco-queue.js?v=5.25
+
+### Testes
+run-all.js: 49/49. banco.test.js: 44/44.
+
 ## FASE 5.19 (publicada 29/12/2026 — sync-aspas+decadas-altura)
 
 - [x] 1 SYNC SyntaxError: 42 aspas tipograficas (U+2018/U+2019) em isSuffixOnlyChange usadas
