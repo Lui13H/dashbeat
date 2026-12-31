@@ -5563,10 +5563,10 @@ function confirmModal({title, html, ok = "Confirmar", cancel = "Cancelar", dange
 }
 
 /* ---------- commit: save the new list and rebuild the whole dashboard ---------- */
-async function commitRows(rows, flash){
+async function commitRows(rows, flash, allowRemove = false){
   const sorted = [...rows].sort((a, b) => a[0] - b[0]).map((r, i) => r[6] ? [i + 1, r[1], r[2], r[3], r[4], r[5], r[6]] : [i + 1, r[1], r[2], r[3], r[4], r[5]]);
   if (!sorted.length){ toast("A playlist não pode ficar vazia."); return; }
-  writeStore({rows: sorted, updated: Date.now(), _allowRemove: true});
+  writeStore({rows: sorted, updated: Date.now(), ...(allowRemove ? {_allowRemove: true} : {})});
   /* confere se o navegador realmente gravou (abrir o arquivo via file:// pode bloquear
      localStorage em alguns navegadores/modos de privacidade) antes de recarregar */
   const verify = readStore();
@@ -7022,7 +7022,7 @@ function openImport(prefillText = null){
         const cache = loadTrackCache(), out = []; let n = 0;
         if (!dropMissing) for (const t of missing) out.push(rowOf(t, ++n, null, cache));
         for (const s of seq) out.push(s.t ? rowOf(s.t, ++n, s.id, cache) : toRow(s.r, ++n));
-        return commitRows(applyOrderPlan(out, Infinity), `${faixas(hit.size)} reordenada${hit.size > 1 ? "s" : ""}${fresh.length ? ` · ${faixas(fresh.length)} adicionada${fresh.length > 1 ? "s" : ""}` : ""}${dropMissing && missing.length ? ` · ${faixas(missing.length)} removida${missing.length > 1 ? "s" : ""}` : ""} · playlist com ${faixas(out.length)}`);
+        return commitRows(applyOrderPlan(out, Infinity), `${faixas(hit.size)} reordenada${hit.size > 1 ? "s" : ""}${fresh.length ? ` · ${faixas(fresh.length)} adicionada${fresh.length > 1 ? "s" : ""}` : ""}${dropMissing && missing.length ? ` · ${faixas(missing.length)} removida${missing.length > 1 ? "s" : ""}` : ""} · playlist com ${faixas(out.length)}`, !!(dropMissing && missing.length));
       }
       commitRows(applyOrderPlan([...currentRows(), ...fresh.map((r, i) => toRow(r, NN + i + 1))], NN), `${faixas(fresh.length)} adicionada${fresh.length > 1 ? "s" : ""} · playlist com ${faixas(NN + fresh.length)}`);
     } else {
@@ -7040,7 +7040,7 @@ function openImport(prefillText = null){
         extra: {label: `${ICON.down} Exportar atual`, run: () => exportTxt()}});
       if (!ok) return;
       ssSet("verify", "1");
-      commitRows(rows, `Nova playlist carregada · ${faixas(rows.length)} de ${arts} artistas`);
+      commitRows(rows, `Nova playlist carregada · ${faixas(rows.length)} de ${arts} artistas`, true);
     }
   });
   update();
@@ -7263,7 +7263,7 @@ function openTable({verify = false, query: q0 = ""} = {}){
     }));
     const ok = await pending;
     if (!ok) return;
-    commitRows(currentRows().filter(r => !marked.has(r[0])), `${faixas(k)} removida${k > 1 ? "s" : ""} · playlist com ${faixas(NN - k)}`);
+    commitRows(currentRows().filter(r => !marked.has(r[0])), `${faixas(k)} removida${k > 1 ? "s" : ""} · playlist com ${faixas(NN - k)}`, true);
   });
   draw();
 }
@@ -7422,7 +7422,7 @@ function openDeleteList(item, intro, preChecked, onDone){
       extra: {label: `${ICON.down} Exportar atual`, run: () => exportTxt()}});
     if (!go) return;
     ssSet("dups", "1");
-    commitRows(currentRows().filter(r => !del.has(r[0])), `${faixas(gone.length)} removida${gone.length > 1 ? "s" : ""} · playlist com ${faixas(NN - gone.length)}`);
+    commitRows(currentRows().filter(r => !del.has(r[0])), `${faixas(gone.length)} removida${gone.length > 1 ? "s" : ""} · playlist com ${faixas(NN - gone.length)}`, true);
     md.close(); if (onDone) onDone();
   };
 }
@@ -7757,7 +7757,7 @@ function openDups(opt = {}){
             });
             if (!go) return;
             ssSet("dups", "1");
-            commitRows(currentRows().filter(r => !toRemove.has(r[0])), `${faixas(gone.length)} removida${gone.length > 1 ? "s" : ""} · playlist com ${faixas(NN - gone.length)}`);
+            commitRows(currentRows().filter(r => !toRemove.has(r[0])), `${faixas(gone.length)} removida${gone.length > 1 ? "s" : ""} · playlist com ${faixas(NN - gone.length)}`, true);
             if (typeMap) { DUPIGN.add(gid); saveDupIgn(); }
             sim = similarTitles(); draw();
             toast("Tratado. Veja em \"Tratados\" para desfazer.");

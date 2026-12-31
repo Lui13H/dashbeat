@@ -1903,7 +1903,7 @@ function openDuplicateIds(groups){
     if (!toRemove.size) return;
     list.splice(gi, 1);
     ssSet("health", "1");
-    commitRows(currentRows().filter(r => !toRemove.has(r[0])), `${plural(toRemove.size, "duplicata removida", "duplicatas removidas")} (mesmo link Spotify)`);
+    commitRows(currentRows().filter(r => !toRemove.has(r[0])), `${plural(toRemove.size, "duplicata removida", "duplicatas removidas")} (mesmo link Spotify)`, true);
   });
 }
 function openHealth(){

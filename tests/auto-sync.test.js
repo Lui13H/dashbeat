@@ -1632,6 +1632,47 @@ function makeSpTrack(id) {
   assert('38: faixas sem ID no store não ativam a trava', r38d === true);
 }
 
+/* ── Cenário 39: syncDoUpdate com lista menor é bloqueado pela trava de IDs ── */
+{
+  console.log('\n── Cenário 39: syncDoUpdate — lista menor bloqueada ──');
+  const SK39 = 'catalogo-musical:v1';
+
+  // Simula syncDoUpdate: grava sem _allowRemove (mesmo que commitRows agora faça)
+  function makeSyncDoUpdate(ls, storeKey) {
+    const ws = makeWriteStore(ls, storeKey);
+    return function syncDoUpdate(newRows) {
+      if (!Array.isArray(newRows) || !newRows.length) return false;
+      const cur = JSON.parse(ls.getItem(storeKey) || '{}');
+      const obj = { rows: newRows, updated: Date.now() }; // sem _allowRemove
+      return ws(obj);
+    };
+  }
+
+  // Store com 634 faixas (3 com ID)
+  const ls39 = makeLS();
+  ls39.setItem(SK39, JSON.stringify({ rows: [
+    [1, 'Song A', 'B', 'Alb', 200, '2020', {id:'id-1'}],
+    [2, 'Song B', 'B', 'Alb', 210, '2020', {id:'id-2'}],
+    [3, 'Song C', 'B', 'Alb', 220, '2020', {id:'id-3'}],
+  ]}));
+  const sdu39 = makeSyncDoUpdate(ls39, SK39);
+
+  // syncDoUpdate com apenas 1 faixa (seria a playlist filtrada) — deve bloquear
+  const r39a = sdu39([[1, 'Song A', 'B', 'Alb', 200, '2020', {id:'id-1'}]]);
+  assert('39: syncDoUpdate com lista menor (2 IDs sumindo) é bloqueado', r39a === false);
+  const after39a = JSON.parse(ls39.getItem(SK39));
+  assert('39: localStorage não alterado após syncDoUpdate bloqueado', after39a.rows.length === 3);
+
+  // syncDoUpdate com todas as faixas + 1 nova — deve passar
+  const r39b = sdu39([
+    [1, 'Song A', 'B', 'Alb', 200, '2020', {id:'id-1'}],
+    [2, 'Song B', 'B', 'Alb', 210, '2020', {id:'id-2'}],
+    [3, 'Song C', 'B', 'Alb', 220, '2020', {id:'id-3'}],
+    [4, 'Song D', 'B', 'Alb', 230, '2020', {id:'id-4'}],
+  ]);
+  assert('39: syncDoUpdate com catálogo completo + nova faixa é permitido', r39b === true);
+}
+
 /* ── Relatório ── */
 setTimeout(function () {
   console.log('\n══════════════════════════════════════════════');
