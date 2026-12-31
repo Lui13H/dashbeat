@@ -303,7 +303,12 @@
   /* ── aplicar atualização ── */
 
   async function _applyUpdate(diff, spotifyRows) {
-    if (typeof window.syncDoUpdate !== 'function') {
+    // ⚠️ MANUTENÇÃO: aplicação desabilitada até correção do bug de datas (5.29 → 5.30)
+    _showToast('Sua playlist mudou — atualização pausada (manutenção)', null);
+    _btnSpinStop('Mudança detectada — em manutenção');
+    return;
+
+    if (typeof window.syncDoUpdate !== 'function') { // eslint-disable-line no-unreachable
       console.warn('[auto-sync] syncDoUpdate não disponível');
       return;
     }

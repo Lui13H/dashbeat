@@ -341,7 +341,11 @@
   /* ── atualização ── */
 
   function doUpdate(diff, forceConfirmed) {
-    // Trava D: re-verificar por dentro antes de gravar
+    // ⚠️ MANUTENÇÃO: bloqueado por bug de datas (5.29 → 5.30)
+    showToast('Em manutenção, volta logo.');
+    return;
+
+    // Trava D: re-verificar por dentro antes de gravar // eslint-disable-line no-unreachable
     if (!diff.spotifyRows || !diff.spotifyRows.length) {
       showToast('Erro: lista de faixas vazia. Nada foi alterado.');
       return;
