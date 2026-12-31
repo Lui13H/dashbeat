@@ -8,10 +8,19 @@ function readStore(){
   return s && Array.isArray(s.rows) && s.rows.length ? s : null;
 }
 function writeStore(obj){
-  // Trava: nunca sobrescrever data completa com só o ano (4 chars)
   try {
     const _cur = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
     if (_cur && Array.isArray(_cur.rows) && obj && Array.isArray(obj.rows)) {
+      // Trava de IDs: se qualquer faixa com ID Spotify sumir sem _allowRemove, bloqueia
+      if (!obj._allowRemove) {
+        const _newIds = new Set(obj.rows.map(_nr => _nr && _nr[6] && _nr[6].id).filter(Boolean));
+        const _missing = _cur.rows.filter(_er => _er && _er[6] && _er[6].id && !_newIds.has(_er[6].id));
+        if (_missing.length) {
+          console.error('[writeStore] bloqueado: ' + _missing.length + ' faixa(s) com ID Spotify sumiram dos novos dados — escrita cancelada. IDs: ' + _missing.map(_m => _m[6].id).slice(0,5).join(', '));
+          return false;
+        }
+      }
+      // Trava de datas/álbuns: nunca sobrescrever data completa com só o ano, nem álbum gravado
       const _exMap = new Map();
       const _exAlbMap = new Map();
       for (const _er of _cur.rows) {
@@ -571,7 +580,7 @@ function _recomputeStats(){
   GCOUNT = (() => { const m = new Map(); for (const t of GT) for (const [g,w] of getTrackGenres(t)) m.set(g,(m.get(g)||0)+w); return [...m].sort((a,b) => b[1]-a[1]); })();
 }
 function _refreshViews(){
-  window.T = T; window.BY_PLAYLIST = BY_PLAYLIST;
+  if (!_savedCatalog) { window.T = T; window.BY_PLAYLIST = BY_PLAYLIST; }
   render();
   try { renderCards(); } catch(e){ console.error("renderCards:", e); }
   try { renderHero(); } catch(e){ console.error("renderHero:", e); }
@@ -5554,7 +5563,7 @@ function confirmModal({title, html, ok = "Confirmar", cancel = "Cancelar", dange
 async function commitRows(rows, flash){
   const sorted = [...rows].sort((a, b) => a[0] - b[0]).map((r, i) => r[6] ? [i + 1, r[1], r[2], r[3], r[4], r[5], r[6]] : [i + 1, r[1], r[2], r[3], r[4], r[5]]);
   if (!sorted.length){ toast("A playlist não pode ficar vazia."); return; }
-  writeStore({rows: sorted, updated: Date.now()});
+  writeStore({rows: sorted, updated: Date.now(), _allowRemove: true});
   /* confere se o navegador realmente gravou (abrir o arquivo via file:// pode bloquear
      localStorage em alguns navegadores/modos de privacidade) antes de recarregar */
   const verify = readStore();

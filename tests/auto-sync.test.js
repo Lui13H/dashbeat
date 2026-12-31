@@ -116,6 +116,15 @@ function makeWriteStore(ls, storeKey) {
     try {
       const _cur = JSON.parse(ls.getItem(storeKey) || 'null');
       if (_cur && Array.isArray(_cur.rows) && obj && Array.isArray(obj.rows)) {
+        // Trava de IDs: se qualquer faixa com ID Spotify sumir sem _allowRemove, bloqueia
+        if (!obj._allowRemove) {
+          const _newIds = new Set(obj.rows.map(_nr => _nr && _nr[6] && _nr[6].id).filter(Boolean));
+          const _missing = _cur.rows.filter(_er => _er && _er[6] && _er[6].id && !_newIds.has(_er[6].id));
+          if (_missing.length) {
+            console.error('[writeStore] bloqueado: ' + _missing.length + ' faixa(s) com ID Spotify sumiram — escrita cancelada.');
+            return false;
+          }
+        }
         const _exMap = new Map();
         const _exAlbMap = new Map();
         for (const _er of _cur.rows) {
@@ -1555,6 +1564,64 @@ function makeSpTrack(id) {
   ls3.setItem(LAST_PL_KEY_37, JSON.stringify({name:'M', ids:['sp1','sp2','sp3'], total:3}));
   const result3 = runCleanup37(ls3, STORE_KEY_37, LAST_PL_KEY_37, fakeDefaultRaw37);
   assert('37: faixa com duração muito diferente preservada (>15s diff)', result3.cleaned === false || (result3.cleaned && result3.remaining === 4));
+}
+
+/* ── Cenário 38: writeStore — trava de IDs: bloqueia se faixa com ID Spotify sumir ── */
+{
+  console.log('\n── Cenário 38: writeStore — trava de IDs ──');
+  const SK38 = 'catalogo-musical:v1';
+
+  // Caso 1: escrita normal sem remover IDs — deve passar
+  const ls38a = makeLS();
+  const ws38a = makeWriteStore(ls38a, SK38);
+  ls38a.setItem(SK38, JSON.stringify({ rows: [
+    [1, 'Song A', 'Band', 'Alb', 300, '2020-01-01', {id:'id-x'}],
+    [2, 'Song B', 'Band', 'Alb', 240, '2021-02-01', {id:'id-y'}],
+  ]}));
+  const r38a = ws38a({ rows: [
+    [1, 'Song A', 'Band', 'Alb', 300, '2020-01-01', {id:'id-x'}],
+    [2, 'Song B', 'Band', 'Alb', 240, '2021-02-01', {id:'id-y'}],
+    [3, 'Song C', 'Band', 'Alb', 200, '2022-03-01', {id:'id-z'}],
+  ], updated: Date.now() });
+  assert('38: escrita com IDs novos (sem remover) é permitida', r38a === true);
+
+  // Caso 2: escrita remove id-y sem _allowRemove — deve bloquear
+  const ls38b = makeLS();
+  const ws38b = makeWriteStore(ls38b, SK38);
+  ls38b.setItem(SK38, JSON.stringify({ rows: [
+    [1, 'Song A', 'Band', 'Alb', 300, '2020-01-01', {id:'id-x'}],
+    [2, 'Song B', 'Band', 'Alb', 240, '2021-02-01', {id:'id-y'}],
+  ]}));
+  const r38b = ws38b({ rows: [
+    [1, 'Song A', 'Band', 'Alb', 300, '2020-01-01', {id:'id-x'}],
+  ], updated: Date.now() });
+  assert('38: escrita que remove ID Spotify é bloqueada (sem _allowRemove)', r38b === false);
+  const after38b = JSON.parse(ls38b.getItem(SK38));
+  assert('38: localStorage não foi alterado após bloqueio', after38b.rows.length === 2);
+
+  // Caso 3: escrita remove id-y COM _allowRemove — deve passar (commitRows, Substituir)
+  const ls38c = makeLS();
+  const ws38c = makeWriteStore(ls38c, SK38);
+  ls38c.setItem(SK38, JSON.stringify({ rows: [
+    [1, 'Song A', 'Band', 'Alb', 300, '2020-01-01', {id:'id-x'}],
+    [2, 'Song B', 'Band', 'Alb', 240, '2021-02-01', {id:'id-y'}],
+  ]}));
+  const r38c = ws38c({ rows: [
+    [1, 'Song A', 'Band', 'Alb', 300, '2020-01-01', {id:'id-x'}],
+  ], updated: Date.now(), _allowRemove: true });
+  assert('38: escrita com _allowRemove=true é permitida mesmo removendo IDs', r38c === true);
+
+  // Caso 4: faixas sem ID no store atual — trava não deve interferir
+  const ls38d = makeLS();
+  const ws38d = makeWriteStore(ls38d, SK38);
+  ls38d.setItem(SK38, JSON.stringify({ rows: [
+    [1, 'Example A', 'Band', 'Alb', 300, '2020-01-01'],  // sem ID
+    [2, 'Example B', 'Band', 'Alb', 240, '2021-02-01'],  // sem ID
+  ]}));
+  const r38d = ws38d({ rows: [
+    [1, 'Real Song', 'Real', 'Alb', 200, '2022-01-01', {id:'new-id'}],
+  ], updated: Date.now() });
+  assert('38: faixas sem ID no store não ativam a trava', r38d === true);
 }
 
 /* ── Relatório ── */
