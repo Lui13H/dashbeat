@@ -1240,3 +1240,49 @@ PENDENTES (nao testados na tela nesta fase):
 - 111 testes passando no master: 51 (run-all) + 41 (auto-sync) + 19 (legacy-sync)
 - Commits: merge(agent1/autosync-5.29) + merge(agent2/legacysync-5.29)
 - ?v=5.29: css/sync.css, js/auto-sync.js, js/gemini.js
+
+## FASE 5.35: BUG CRÍTICO — CATÁLOGO NUNCA ENCOLHE (2026-12-31)
+
+### BUG RAIZ CONFIRMADO
+_buildSpotifyRows / uildDiff iteravam sobre spTracks (playlist aberta, ex: 70 músicas),
+produzindo spotifyRows apenas com as faixas da playlist. syncDoUpdate(spotifyRows) então
+substituía o catálogo inteiro (571 faixas) pelas 69–70 da playlist.
+
+### PARTE 1 — Hotfix (branch hotfix/5.35, commit 7fae89f)
+- [x] auto-sync.js: guard em _applyUpdate — se spotifyRows.length < catálogo.length → bloqueia
+- [x] sync.js: mesmo guard em doUpdate
+- [x] Publicado em origin/master sem nada da 5.34 junto
+
+### PARTE 2 — Correção completa (3 agentes em paralelo)
+
+#### Agente 1 — catálogo nunca encolhe (auto-sync.js + sync.js)
+- [x] _getPlaylistRows(): lê last-playlist.ids e filtra o catálogo — independente de _syncRows
+- [x] _buildFullCatalogUpdate(spTracks): ullRows = catalogRows.concat(newRows) — nunca remove
+- [x] _applyUpdate agora recebe 
+ewPlIds; last-playlist.ids atualizado só com IDs da playlist
+- [x] sync.js doUpdate: constrói _fullRows = catalogRows + newExtra; usa IDs, não quantidade
+- [x] Cenários 31–35 em tests/auto-sync.test.js (incluindo: 571 catálogo, saem 5, entram 600 → 1171)
+- [x] Prova que guard de quantidade teria falhado (665 > 571); proteção por IDs é necessária
+
+#### Agente 2 — TypeError, cleanup 929 tracks, gêneros
+- [x] script.js layoutYears: guard if (!c) return; (TypeError quando YC.get(y) = undefined)
+- [x] _cleanupExampleMix: detecta mix sem last-playlist (80%+ de ID-less = DEFAULT_RAW)
+- [x] window.STORE = STORE exposto; gemini.js: if (window.STORE === null) return;
+- [x] 
+pmAnalyzePlaylistInPanel: setTimeout(() => dispatchEvent(new Event('fx:refresh')), 500)
+- [x] Botão "Restaurar playlist original" removido do modal de import
+- [x] imLoadPlaylists: fallback pl.tracks?.total ?? pl.items?.total ?? pl.total ?? pl.track_count ?? 0
+
+#### Agente 3 — telas e UX
+- [x] primeiros-passos.js: MutationObserver no npm-pl-list-view, patch .npm-pl-catalog
+- [x] Cartão catálogo: total do catalogo-musical:v1, badge "No painel agora" / botão "Ver tudo"
+- [x] Mobile: monkey-patch openOrStartNpPage para abrir coluna direita
+- [x] primeiros-passos.css: grid 2 col mobile, 4 col ≥768px; botões 40px min-height
+- [x] tutorial.html: reescrito "Como usar em 3 passos" (Entrar → Escolher → Ver painel)
+- [x] index.html: redirect ignora usuários com OAuth ativo (_hasAuth)
+
+### Resultado final
+- 226/226 testes passando no master (run-all.js)
+- ?v=5.35: sync.js, auto-sync.js, primeiros-passos.js, primeiros-passos.css
+- ?v=5.35.2: script.js, gemini.js (atualizados pelo agente 2)
+- Worktrees removidos
