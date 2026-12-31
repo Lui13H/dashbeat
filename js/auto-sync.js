@@ -229,8 +229,8 @@
     const tracks = [];
     let url = 'https://api.spotify.com/v1/playlists/' + encodeURIComponent(playlistId) +
       '/items?limit=100&fields=total,next,items(' +
-      'item(id,name,artists(name),album(name,album_type,release_date,total_tracks,id),duration_ms,is_local,explicit,track_number,uri,added_at),' +
-      'track(id,name,artists(name),album(name,album_type,release_date,total_tracks,id),duration_ms,is_local,explicit,track_number,uri),added_at)';
+      'item(id,name,artists(id,name),album(name,album_type,release_date,total_tracks,id),duration_ms,is_local,explicit,track_number,uri,added_at),' +
+      'track(id,name,artists(id,name),album(name,album_type,release_date,total_tracks,id),duration_ms,is_local,explicit,track_number,uri),added_at)';
 
     let totalExpected = null;
     let pagesOk = 0;
@@ -307,13 +307,20 @@
                 local.date || spYear, mCopy];
       }
       const spDate = _spotifyDate(t.album) || spYear;
-      const spMeta = { id: t.id };
-      if (typeof t.explicit === 'boolean') spMeta.x = t.explicit ? 1 : 0;
-      if (t.album && t.album.album_type)   spMeta.ty = t.album.album_type;
-      if (t.track_number)                  spMeta.tn = t.track_number;
-      if (t.album && t.album.total_tracks) spMeta.tt = t.album.total_tracks;
-      if (t.album && t.album.id)           spMeta.ai = t.album.id;
-      if (t.uri)                           spMeta.u  = t.uri;
+      // Mesmo padrão que script.js:10100 → {...spotifyMeta(track, track.album), uri: track.uri || ''}
+      const spMeta = typeof window.spotifyMeta === 'function'
+        ? Object.assign({}, window.spotifyMeta(t, t.album), { uri: t.uri || '' })
+        : (function () {
+            const m = { id: t.id };
+            if (typeof t.explicit === 'boolean') m.x = t.explicit ? 1 : 0;
+            if (t.album && t.album.album_type)   m.ty = t.album.album_type;
+            if (t.track_number)                  m.tn = t.track_number;
+            if (t.album && t.album.total_tracks) m.tt = t.album.total_tracks;
+            const aid = (t.artists || []).map(function (a) { return a.id; }).filter(Boolean);
+            if (aid.length) m.aid = aid;
+            m.uri = t.uri || '';
+            return m;
+          })();
       return [n++, t.name, spArtist, spAlbum, spSec, spDate, spMeta];
     });
   }
@@ -613,6 +620,32 @@
           if (newRows.length) window.GenerosBanco.fetchFromBank(newRows).catch(function(){});
         }
       }, 2500);
+    }
+
+    // Migração: m.u → m.uri e remoção de m.ai (roda uma vez, fase 5.33)
+    var _MIG_URI_KEY = 'dashbeat:mig-meta-uri-2026-12-30';
+    if (!localStorage.getItem(_MIG_URI_KEY)) {
+      try {
+        var _mstore = JSON.parse(localStorage.getItem('catalogo-musical:v1') || 'null');
+        if (_mstore && Array.isArray(_mstore.rows)) {
+          var _mchanged = 0;
+          for (var _mi = 0; _mi < _mstore.rows.length; _mi++) {
+            var _mrow = _mstore.rows[_mi];
+            if (!Array.isArray(_mrow) || !_mrow[6] || typeof _mrow[6] !== 'object') continue;
+            if ('u' in _mrow[6]) {
+              if (!_mrow[6].uri) _mrow[6].uri = _mrow[6].u;
+              delete _mrow[6].u;
+              _mchanged++;
+            }
+            if ('ai' in _mrow[6]) { delete _mrow[6].ai; _mchanged++; }
+          }
+          if (_mchanged > 0) {
+            localStorage.setItem('catalogo-musical:v1', JSON.stringify(_mstore));
+            console.log('[auto-sync] migração meta: ' + _mchanged + ' campos corrigidos (u→uri, ai removido)');
+          }
+        }
+        localStorage.setItem(_MIG_URI_KEY, '1');
+      } catch(e) { console.error('[auto-sync] migração meta:', e); }
     }
 
     // Recuperação de datas truncadas pelo bug 5.29 (roda uma vez)

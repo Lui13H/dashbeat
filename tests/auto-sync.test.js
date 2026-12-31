@@ -94,13 +94,18 @@ function _buildSpotifyRows(localRows, spTracks) {
               local.date||spYear, mCopy];
     }
     const spDate = _spotifyDate(t.album) || spYear;
-    const spMeta = { id: t.id };
-    if (typeof t.explicit === 'boolean') spMeta.x = t.explicit ? 1 : 0;
-    if (t.album && t.album.album_type)   spMeta.ty = t.album.album_type;
-    if (t.track_number)                  spMeta.tn = t.track_number;
-    if (t.album && t.album.total_tracks) spMeta.tt = t.album.total_tracks;
-    if (t.album && t.album.id)           spMeta.ai = t.album.id;
-    if (t.uri)                           spMeta.u  = t.uri;
+    // Espelho do fallback inline de auto-sync.js (igual a spotifyMeta + uri)
+    const spMeta = (function() {
+      const m = { id: t.id };
+      if (typeof t.explicit === 'boolean') m.x = t.explicit ? 1 : 0;
+      if (t.album && t.album.album_type)   m.ty = t.album.album_type;
+      if (t.track_number)                  m.tn = t.track_number;
+      if (t.album && t.album.total_tracks) m.tt = t.album.total_tracks;
+      const aid = (t.artists || []).map(a => a.id).filter(Boolean);
+      if (aid.length) m.aid = aid;
+      m.uri = t.uri || '';
+      return m;
+    })();
     return [n++, t.name, spArtist, spAlbum, spSec, spDate, spMeta];
   });
 }
@@ -599,21 +604,23 @@ console.log('\n── Cenário 17: _buildSpotifyRows — faixa nova usa data com
   const spTracks = [
     { id: 'id1', name: 'Existing', artists: [{name:'X'}],
       album: { name: 'AlbX', release_date: '1990-05-10' }, duration_ms: 200000 },
-    { id: 'id2', name: 'Enter Sandman', artists: [{name:'Metallica'}],
+    { id: 'id2', name: 'Enter Sandman', artists: [{id:'art-id-1',name:'Metallica'}],
       album: { name: 'Metallica', release_date: '1991-07-30', album_type: 'album', total_tracks: 12, id: 'alb-id-black' },
       duration_ms: 331000, explicit: false, track_number: 1, uri: 'spotify:track:id2' },
   ];
   const rows = _buildSpotifyRows(localRows, spTracks);
 
-  assert('17: faixa existente mantém data completa',     rows[0][5] === '1990-05-10');
-  assert('17: faixa nova usa data completa do Spotify',  rows[1][5] === '1991-07-30');
-  assert('17: faixa nova tem id no m',                   rows[1][6] && rows[1][6].id === 'id2');
-  assert('17: faixa nova tem explicit (x=0)',            rows[1][6] && rows[1][6].x === 0);
-  assert('17: faixa nova tem album_type (ty)',           rows[1][6] && rows[1][6].ty === 'album');
-  assert('17: faixa nova tem track_number (tn=1)',       rows[1][6] && rows[1][6].tn === 1);
-  assert('17: faixa nova tem total_tracks (tt=12)',      rows[1][6] && rows[1][6].tt === 12);
-  assert('17: faixa nova tem album_id (ai)',             rows[1][6] && rows[1][6].ai === 'alb-id-black');
-  assert('17: faixa nova tem uri (u)',                   rows[1][6] && rows[1][6].u === 'spotify:track:id2');
+  assert('17: faixa existente mantém data completa',       rows[0][5] === '1990-05-10');
+  assert('17: faixa nova usa data completa do Spotify',    rows[1][5] === '1991-07-30');
+  assert('17: faixa nova tem id no m',                     rows[1][6] && rows[1][6].id === 'id2');
+  assert('17: faixa nova tem explicit (x=0)',              rows[1][6] && rows[1][6].x === 0);
+  assert('17: faixa nova tem album_type (ty)',             rows[1][6] && rows[1][6].ty === 'album');
+  assert('17: faixa nova tem track_number (tn=1)',         rows[1][6] && rows[1][6].tn === 1);
+  assert('17: faixa nova tem total_tracks (tt=12)',        rows[1][6] && rows[1][6].tt === 12);
+  assert('17: faixa nova tem aid (IDs dos artistas)',      rows[1][6] && Array.isArray(rows[1][6].aid) && rows[1][6].aid[0] === 'art-id-1');
+  assert('17: faixa nova tem uri (campo correto)',         rows[1][6] && rows[1][6].uri === 'spotify:track:id2');
+  assert('17: faixa nova NÃO tem u (campo antigo)',        rows[1][6] && !('u' in rows[1][6]));
+  assert('17: faixa nova NÃO tem ai (album id)',           rows[1][6] && !('ai' in rows[1][6]));
 }
 
 /* ── Cenário 18: trava detecta perda de data completa ── */
@@ -807,26 +814,28 @@ console.log('\n── Cenário 21: writeStore guard — data completa preservada
   assert('21: data vazia não é bloqueada (usuário limpou)', saved2 && saved2.rows[0][5] === '');
 }
 
-/* ── Cenário 22: faixa nova entra com metadados completos ── */
-console.log('\n── Cenário 22: nova faixa — todos os campos de meta preenchidos ──');
+/* ── Cenário 22: faixa nova — mesmos campos que importação normal ── */
+console.log('\n── Cenário 22: nova faixa — mesmos campos que importação normal ──');
 {
   const localRows = [];
   const spTracks = [{
-    id: 'idX', name: 'Enter Sandman', artists: [{name:'Metallica'}],
+    id: 'idX', name: 'Enter Sandman', artists: [{id:'artist-met-id',name:'Metallica'}],
     album: { name: 'Metallica', release_date: '1991-07-30', album_type: 'album', total_tracks: 12, id: 'alb-black' },
     duration_ms: 331000, explicit: false, track_number: 1, uri: 'spotify:track:idX',
   }];
   const rows = _buildSpotifyRows(localRows, spTracks);
   const m = rows[0][6];
 
-  assert('22: data completa do Spotify',  rows[0][5] === '1991-07-30');
-  assert('22: id no m',                   m && m.id  === 'idX');
-  assert('22: explicit (x=0)',            m && m.x   === 0);
-  assert('22: album_type (ty=album)',     m && m.ty  === 'album');
-  assert('22: track_number (tn=1)',       m && m.tn  === 1);
-  assert('22: total_tracks (tt=12)',      m && m.tt  === 12);
-  assert('22: album_id (ai)',             m && m.ai  === 'alb-black');
-  assert('22: uri (u)',                   m && m.u   === 'spotify:track:idX');
+  assert('22: data completa do Spotify',               rows[0][5] === '1991-07-30');
+  assert('22: id no m',                                m && m.id  === 'idX');
+  assert('22: explicit (x=0)',                         m && m.x   === 0);
+  assert('22: album_type (ty=album)',                  m && m.ty  === 'album');
+  assert('22: track_number (tn=1)',                    m && m.tn  === 1);
+  assert('22: total_tracks (tt=12)',                   m && m.tt  === 12);
+  assert('22: aid = lista de IDs dos artistas',        m && Array.isArray(m.aid) && m.aid[0] === 'artist-met-id');
+  assert('22: uri = campo correto (não u)',             m && m.uri === 'spotify:track:idX');
+  assert('22: NÃO tem campo u (antigo)',                m && !('u' in m));
+  assert('22: NÃO tem campo ai (album id)',             m && !('ai' in m));
 }
 
 /* ── Cenário 23: saiu 1 — LAST_PL_KEY atualizado para evitar "X de Y" ── */
@@ -886,6 +895,61 @@ console.log('\n── Cenário 24: data corrigida à mão — guard preserva ao 
   const saved = JSON.parse(ls.getItem(STORE_KEY) || 'null');
   assert('24: data completa de idA preservada pelo guard', saved && saved.rows[0][5] === '1988-08-25');
   assert('24: idB (já era só ano) não alterada',           saved && saved.rows[1][5] === '1986');
+}
+
+/* ── Cenário 25: migração m.u → m.uri e remoção de m.ai ── */
+console.log('\n── Cenário 25: migração — u→uri, ai removido ──');
+{
+  const STORE_KEY = 'catalogo-musical:v1';
+  const MIG_KEY   = 'dashbeat:mig-meta-uri-2026-12-30';
+  const ls = makeLS();
+
+  // Dados existentes com campos errados
+  ls.setItem(STORE_KEY, JSON.stringify({ rows: [
+    [1, 'Enter Sandman', 'Metallica', 'Metallica', 331, '1991-07-30',
+      { id: 'idX', x: 0, ty: 'album', tn: 1, tt: 12, ai: 'alb-black', u: 'spotify:track:idX' }],
+    [2, 'Battery', 'Metallica', 'Master', 312, '1986-03-03',
+      { id: 'idY', x: 0, ty: 'album', tn: 1, tt: 8, uri: 'spotify:track:idY' }], // já correto
+  ], updated: 100 }));
+
+  // Simula a migração inline
+  function runMigration(ls) {
+    if (ls.getItem(MIG_KEY)) return 0;
+    let changed = 0;
+    try {
+      const store = JSON.parse(ls.getItem(STORE_KEY) || 'null');
+      if (store && Array.isArray(store.rows)) {
+        for (const row of store.rows) {
+          if (!Array.isArray(row) || !row[6] || typeof row[6] !== 'object') continue;
+          if ('u' in row[6]) {
+            if (!row[6].uri) row[6].uri = row[6].u;
+            delete row[6].u;
+            changed++;
+          }
+          if ('ai' in row[6]) { delete row[6].ai; changed++; }
+        }
+        if (changed > 0) ls.setItem(STORE_KEY, JSON.stringify(store));
+      }
+      ls.setItem(MIG_KEY, '1');
+    } catch(e) {}
+    return changed;
+  }
+
+  const changed = runMigration(ls);
+  assert('25: 2 campos corrigidos (u e ai de idX)',        changed === 2);
+  assert('25: chave de migração marcada',                  ls.getItem(MIG_KEY) === '1');
+
+  const after = JSON.parse(ls.getItem(STORE_KEY) || 'null');
+  const m1 = after && after.rows[0][6];
+  const m2 = after && after.rows[1][6];
+  assert('25: idX tem uri (correto)',                      m1 && m1.uri === 'spotify:track:idX');
+  assert('25: idX NÃO tem u (removido)',                   m1 && !('u' in m1));
+  assert('25: idX NÃO tem ai (removido)',                  m1 && !('ai' in m1));
+  assert('25: idY intacto (já tinha uri)',                 m2 && m2.uri === 'spotify:track:idY');
+
+  // Segunda execução: não faz nada
+  const changed2 = runMigration(ls);
+  assert('25: segunda execução retorna 0 (já feito)',      changed2 === 0);
 }
 
 /* ── Relatório ── */
