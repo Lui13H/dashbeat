@@ -8083,7 +8083,7 @@ window.syncDoUpdate = function(newRows){
   if (!Array.isArray(newRows)||!newRows.length){ toast('Nenhuma faixa para atualizar.'); return; }
   const obj = readStore()||{rows:[]};
   obj.rows = newRows;
-  if (writeStore(obj)){ setFlash('Playlist atualizada ✓'); location.reload(); }
+  if (writeStore(obj)){ if (!window._autoSyncApplying) setFlash('Playlist atualizada ✓'); location.reload(); }
   else toast('Erro ao salvar a atualização.');
 };
 window.syncLinkPlaylistId = function(id){

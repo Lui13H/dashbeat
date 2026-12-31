@@ -312,29 +312,8 @@
     const snapRows = lsGet('catalogo-musical:v1');
     try { lsSet(SNAP_LATEST_KEY, snapRows || ''); } catch(e) {}
 
-    try {
-      window.syncDoUpdate(spotifyRows);
-    } catch(e) {
-      console.error('[auto-sync] syncDoUpdate falhou', e);
-      _showToast('Erro ao aplicar atualização: ' + (e.message || e), null);
-      _btnSpinStop('Erro ao atualizar');
-      return;
-    }
-
-    // Consultar banco para novas músicas (nunca dispara IA)
-    if (diff.added.length && window.GenerosBanco && window.GenerosBanco.fetchFromBank) {
-      try {
-        const addedIds = new Set(diff.added.map(function (a) { return a.id; }));
-        const newRows = (window._syncRows || []).filter(function (r) {
-          return addedIds.has(r.id || (r.m && r.m.id) || '');
-        });
-        if (newRows.length) await window.GenerosBanco.fetchFromBank(newRows);
-      } catch(e) {
-        console.warn('[auto-sync] banco query falhou', e);
-      }
-    }
-
-    window.dispatchEvent(new Event('fx:refresh'));
+    // Salvar estado ANTES do reload (syncDoUpdate → location.reload())
+    // para evitar re-detecção e toast duplo após o reload
     _updateLastCheck();
     lsSet(SNAPSHOT_KEY, diff._newSnapshotId || '');
 
@@ -343,30 +322,26 @@
       parts.push(diff.added.length + (diff.added.length === 1 ? ' entrou' : ' entraram'));
     if (diff.removed.length)
       parts.push(diff.removed.length + (diff.removed.length === 1 ? ' saiu' : ' saíram'));
+    const toastMsg = parts.length ? 'Playlist atualizada: ' + parts.join(', ') : 'Playlist atualizada';
 
-    _showToast(parts.length ? 'Playlist atualizada: ' + parts.join(', ') : 'Playlist atualizada', diff);
-    _btnSpinStop(parts.length ? 'Atualizado há menos de 1 min' : 'Tudo em dia');
-  }
-
-  /* ── desfazer (usado por Ferramentas → Restaurar cópia anterior) ── */
-
-  function _undoUpdate(snap) {
-    if (!snap || !snap._rows) { _showToast('Nada para desfazer.', null); return; }
-    if (typeof window.syncDoUpdate !== 'function') { _showToast('syncDoUpdate não disponível.', null); return; }
-
-    let saved;
-    try { saved = JSON.parse(snap._rows); } catch(e) { _showToast('Cópia inválida.', null); return; }
-
-    const rawRows = Array.isArray(saved) ? saved : (saved && Array.isArray(saved.rows) ? saved.rows : null);
-    if (!rawRows) { _showToast('Cópia inválida.', null); return; }
-
+    // Passar mensagem e IDs novos para após o reload via sessionStorage
     try {
-      window.syncDoUpdate(rawRows);
-      window.dispatchEvent(new Event('fx:refresh'));
-      _showToast('Atualização desfeita.', null);
+      sessionStorage.setItem('dashbeat:auto-sync-msg', toastMsg);
+      if (diff.added.length)
+        sessionStorage.setItem('dashbeat:auto-sync-added', JSON.stringify(diff.added.map(function(a){ return a.id; })));
+    } catch(e) {}
+
+    // Suprimir flash duplicado (syncDoUpdate chama setFlash + location.reload)
+    window._autoSyncApplying = true;
+    try {
+      window.syncDoUpdate(spotifyRows);
     } catch(e) {
-      _showToast('Erro ao desfazer: ' + (e.message || e), null);
+      console.error('[auto-sync] syncDoUpdate falhou', e);
+      window._autoSyncApplying = false;
+      _showToast('Erro ao aplicar atualização: ' + (e.message || e), null);
+      _btnSpinStop('Erro ao atualizar');
     }
+    // Nota: se syncDoUpdate recarregar a página o código abaixo não executa.
   }
 
   /* ── verificação principal ── */
@@ -547,6 +522,20 @@
   /* ── inicialização ── */
 
   document.addEventListener('DOMContentLoaded', function () {
+    // Toast de atualização automática após reload
+    var _pendingMsg = (function(){ try { var v = sessionStorage.getItem('dashbeat:auto-sync-msg'); if(v) sessionStorage.removeItem('dashbeat:auto-sync-msg'); return v||null; } catch(e){ return null; } })();
+    var _pendingAdded = (function(){ try { var v = sessionStorage.getItem('dashbeat:auto-sync-added'); if(v) sessionStorage.removeItem('dashbeat:auto-sync-added'); return v ? JSON.parse(v) : null; } catch(e){ return null; } })();
+    if (_pendingMsg) setTimeout(function(){ _showToast(_pendingMsg, null); _btnSpinStop('Atualizado'); }, 500);
+    if (_pendingAdded && _pendingAdded.length) {
+      setTimeout(function(){
+        if (window.GenerosBanco && window.GenerosBanco.fetchFromBank && window.T) {
+          var addedSet = new Set(_pendingAdded);
+          var newRows = window.T.filter(function(t){ return addedSet.has(t.id||(t.m&&t.m.id)||''); });
+          if (newRows.length) window.GenerosBanco.fetchFromBank(newRows).catch(function(){});
+        }
+      }, 2500);
+    }
+
     // Verificação inicial após o token estar disponível
     _waitForTokenAndCheck();
 
@@ -572,8 +561,6 @@
     checkNow:    function ()    { return _checkForUpdates(true); },
     getLastCheck: function ()   { return lsGet(LAST_CHECK_KEY); },
 
-    // expor para "Restaurar cópia anterior" em Ferramentas
-    undoUpdate:  _undoUpdate,
     getLatestSnap: function ()  {
       const raw = lsGet(SNAP_LATEST_KEY);
       return raw ? { _rows: raw, _diff: null } : null;
