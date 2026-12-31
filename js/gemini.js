@@ -899,6 +899,7 @@ async function _runPhase1(){
 const _BANK_RECHECK_MS = 2 * 60 * 60 * 1000; // 2 horas
 async function _runBankAutoQuery(){
   if (typeof window.GenerosBanco === 'undefined') return;
+  if (window.STORE === null) return; // sem dados do usuário — não consultar gêneros das 358 de exemplo
   const T = window.T || [];
   const candidatos = T.filter(t =>
     !t.gaiManual &&
@@ -1492,6 +1493,7 @@ function _scheduleStatsRefresh(){
 }
 
 async function _waitCatalogThenStart(attempts){
+  if (window.STORE === null) return; // sem dados do usuário — não classificar as 358 de exemplo
   const T = window.T || [];
   if (T.length === 0){
     if (attempts > 0) setTimeout(() => _waitCatalogThenStart(attempts - 1), 1000);

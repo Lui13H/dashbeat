@@ -943,6 +943,7 @@ let BY_RELEASE = [...T].sort((a, b) => (a.date || "9999").localeCompare(b.date |
 let BY_PLAYLIST = [...T].sort((a, b) => a.n - b.n);
 /* expõe globalmente para gemini.js e outros módulos */
 window.T = T;
+window.STORE = STORE;
 window.BY_PLAYLIST = BY_PLAYLIST;
 let WAVE = BY_PLAYLIST, waveMode = "playlist";
 const wave = $("#wave");
@@ -1038,6 +1039,7 @@ function yearTip(y){
     ${rest > 0 ? `<div class="k" style="margin-top:8px"><span>+ ${rest} outro${rest > 1 ? "s" : ""} álbu${rest > 1 ? "ns" : "m"}</span></div>` : ""}`;
 }
 function renderYears(R){
+  if (!yearsEl) return; // container não existe no DOM ainda
   const g = groupBy(R, "year");
   const counts = ALL_YEARS.map(y => (g.get(y) || []).length);
   const max = Math.max(1, ...counts);
@@ -1059,13 +1061,16 @@ function renderYears(R){
   layoutYears();
 }
 function layoutYears(){
-  const colW = yearsEl.clientWidth / ALL_YEARS.length;
+  if (!yearsEl) return; // container não existe no DOM ainda
+  const colW = yearsEl.clientWidth / Math.max(1, ALL_YEARS.length);
   yearsEl.classList.toggle("tight", colW < 12);
   // greedy: keep a year label only if there is room since the last one shown (labels never overlap)
   const need = Math.ceil(26 / Math.max(colW, 1));
   let last = -Infinity;
   ALL_YEARS.forEach((y, i) => {
-    const lab = YC.get(y).querySelector(".y");
+    const c = YC.get(y);
+    if (!c) return; // ano não está em YC (adicionado por playlist nova após carga)
+    const lab = c.querySelector(".y");
     const show = i - last >= need && (i + need <= ALL_YEARS.length - 1 || i === ALL_YEARS.length - 1 || need === 1);
     lab.style.visibility = show ? "visible" : "hidden";
     if (show) last = i;
@@ -6570,7 +6575,7 @@ function openImport(prefillText = null){
       <div id="im-pl-grid" class="im-pl-grid" hidden></div>
     </div>`;
   const foot = document.createElement("div"); foot.className = "mfrow";
-  foot.innerHTML = `${STORE ? `<button class="lnk" type="button" id="im-restore">Restaurar playlist original</button>` : ""}<span class="sp"></span><button class="gbtn" type="button" id="im-cancel">Cancelar</button><button class="gbtn" type="button" id="im-cancel-fetch" style="display:none">Cancelar busca</button><button class="pbtn" type="button" id="im-go" disabled>Importar</button>`;
+  foot.innerHTML = `<span class="sp"></span><button class="gbtn" type="button" id="im-cancel">Cancelar</button><button class="gbtn" type="button" id="im-cancel-fetch" style="display:none">Cancelar busca</button><button class="pbtn" type="button" id="im-go" disabled>Importar</button>`;
   const isAllowedUser = isAllowedSpotifyUser(currentSpotifyUser());
   const headerExtra = `<div class="seg" role="tablist" id="im-mode-seg"><button type="button" data-m="add"${STORE || isAllowedUser ? "" : ` disabled title="A playlist atual é só um exemplo: primeiro substitua pela sua"`}>Adicionar músicas</button><button type="button" data-m="replace">Substituir playlist</button></div>`;
   const md = openModal({title: "Importar músicas", sub: `Playlist atual: ${faixas(NN)} · ${IS.art.length} artistas`, body, foot, size: "md", headerExtra,
@@ -6874,7 +6879,7 @@ function openImport(prefillText = null){
     try {
       gridEl.innerHTML = pls.map(pl => {
         const img = pl.images && pl.images.length ? pl.images[pl.images.length-1].url : '';
-        const tot = pl.tracks?.total ?? pl.track_count ?? 0;
+        const tot = pl.tracks?.total ?? pl.items?.total ?? pl.total ?? pl.track_count ?? 0;
         return `<div class="im-pl-card" data-id="${esc(pl.id)}" data-name="${esc(pl.name)}" data-tot="${tot}"><div class="im-pl-cover"${img?` style="background-image:url('${esc(img)}')"`:''} ></div><div class="im-pl-name">${esc(pl.name)}</div><div class="im-pl-cnt">${tot} faixas</div></div>`;
       }).join('');
     } catch(e){ gridEl.hidden = true; stEl.innerHTML = `Não foi possível carregar suas playlists. <button class="lnk" type="button" id="im-pl-retry">Tentar de novo</button>`; stEl.hidden = false; q('#im-pl-retry')?.addEventListener('click', () => { imPlLoaded = false; imLoadPlaylists(); }); return; }
@@ -6928,7 +6933,6 @@ function openImport(prefillText = null){
   q("#im-dup").addEventListener("change", update);
   q("#im-cancel").addEventListener("click", md.close);
   if (sess) setTimeout(askResumeSession, 0);
-  if (STORE) q("#im-restore").addEventListener("click", restoreOriginal);
   q("#im-go").addEventListener("click", async () => {
     if (fetchCtl) return;
     if (pendingResume){ pendingResume = false; syncFetchUI(); return runCcFetch(); }
@@ -8049,14 +8053,7 @@ function boot(){
     if (!STORE) return; // usuário sem dados = nada a limpar
     const rows = STORE.rows;
     if (!rows || !rows.length) return;
-    // verificar se há playlist salva com total declarado
-    let saved = null;
-    try { saved = JSON.parse(localStorage.getItem(LAST_PL_KEY) || 'null'); } catch(e) {}
-    if (!saved || !saved.total || !Array.isArray(saved.ids) || !saved.ids.length) return;
-    const plTotal = saved.total;
-    // só executar quando o catálogo está claramente inflado (> 1,5× o tamanho da playlist)
-    if (rows.length <= plTotal * 1.5) return;
-    // mapa de DEFAULT_RAW por título+artista para identificação
+    // mapa de DEFAULT_RAW por título+artista para identificação (usado nos dois critérios)
     const exSet = new Set(DEFAULT_RAW.map(r => String(r[1]).toLowerCase().trim() + '|' + String(r[2]).toLowerCase().trim()));
     // candidatas a remoção: coincidem com DEFAULT_RAW E não têm ID do Spotify (m.id)
     const toRemove = rows.filter(r => {
@@ -8065,6 +8062,19 @@ function boot(){
       return exSet.has(key);
     });
     if (!toRemove.length) return;
+    // verificar se há playlist salva com total declarado
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(LAST_PL_KEY) || 'null'); } catch(e) {}
+    let shouldClean = false;
+    if (saved && saved.total && Array.isArray(saved.ids) && saved.ids.length) {
+      // com last-playlist: catálogo claramente inflado (> 1,5× o tamanho da playlist)
+      shouldClean = rows.length > saved.total * 1.5;
+    } else {
+      // sem last-playlist: 80%+ das faixas sem ID coincidem com DEFAULT_RAW
+      const noIdCount = rows.filter(r => !(r[6] && r[6].id)).length;
+      shouldClean = noIdCount > 0 && toRemove.length >= DEFAULT_RAW.length * 0.8;
+    }
+    if (!shouldClean) return;
     // guardar cópia antes de qualquer alteração
     const backupKey = 'dashbeat:pre-mix-backup-' + new Date().toISOString().slice(0, 10);
     try { localStorage.setItem(backupKey, JSON.stringify({rows, savedAt: Date.now()})); } catch(e) {}
@@ -8077,7 +8087,7 @@ function boot(){
     });
     if (cleaned.length === rows.length) return;
     const renumbered = cleaned.map((r, i) => [i + 1, r[1], r[2], r[3], r[4], r[5], ...(r[6] ? [r[6]] : [])]);
-    writeStore({rows: renumbered, updated: Date.now()});
+    writeStore({rows: renumbered, updated: Date.now()}); // writeStore já atualiza window.name
     setFlash(`Catálogo corrigido: ${toRemove.length} faixa${toRemove.length !== 1 ? 's' : ''} de exemplo removida${toRemove.length !== 1 ? 's' : ''} · ${renumbered.length} faixas no catálogo`);
     document.body.classList.add('leaving');
     setTimeout(() => location.reload(), 260);
@@ -10381,6 +10391,8 @@ window._readyPromise = (document.fonts && document.fonts.ready ? document.fonts.
         if (filled > 0){ _recomputeStats(); _refreshViews(); toast(`${filled} faixa${filled !== 1 ? 's' : ''} completada${filled !== 1 ? 's' : ''} com dados do Spotify`); }
         // garantir que o card de gêneros reflita os dados da nova playlist imediatamente
         try { cardRender('genres'); } catch(e) {}
+        // disparar consulta ao banco de gêneros para faixas novas do catálogo completo
+        if (added > 0) setTimeout(() => dispatchEvent(new Event('fx:refresh')), 500);
         if (!_activeT.length){
           showErr(`<strong>${name}</strong>: nenhuma faixa pôde ser adicionada ao catálogo.`);
           clearPlaylistFilter();
