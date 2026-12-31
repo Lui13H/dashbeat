@@ -1,4 +1,4 @@
-/* ===== PRIMEIROS PASSOS v5.34 ===== */
+/* ===== PRIMEIROS PASSOS v5.35 ===== */
 /* Exibe tela de boas-vindas para usuário sem catálogo pessoal.
    Sem login → botão "Entrar com Spotify".
    Com login  → grade de playlists para escolher qual analisar.
@@ -102,7 +102,7 @@
       card.dataset.id   = pl.id;
       card.dataset.name = pl.name;
       const img = (pl.images && pl.images[0]) ? pl.images[0].url : '';
-      const total = pl.tracks ? pl.tracks.total : (pl.total || 0);
+      const total = pl.tracks?.total ?? pl.track_count ?? 0;
       card.innerHTML = `
         <div class="pp-pl-cover" role="img" aria-label="${_esc(pl.name)}" style="${img ? `background-image:url('${_esc(img)}')` : ''}"></div>
         <div class="pp-pl-name">${_esc(pl.name)}</div>
@@ -285,6 +285,143 @@
     });
   } else {
     (window._readyPromise || Promise.resolve()).then(main).catch(() => {});
+  }
+
+  /* ======================================================
+   * MÓDULO: Patches pós-boot (NPM card + mobile)
+   * Roda após a aplicação terminar de inicializar.
+   * ====================================================== */
+
+  /* ── total real do catálogo (do localStorage, não a view filtrada) ── */
+  function _catalogCount() {
+    try {
+      const raw = localStorage.getItem('catalogo-musical:v1');
+      if (!raw) return 0;
+      const data = JSON.parse(raw);
+      return Array.isArray(data?.rows) ? data.rows.length : 0;
+    } catch (e) { return 0; }
+  }
+
+  /* ── verifica se há filtro de playlist ativo ── */
+  function _isFilterActive() {
+    const banner = document.getElementById('pl-filter-banner');
+    return !!(banner && !banner.hidden && banner.offsetParent !== null);
+  }
+
+  /* ── patcha cartão catálogo no npm-pl-list-view ── */
+  function _patchNpmCatalogCard(container) {
+    container.querySelectorAll('.npm-pl-catalog').forEach(el => {
+      // flag por instância: se o estado mudou, re-patcha
+      const filterOn = _isFilterActive();
+      const stateKey = filterOn ? 'filter' : 'full';
+      if (el.dataset.pp535 === stateKey) return;
+      el.dataset.pp535 = stateKey;
+
+      const count = _catalogCount();
+
+      // Atualizar contagem com total real do catálogo
+      const cntEl = el.querySelector('.npm-pl-cnt, .npm-pl-card-cnt');
+      if (cntEl) {
+        cntEl.textContent = `Seu catálogo pessoal · ${count} música${count !== 1 ? 's' : ''}`;
+      }
+
+      // Remover badge ou botão anterior (re-render limpo)
+      el.querySelectorAll('.pp-active-badge, .pp-ver-tudo-btn').forEach(n => n.remove());
+
+      const nameEl = el.querySelector('.npm-pl-name, .npm-pl-card-name');
+
+      if (!filterOn) {
+        // Catálogo inteiro está no painel: mostrar marca "No painel agora"
+        if (nameEl) {
+          const badge = document.createElement('span');
+          badge.className = 'pp-active-badge';
+          badge.textContent = 'No painel agora';
+          nameEl.appendChild(badge);
+        }
+      } else {
+        // Filtro ativo: adicionar botão "Ver tudo"
+        const btn = document.createElement('button');
+        btn.className = 'npm-pl-analyze-btn pp-ver-tudo-btn';
+        btn.type = 'button';
+        btn.textContent = 'Ver tudo';
+        btn.setAttribute('aria-label', 'Ver catálogo inteiro no painel');
+        btn.addEventListener('click', e => {
+          e.stopPropagation();
+          if (window.clearPlaylistFilter) window.clearPlaylistFilter();
+        });
+
+        if (el.classList.contains('npm-pl-card')) {
+          // Grade: botão full-width na parte inferior do card
+          btn.className = 'npm-pl-analyze-btn npm-pl-analyze-btn--card pp-ver-tudo-btn';
+          const body = el.querySelector('.npm-pl-card-body');
+          if (body) body.appendChild(btn); else el.appendChild(btn);
+        } else {
+          // Lista: inserir antes do botão ▶
+          const openBtn = el.querySelector('.npm-pl-open-btn');
+          if (openBtn) el.insertBefore(btn, openBtn); else el.appendChild(btn);
+        }
+      }
+    });
+  }
+
+  /* ── iniciar observer no npm-pl-list-view ── */
+  function _initNpmCatalogPatch() {
+    const listView = document.getElementById('npm-pl-list-view');
+    if (!listView) return;
+
+    _patchNpmCatalogCard(listView);
+
+    const obs = new MutationObserver(() => _patchNpmCatalogCard(listView));
+    obs.observe(listView, { childList: true, subtree: true });
+
+    // Re-patchar quando o banner de filtro mudar
+    const banner = document.getElementById('pl-filter-banner');
+    if (banner) {
+      const bannerObs = new MutationObserver(() => {
+        // limpar flag para forçar re-patch
+        listView.querySelectorAll('.npm-pl-catalog[data-pp535]').forEach(el => {
+          delete el.dataset.pp535;
+        });
+        _patchNpmCatalogCard(listView);
+      });
+      bannerObs.observe(banner, { attributes: true, attributeFilter: ['hidden', 'style', 'class'] });
+    }
+  }
+
+  /* ── monkey-patch de openOrStartNpPage: mobile abre na lista ── */
+  function _patchMobileNpPage() {
+    const _origOpen = window.openOrStartNpPage;
+    if (!_origOpen) return;
+    window.openOrStartNpPage = async function openOrStartNpPageMobile() {
+      const result = await _origOpen.apply(this, arguments);
+      // Em mobile, se a lista (npm-right) ficou oculta, mostrar ela
+      if (window.innerWidth < 768) {
+        const npmRight = document.getElementById('npm-right');
+        if (npmRight && npmRight.classList.contains('npm-col-hidden')) {
+          const listTab = document.querySelector('.npm-mtab[data-col="right"]');
+          if (listTab) { listTab.click(); return result; }
+          // fallback direto
+          const npmLeft = document.getElementById('npm-left');
+          if (npmLeft) npmLeft.classList.add('npm-col-hidden');
+          npmRight.classList.remove('npm-col-hidden');
+        }
+      }
+      return result;
+    };
+  }
+
+  /* ── iniciar patches após boot ── */
+  function _initPatches() {
+    _initNpmCatalogPatch();
+    _patchMobileNpPage();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => {
+      (window._readyPromise || Promise.resolve()).then(_initPatches).catch(() => {});
+    });
+  } else {
+    (window._readyPromise || Promise.resolve()).then(_initPatches).catch(() => {});
   }
 
 })();

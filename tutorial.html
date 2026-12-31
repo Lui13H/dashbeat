@@ -174,14 +174,14 @@
             <div class="bg-base-200 border border-base-300 rounded-2xl p-6 md:p-10">
 
                 <div class="text-center pb-5 mb-5 border-b border-base-300">
-                    <a href="index.html?import=nova-playlist" class="cta-tool font-semibold py-2 px-5 rounded-full transition-transform transform hover:scale-105 text-sm inline-flex items-center justify-center mx-auto">
-                        Acessar Ferramenta <span class="ml-1.5">↗</span>
+                    <a href="index.html" class="cta-tool font-semibold py-2 px-5 rounded-full transition-transform transform hover:scale-105 text-sm inline-flex items-center justify-center mx-auto">
+                        Começar <span class="ml-1.5">→</span>
                     </a>
                 </div>
 
                 <h3 class="text-xl font-bold mb-3 text-white">Como funciona?</h3>
                 <p class="text-base-400 leading-relaxed text-lg mb-6">
-                    Cole links de faixas ou álbuns do Spotify e a ferramenta busca os dados automaticamente, sem copiar textos ou usar outras IAs. Para uma <strong class="text-white">playlist inteira</strong>, copie o link de cada faixa na ordem certa (é rápido, veja como abaixo) e cole tudo de uma vez. Exige <strong class="text-white">Spotify Premium</strong> e um app criado gratuitamente no painel de desenvolvedor do Spotify.
+                    Entre com o Spotify, escolha a playlist que quer analisar e o painel monta tudo automaticamente — gêneros, datas, artistas e mais. Exige <strong class="text-white">Spotify Premium</strong> e um app criado gratuitamente no painel de desenvolvedor do Spotify.
                 </p>
 
                 <button type="button" onclick="toggleDetails('premium')" id="toggle-premium-btn" class="inline-flex items-center gap-2 bg-base-300 hover:bg-base-400 text-white font-medium py-2.5 px-5 rounded-full transition-colors text-sm mb-8 outline-none focus:outline-none">
@@ -194,7 +194,7 @@
                         <div class="flex items-start">
                             <span class="text-spotify-light text-xl mr-3">ℹ️</span>
                             <p class="text-white/90 leading-relaxed">
-                                <strong>Aviso:</strong> Este método é mais rápido e o resultado da análise sai mais profissional, sendo gerado automaticamente por uma ferramenta dedicada.
+                                <strong>Aviso:</strong> Este método conecta diretamente ao Spotify e gera o painel automaticamente — mais rápido e sem precisar copiar nada.
                             </p>
                         </div>
                     </div>
@@ -203,7 +203,7 @@
                         <div class="bg-black/40 p-6 rounded-xl border border-base-300">
                             <h3 class="text-xl font-bold mb-3 flex items-center"><span class="text-spotify mr-2">⭐</span> Requisitos</h3>
                             <p class="text-base-400">
-                                Precisa de informações exclusivas de contas <strong>Spotify Premium</strong> (pago). A API necessita de permissões ativas para leitura avançada de catálogos. Testado só com conta Premium oficial — <strong>não testamos com contas piratas/modificadas</strong>, então não garantimos que funcionem.
+                                Precisa de uma conta <strong>Spotify Premium</strong> (pago). A API necessita de permissões ativas para leitura avançada de catálogos. Testado só com conta Premium oficial — <strong>não testamos com contas piratas/modificadas</strong>, então não garantimos que funcionem.
                             </p>
                         </div>
                         <div class="bg-black/40 p-6 rounded-xl border border-base-300">
@@ -224,29 +224,43 @@
                         <div class="bg-black/40 p-6 rounded-xl border border-base-300">
                             <h3 class="text-xl font-bold mb-3 flex items-center"><span class="text-yellow-500 mr-2">⏳</span> Tempo estimado</h3>
                             <p class="text-base-400">
-                                Listas pequenas são importadas em poucos segundos. Em listas grandes (centenas de faixas), o Spotify passa a limitar as requisições e a ferramenta espera automaticamente entre elas, podendo levar alguns minutos até concluir.
+                                Listas pequenas ficam prontas em poucos segundos. Em listas grandes (centenas de faixas), o Spotify pode limitar as requisições e a ferramenta espera automaticamente, podendo levar alguns minutos.
                             </p>
                         </div>
                     </div>
 
-                    <div class="bg-black/40 p-6 rounded-xl border border-base-300 mb-10">
-                        <h3 class="text-xl font-bold mb-3 flex items-center"><span class="text-spotify mr-2">📋</span> Importando uma playlist inteira</h3>
-                        <p class="text-base-400 mb-4">
-                            O Spotify só entrega as faixas de uma playlist na ordem atual de exibição (que muda se alguém reordenar manualmente), não na ordem real em que cada música foi adicionada — por isso links de playlist não são aceitos diretamente. Para manter a ordem certa, copie o link de cada faixa:
-                        </p>
-                        <ol class="list-decimal pl-5 space-y-2 text-base-400">
-                            <li>Abra o <strong>app de PC do Spotify</strong>.</li>
-                            <li>Vá na sua playlist e ordene a coluna <strong>"Adicionada em"</strong> até ver a seta para cima (músicas antigas no topo).</li>
-                            <li>Pressione <kbd class="bg-black border border-base-300 px-2 py-0.5 rounded text-white text-xs mx-1">Ctrl+A</kbd> para selecionar tudo e <kbd class="bg-black border border-base-300 px-2 py-0.5 rounded text-white text-xs mx-1">Ctrl+C</kbd> para copiar os links.</li>
-                            <li>Cole tudo de uma vez na ferramenta — um link de faixa por linha é reconhecido automaticamente.</li>
-                        </ol>
+                    <!-- Passo a passo do fluxo atual -->
+                    <h3 class="text-xl font-bold mb-6 text-white">📋 Como usar em 3 passos</h3>
+
+                    <div class="space-y-6 mb-10">
+                        <div class="bg-black/40 p-6 rounded-xl border border-base-300 flex gap-5 items-start">
+                            <div class="flex-shrink-0 flex items-center justify-center w-10 h-10 rounded-full bg-base-200 border-2 border-spotify text-spotify font-bold text-lg">1</div>
+                            <div>
+                                <h4 class="text-white font-bold mb-1">Entre com o Spotify</h4>
+                                <p class="text-base-400">Clique em <strong class="text-white">"Começar"</strong> acima. Na tela do Dashbeat, clique em <strong class="text-white">"Entrar com o Spotify"</strong> e autorize o acesso — você só precisa fazer isso uma vez.</p>
+                            </div>
+                        </div>
+                        <div class="bg-black/40 p-6 rounded-xl border border-base-300 flex gap-5 items-start">
+                            <div class="flex-shrink-0 flex items-center justify-center w-10 h-10 rounded-full bg-base-200 border-2 border-spotify text-spotify font-bold text-lg">2</div>
+                            <div>
+                                <h4 class="text-white font-bold mb-1">Escolha a playlist</h4>
+                                <p class="text-base-400">Suas playlists do Spotify aparecerão automaticamente. Clique na que você quer analisar e escolha a ordem de exibição (pela ordem da playlist ou pela data em que você adicionou cada música).</p>
+                            </div>
+                        </div>
+                        <div class="bg-black/40 p-6 rounded-xl border border-base-300 flex gap-5 items-start">
+                            <div class="flex-shrink-0 flex items-center justify-center w-10 h-10 rounded-full bg-spotify border-2 border-spotify text-black font-bold text-lg">3</div>
+                            <div>
+                                <h4 class="text-white font-bold mb-1">Veja o painel</h4>
+                                <p class="text-base-400">O Dashbeat monta tudo automaticamente: gêneros, anos, artistas, datas, cobertura e muito mais. Você pode trocar de playlist a qualquer hora sem perder os dados já analisados.</p>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="bg-yellow-900/20 border-l-4 border-yellow-500 p-5 rounded-r-lg mb-10">
                         <div class="flex items-start">
                             <span class="text-yellow-400 text-xl mr-3">⚠️</span>
                             <p class="text-yellow-100 leading-relaxed">
-                                <strong>Atenção:</strong> Playlists muito pequenas podem gerar gráficos e análises com viés estatístico (enviesadas), pois faltam dados suficientes para conclusões relevantes — isso vale para qualquer método. Use listas maiores para análises mais ricas.
+                                <strong>Atenção:</strong> Playlists muito pequenas podem gerar gráficos e análises com viés estatístico, pois faltam dados suficientes para conclusões relevantes — isso vale para qualquer método. Use listas maiores para análises mais ricas.
                             </p>
                         </div>
                     </div>
