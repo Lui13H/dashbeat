@@ -811,7 +811,8 @@
               console.log('[auto-sync] recuperação: ' + _restored + ' datas restauradas, ' + _verFull + ' completas verificadas');
               // Marcar como feito ANTES do reload para não re-executar
               localStorage.setItem(_RECOVERY_KEY, '1');
-              location.reload();
+              if (typeof window.safeReload === 'function') window.safeReload('date-recovery');
+              else location.reload();
               return;
             } catch(e) {
               console.error('[auto-sync] recuperação: falhou ao salvar', e);

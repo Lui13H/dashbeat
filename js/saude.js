@@ -842,7 +842,7 @@ function openResetAdjustments(parentMd){
     for (const k of RESET_KEYS){ try { localStorage.removeItem(k); } catch(e){} }
     md.close(); parentMd.close();
     toast("Ajustes apagados. Recarregando…");
-    setTimeout(() => location.reload(), 900);
+    setTimeout(() => (typeof window.safeReload === 'function' ? window.safeReload('limpar-ajustes') : location.reload()), 900);
   });
 }
 
@@ -2098,7 +2098,7 @@ function autoApplySuffixClean(){
   });
   const sortedSC = [...fixedRowsSC].sort((a, b) => a[0] - b[0]).map((r, i) => r[6] ? [i+1,r[1],r[2],r[3],r[4],r[5],r[6]] : [i+1,r[1],r[2],r[3],r[4],r[5]]);
   writeStore({rows: sortedSC, updated: Date.now()});
-  location.reload();
+  (typeof window.safeReload === 'function' ? window.safeReload('suffix-clean') : location.reload());
   return false;
 }
 

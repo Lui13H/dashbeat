@@ -43,6 +43,24 @@ function writeStore(obj){
   return ok;
 }
 function clearStore(){ try { localStorage.removeItem(STORE_KEY); } catch (e) {} try { window.name = ""; } catch (e) {} }
+/* safeReload: única função de recarga automática; bloqueia após 2 recargas em 30 s */
+const safeReload = (function(){
+  const _SK = STORE_KEY + ':reload-guard';
+  const _MAX = 2, _WIN = 30000;
+  return function(reason){
+    try {
+      const _now = Date.now();
+      const _ts = JSON.parse(sessionStorage.getItem(_SK) || '[]').filter(t => _now - t < _WIN);
+      if (_ts.length >= _MAX){
+        console.error('[safeReload] bloqueado (' + (reason || '?') + '): ' + _ts.length + ' recargas automáticas nos últimos 30s — painel continua funcionando');
+        return;
+      }
+      _ts.push(_now); sessionStorage.setItem(_SK, JSON.stringify(_ts));
+    } catch(e) {}
+    location.reload();
+  };
+})();
+window.safeReload = safeReload;
 function setFlash(msg){ try { sessionStorage.setItem(STORE_KEY + ":flash", msg); } catch (e) {} }
 function takeFlash(){ try { const m = sessionStorage.getItem(STORE_KEY + ":flash"); sessionStorage.removeItem(STORE_KEY + ":flash"); return m; } catch (e) { return null; } }
 const STORE = readStore();
@@ -5549,7 +5567,7 @@ async function commitRows(rows, flash){
   }
   setFlash(flash);
   document.body.classList.add("leaving");
-  setTimeout(() => location.reload(), 260);
+  setTimeout(() => safeReload('import-done'), 260);
 }
 const RESET_PHRASE = "EU ACEITO RESETAR A LISTA DE MÚSICAS";
 // apagar a playlist inteira não tem volta: só libera depois de digitar a frase (sem diferenciar maiúscula/acento)
@@ -5577,7 +5595,7 @@ async function restoreOriginal(){
   const ok = await confirmReset();
   if (!ok) return;
   clearStore(); setFlash(`Playlist original restaurada · ${faixas(DEFAULT_RAW.length)}`);
-  document.body.classList.add("leaving"); setTimeout(() => location.reload(), 260);
+  document.body.classList.add("leaving"); setTimeout(() => safeReload('restore-original'), 260);
 }
 
 /* ---------- parsing: TSV / CSV / XLSX into rows ---------- */
@@ -6533,7 +6551,7 @@ function openDataUpdate(){
         if (storeBefore) writeStore(storeBefore); else clearStore();
         try { localStorage.setItem(GENRE_KEY, genresBefore); } catch (e2) {}
         setFlash("Atualização cancelada: nada foi salvo");
-        document.body.classList.add("leaving"); setTimeout(() => location.reload(), 260);
+        document.body.classList.add("leaving"); setTimeout(() => safeReload('update-cancel'), 260);
         return;
       }
       save();
@@ -6547,7 +6565,7 @@ function openDataUpdate(){
     if (gDone) parts.push(`gênero de ${gDone} artista${gDone > 1 ? "s" : ""}`);
     setFlash(`${parts.join(" · ") || "Nada novo"}${limited ? " · o Spotify pediu pausa: continue depois em Atualizar dados" : stop ? " · parado por você" : ""}`);
     clearInterval(tick);
-    document.body.classList.add("leaving"); setTimeout(() => location.reload(), 260);
+    document.body.classList.add("leaving"); setTimeout(() => safeReload('update-done'), 260);
   }
 }
 
@@ -7366,13 +7384,13 @@ const saveDupMark = () => { try { localStorage.setItem(DUPMARK_KEY, JSON.stringi
 function undoDupMark(id){
   const r = DUPMARK[id]; if (!r) return;
   for (const n of r.names) if (n !== r.canon.toLowerCase()) delete ALIAS[n];
-  delete DUPMARK[id]; saveDupMark(); saveAlias(); setFlash("Nomes separados de novo: voltou para a lista."); ssSet("health", "1"); location.reload();
+  delete DUPMARK[id]; saveDupMark(); saveAlias(); setFlash("Nomes separados de novo: voltou para a lista."); ssSet("health", "1"); safeReload('undo-dupmark');
 }
 function applyAlias(canon, names){
   for (const n of names) if (n.name.toLowerCase() !== canon.toLowerCase()) ALIAS[n.name.toLowerCase()] = canon;
-  saveAlias(); setFlash(`Nomes juntados: agora tudo conta como ${canon}.`); ssSet("health", "1"); location.reload();
+  saveAlias(); setFlash(`Nomes juntados: agora tudo conta como ${canon}.`); ssSet("health", "1"); safeReload('apply-alias');
 }
-function undoAlias(key){ delete ALIAS[key]; saveAlias(); setFlash("Nome separado de novo."); ssSet("health", "1"); location.reload(); }
+function undoAlias(key){ delete ALIAS[key]; saveAlias(); setFlash("Nome separado de novo."); ssSet("health", "1"); safeReload('undo-alias'); }
 /* escolher quais faixas de um grupo apagar (sempre fica pelo menos uma); pede confirmação antes, como qualquer remoção */
 function openDeleteList(item, intro, preChecked, onDone){
   const isChk = (t, i) => preChecked ? preChecked.has(t.n) : i > 0;
@@ -7405,7 +7423,7 @@ function openDups(opt = {}){
     <div class="seg" role="group" aria-label="Situação" data-g="state"><button type="button" data-s="pend"></button><button type="button" data-s="done"></button></div>
     <div class="seg" role="group" aria-label="Tipo" data-g="tab"><button type="button" data-t="dups"></button><button type="button" data-t="covers"></button><button type="button" data-t="ignored"></button></div>`;
   const md = openModal({title: "Duplicadas e covers", sub: "Títulos iguais ou parecidos (ignorando remaster, live, remix…) e álbuns que são o mesmo", body, headerExtra: seg, size: "lg",
-    onClose: () => { if (albChanged){ setFlash("Álbuns atualizados: a junção das edições já vale no painel."); ssSet("health", "1"); location.reload(); } else if (opt.back) opt.back(); }});
+    onClose: () => { if (albChanged){ setFlash("Álbuns atualizados: a junção das edições já vale no painel."); ssSet("health", "1"); safeReload('album-update'); } else if (opt.back) opt.back(); }});
   md.m.style.width = "min(1480px,100%)";
   const sg = n => md.m.querySelector('.seg[data-g="' + n + '"]');
   let lastPend = tab === "ignored" ? "dups" : tab;   // última aba de "Para tratar" (pra voltar a ela)
@@ -8110,10 +8128,10 @@ function boot(){
     });
     if (cleaned.length === rows.length) return;
     const renumbered = cleaned.map((r, i) => [i + 1, r[1], r[2], r[3], r[4], r[5], ...(r[6] ? [r[6]] : [])]);
-    writeStore({rows: renumbered, updated: Date.now()}); // writeStore já atualiza window.name
+    if (!writeStore({rows: renumbered, updated: Date.now()})) return; // se gravação falhou, não recarregar
     setFlash(`Catálogo corrigido: ${toRemove.length} faixa${toRemove.length !== 1 ? 's' : ''} de exemplo removida${toRemove.length !== 1 ? 's' : ''} · ${renumbered.length} faixas no catálogo`);
     document.body.classList.add('leaving');
-    setTimeout(() => location.reload(), 260);
+    setTimeout(() => safeReload('cleanup-mix'), 260);
   })();
   /* restaura a última playlist selecionada (se o usuário tinha filtrado antes de recarregar) */
   (function _restoreLastPlaylist(){
@@ -8198,7 +8216,7 @@ window.syncDoUpdate = function(newRows){
   if (!Array.isArray(newRows)||!newRows.length){ toast('Nenhuma faixa para atualizar.'); return; }
   const obj = readStore()||{rows:[]};
   obj.rows = newRows;
-  if (writeStore(obj)){ if (!window._autoSyncApplying) setFlash('Playlist atualizada ✓'); location.reload(); }
+  if (writeStore(obj)){ if (!window._autoSyncApplying) setFlash('Playlist atualizada ✓'); safeReload('sync-update'); }
   else toast('Erro ao salvar a atualização.');
 };
 window.syncLinkPlaylistId = function(id){

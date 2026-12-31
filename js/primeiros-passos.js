@@ -244,7 +244,7 @@
         return;
       }
       if (result.expired) {
-        showState(stateEl, 'Sua sessão expirou. Recarregue a página para entrar novamente.', () => location.reload());
+        showState(stateEl, 'Sua sessão expirou. Recarregue a página para entrar novamente.', () => (typeof window.safeReload === 'function' ? window.safeReload('session-expired') : location.reload()));
         return;
       }
       if (result.err) {
