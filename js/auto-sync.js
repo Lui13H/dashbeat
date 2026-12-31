@@ -294,7 +294,7 @@
         const mCopy = local.m ? Object.assign({}, local.m) : { id: t.id };
         if (!mCopy.id) mCopy.id = t.id;
         return [n++, local.title, local.artist, local.album || '', local.sec || spSec,
-                String(local.date || '').slice(0, 4) || spYear, mCopy];
+                local.date || spYear, mCopy];
       }
       return [n++, t.name, spArtist, spAlbum, spSec, spYear, { id: t.id }];
     });
@@ -303,22 +303,59 @@
   /* ── aplicar atualização ── */
 
   async function _applyUpdate(diff, spotifyRows) {
-    // ⚠️ MANUTENÇÃO: aplicação desabilitada até correção do bug de datas (5.29 → 5.30)
-    _showToast('Sua playlist mudou — atualização pausada (manutenção)', null);
-    _btnSpinStop('Mudança detectada — em manutenção');
-    return;
-
-    if (typeof window.syncDoUpdate !== 'function') { // eslint-disable-line no-unreachable
+    if (typeof window.syncDoUpdate !== 'function') {
       console.warn('[auto-sync] syncDoUpdate não disponível');
       return;
     }
 
-    // Cópia de segurança antes de aplicar
+    // Trava: verificar que nenhuma faixa existente perdeu data completa ou campos de m
+    const _localMap = new Map();
+    for (const r of (window._syncRows || [])) {
+      const id = r.id || (r.m && r.m.id) || '';
+      if (id) _localMap.set(id, r);
+    }
+    const _guardFails = [];
+    for (const newRow of spotifyRows) {
+      const m = newRow[6];
+      const id = m && m.id;
+      if (!id) continue;
+      const orig = _localMap.get(id);
+      if (!orig) continue;
+      const origDate = String(orig.date || '');
+      const newDate  = String(newRow[5] || '');
+      if (origDate.length > 4 && newDate.length <= 4)
+        _guardFails.push({ id, field: 'date', was: origDate, got: newDate });
+      if (orig.m) {
+        for (const k of Object.keys(orig.m)) {
+          const v = orig.m[k];
+          if (v === undefined || v === null || v === '') continue;
+          if (!m[k] && m[k] !== 0)
+            _guardFails.push({ id, field: 'm.' + k, was: v });
+        }
+      }
+    }
+    if (_guardFails.length) {
+      console.warn('[auto-sync] trava: campos perdidos, abortando', _guardFails);
+      _showToast('Atualização cancelada — trava de dados ativada', null);
+      _btnSpinStop('Erro: trava de dados');
+      return;
+    }
+
+    // Backup para "Restaurar cópia anterior" (mesmo formato que sync.js cria)
+    const _localRows = window._syncRows || [];
+    const _undoData = JSON.stringify(_localRows);
+    try {
+      localStorage.setItem('sync:undo', _undoData);
+      localStorage.setItem('sync:undo-ts', String(Date.now()));
+      localStorage.setItem('sync:undo-persist', _undoData);
+      localStorage.setItem('sync:undo-persist-ts', String(Date.now()));
+    } catch(e) { console.warn('[auto-sync] backup sync:undo falhou', e); }
+
+    // Cópia de segurança completa (para getLatestSnap e recuperação)
     const snapRows = lsGet('catalogo-musical:v1');
     try { lsSet(SNAP_LATEST_KEY, snapRows || ''); } catch(e) {}
 
-    // Salvar estado ANTES do reload (syncDoUpdate → location.reload())
-    // para evitar re-detecção e toast duplo após o reload
+    // Salvar estado ANTES do reload para evitar re-detecção e toast duplo
     _updateLastCheck();
     lsSet(SNAPSHOT_KEY, diff._newSnapshotId || '');
 
@@ -329,12 +366,20 @@
       parts.push(diff.removed.length + (diff.removed.length === 1 ? ' saiu' : ' saíram'));
     const toastMsg = parts.length ? 'Playlist atualizada: ' + parts.join(', ') : 'Playlist atualizada';
 
-    // Passar mensagem e IDs novos para após o reload via sessionStorage
+    // Passar msg, diff resumido e IDs novos para após o reload
     try {
       sessionStorage.setItem('dashbeat:auto-sync-msg', toastMsg);
+      sessionStorage.setItem('dashbeat:auto-sync-diff', JSON.stringify({
+        added:   diff.added.map(function(t){ return { name: t.name||t.title, artists: t.artists||[] }; }),
+        removed: diff.removed.map(function(t){ return { title: t.title, artist: t.artist }; }),
+      }));
       if (diff.added.length)
         sessionStorage.setItem('dashbeat:auto-sync-added', JSON.stringify(diff.added.map(function(a){ return a.id; })));
     } catch(e) {}
+
+    // Notificar sync.js para atualizar botão "Restaurar cópia anterior"
+    if (typeof window.syncUpdateRestoreVisibility === 'function')
+      window.syncUpdateRestoreVisibility();
 
     // Suprimir flash duplicado (syncDoUpdate chama setFlash + location.reload)
     window._autoSyncApplying = true;
@@ -527,10 +572,11 @@
   /* ── inicialização ── */
 
   document.addEventListener('DOMContentLoaded', function () {
-    // Toast de atualização automática após reload
-    var _pendingMsg = (function(){ try { var v = sessionStorage.getItem('dashbeat:auto-sync-msg'); if(v) sessionStorage.removeItem('dashbeat:auto-sync-msg'); return v||null; } catch(e){ return null; } })();
+    // Toast e banco após reload de atualização automática
+    var _pendingMsg   = (function(){ try { var v = sessionStorage.getItem('dashbeat:auto-sync-msg');   if(v) sessionStorage.removeItem('dashbeat:auto-sync-msg');   return v||null; }   catch(e){ return null; } })();
+    var _pendingDiff  = (function(){ try { var v = sessionStorage.getItem('dashbeat:auto-sync-diff');  if(v) sessionStorage.removeItem('dashbeat:auto-sync-diff');  return v ? JSON.parse(v) : null; } catch(e){ return null; } })();
     var _pendingAdded = (function(){ try { var v = sessionStorage.getItem('dashbeat:auto-sync-added'); if(v) sessionStorage.removeItem('dashbeat:auto-sync-added'); return v ? JSON.parse(v) : null; } catch(e){ return null; } })();
-    if (_pendingMsg) setTimeout(function(){ _showToast(_pendingMsg, null); _btnSpinStop('Atualizado'); }, 500);
+    if (_pendingMsg) setTimeout(function(){ _showToast(_pendingMsg, _pendingDiff||null); _btnSpinStop('Atualizado'); }, 500);
     if (_pendingAdded && _pendingAdded.length) {
       setTimeout(function(){
         if (window.GenerosBanco && window.GenerosBanco.fetchFromBank && window.T) {
@@ -539,6 +585,71 @@
           if (newRows.length) window.GenerosBanco.fetchFromBank(newRows).catch(function(){});
         }
       }, 2500);
+    }
+
+    // Recuperação de datas truncadas pelo bug 5.29 (roda uma vez)
+    var _RECOVERY_KEY = 'dashbeat:recovery-done-2026-12-30';
+    if (!localStorage.getItem(_RECOVERY_KEY)) {
+      setTimeout(function(){
+        try {
+          var _store = JSON.parse(localStorage.getItem('catalogo-musical:v1') || 'null');
+          if (!_store || !Array.isArray(_store.rows)) return;
+
+          // Fontes de recuperação (não apagar)
+          var _src1 = JSON.parse(localStorage.getItem('dashbeat:copia-datas-2026-12-30') || 'null');
+          var _src2raw = localStorage.getItem('dashbeat:sync-snapshot-latest');
+          var _src2 = null;
+          if (_src2raw) {
+            try { var _p = JSON.parse(_src2raw); _src2 = Array.isArray(_p) ? _p : (_p && Array.isArray(_p.rows) ? _p.rows : null); } catch(e) {}
+          }
+
+          // Montar índice id → data completa
+          var _dateMap = {};
+          function _indexSource(src) {
+            if (!Array.isArray(src)) return;
+            for (var _i = 0; _i < src.length; _i++) {
+              var _r = src[_i];
+              var _id = (_r && (_r.id || (_r.m && _r.m.id))) || '';
+              var _dt = String((_r && _r.date) || '');
+              if (_id && _dt.length > 4 && !_dateMap[_id]) _dateMap[_id] = _dt;
+            }
+          }
+          _indexSource(Array.isArray(_src1) ? _src1 : (_src1 && Array.isArray(_src1.rows) ? _src1.rows : _src1));
+          _indexSource(_src2);
+
+          if (!Object.keys(_dateMap).length) { localStorage.setItem(_RECOVERY_KEY, '1'); return; }
+
+          var _restored = 0;
+          for (var _j = 0; _j < _store.rows.length; _j++) {
+            var _row = _store.rows[_j];
+            if (!Array.isArray(_row)) continue;
+            var _rowDate = String(_row[5] || '');
+            if (_rowDate.length !== 4) continue; // já completa ou vazia
+            var _rowId = (_row[6] && _row[6].id) || '';
+            var _full = _rowId ? _dateMap[_rowId] : null;
+            if (_full && _full.slice(0, 4) === _rowDate) {
+              _row[5] = _full;
+              _restored++;
+            }
+          }
+
+          if (_restored > 0) {
+            try {
+              localStorage.setItem('catalogo-musical:v1', JSON.stringify(_store));
+              console.log('[auto-sync] recuperação: ' + _restored + ' datas restauradas');
+              // Atualizar a tela sem reload completo
+              if (typeof window.render === 'function') window.render();
+            } catch(e) {
+              console.error('[auto-sync] recuperação: falhou ao salvar', e);
+            }
+          } else {
+            console.log('[auto-sync] recuperação: nenhuma data a restaurar');
+          }
+          localStorage.setItem(_RECOVERY_KEY, '1');
+        } catch(e) {
+          console.error('[auto-sync] recuperação: erro', e);
+        }
+      }, 1500);
     }
 
     // Verificação inicial após o token estar disponível

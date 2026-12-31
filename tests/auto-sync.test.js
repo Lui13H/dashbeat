@@ -83,7 +83,7 @@ function _buildSpotifyRows(localRows, spTracks) {
       const mCopy = local.m ? Object.assign({}, local.m) : { id: t.id };
       if (!mCopy.id) mCopy.id = t.id;
       return [n++, local.title, local.artist, local.album||'', local.sec||spSec,
-              String(local.date||'').slice(0,4)||spYear, mCopy];
+              local.date||spYear, mCopy];
     }
     return [n++, t.name, spArtist, spAlbum, spSec, spYear, { id: t.id }];
   });
@@ -500,6 +500,116 @@ console.log('\n── Cenário 15: _waitForTokenAndCheck aguarda token ──');
   assert('15: check chamado após token aparecer', checkCalled);
   assert('15: esperou pelo menos 2 tentativas', calls >= 2);
 })();
+
+/* ── Cenário 16: _buildSpotifyRows preserva data completa de faixa existente ── */
+/* Deve FALHAR na 5.29 (bug .slice(0,4)) e PASSAR na 5.30 (fix) */
+console.log('\n── Cenário 16: _buildSpotifyRows — data completa preservada ──');
+{
+  const localRows = [
+    { id: 'id1', n: 1, title: 'One', artist: 'Metallica', album: 'Justice', date: '1988-08-25', sec: 519,
+      m: { id: 'id1', x: false, ty: 'album' } },
+    { id: 'id2', n: 2, title: 'Battery', artist: 'Metallica', album: 'Master', date: '1986-03-03', sec: 312,
+      m: { id: 'id2', x: false } },
+  ];
+  const spTracks = [
+    { id: 'id1', name: 'One', artists: [{name:'Metallica'}],
+      album: { name: 'Justice', release_date: '1988-08-25' }, duration_ms: 519000 },
+    { id: 'id2', name: 'Battery', artists: [{name:'Metallica'}],
+      album: { name: 'Master', release_date: '1986-03-03' }, duration_ms: 312000 },
+  ];
+  const rows = _buildSpotifyRows(localRows, spTracks);
+
+  assert('16: id1 data completa preservada', rows[0][5] === '1988-08-25');
+  assert('16: id2 data completa preservada', rows[1][5] === '1986-03-03');
+  assert('16: id1 m.ty preservado',          rows[0][6] && rows[0][6].ty === 'album');
+
+  // Verificação explícita do bug 5.29: o valor errado seria '1988'
+  assert('16: NÃO truncou para "1988"',  rows[0][5] !== '1988');
+  assert('16: NÃO truncou para "1986"',  rows[1][5] !== '1986');
+}
+
+/* ── Cenário 17: _buildSpotifyRows usa ano do Spotify para faixa nova ── */
+console.log('\n── Cenário 17: _buildSpotifyRows — faixa nova usa ano do Spotify ──');
+{
+  const localRows = [
+    { id: 'id1', n: 1, title: 'Existing', artist: 'X', date: '1990-05-10', sec: 200, m: { id: 'id1' } },
+  ];
+  const spTracks = [
+    { id: 'id1', name: 'Existing', artists: [{name:'X'}],
+      album: { name: 'AlbX', release_date: '1990-05-10' }, duration_ms: 200000 },
+    { id: 'id2', name: 'NewTrack', artists: [{name:'Y'}],
+      album: { name: 'AlbY', release_date: '2023-11-15' }, duration_ms: 240000 },
+  ];
+  const rows = _buildSpotifyRows(localRows, spTracks);
+
+  assert('17: faixa existente mantém data completa', rows[0][5] === '1990-05-10');
+  assert('17: faixa nova usa extractYear (só ano)',   rows[1][5] === '2023');
+}
+
+/* ── Cenário 18: trava detecta perda de data completa ── */
+/* Simula a lógica da trava inline (sem acesso a window._syncRows) */
+console.log('\n── Cenário 18: trava — data completa perdida → abortar ──');
+{
+  function _runGuard(localRows, spotifyRows) {
+    const localMap = new Map();
+    for (const r of localRows) {
+      const id = r.id || (r.m && r.m.id) || '';
+      if (id) localMap.set(id, r);
+    }
+    const fails = [];
+    for (const newRow of spotifyRows) {
+      const m = newRow[6];
+      const id = m && m.id;
+      if (!id) continue;
+      const orig = localMap.get(id);
+      if (!orig) continue;
+      const origDate = String(orig.date || '');
+      const newDate  = String(newRow[5] || '');
+      if (origDate.length > 4 && newDate.length <= 4)
+        fails.push({ id, field: 'date', was: origDate, got: newDate });
+    }
+    return fails;
+  }
+
+  // Versão BUGADA: produz linha com data truncada
+  function buildBuggedRows(localRows, spTracks) {
+    const localById = new Map();
+    for (const row of localRows) {
+      const id = row.id || (row.m && row.m.id) || '';
+      if (id && !localById.has(id)) localById.set(id, row);
+    }
+    let n = 1;
+    return spTracks.map(function (t) {
+      const local = localById.get(t.id);
+      if (local) {
+        const mCopy = local.m ? Object.assign({}, local.m) : { id: t.id };
+        return [n++, local.title, local.artist, local.album||'', local.sec||0,
+                String(local.date||'').slice(0, 4), mCopy]; // BUG 5.29
+      }
+      return [n++, t.name, '', '', 0, '2023', { id: t.id }];
+    });
+  }
+
+  const localRows = [
+    { id: 'idA', n: 1, title: 'TrackA', artist: 'ArtA', date: '1988-08-25', sec: 300,
+      m: { id: 'idA' } },
+  ];
+  const spTracks = [
+    { id: 'idA', name: 'TrackA', artists: [{name:'ArtA'}],
+      album: { name: '', release_date: '1988-08-25' }, duration_ms: 300000 },
+  ];
+
+  const buggedRows  = buildBuggedRows(localRows, spTracks);
+  const fixedRows   = _buildSpotifyRows(localRows, spTracks);
+
+  const failsBugged = _runGuard(localRows, buggedRows);
+  const failsFixed  = _runGuard(localRows, fixedRows);
+
+  assert('18: versão bugada (5.29) ativa a trava',      failsBugged.length > 0);
+  assert('18: versão corrigida (5.30) não ativa trava', failsFixed.length === 0);
+  assert('18: versão bugada gerou "1988" (truncado)',    buggedRows[0][5] === '1988');
+  assert('18: versão corrigida preservou "1988-08-25"',  fixedRows[0][5] === '1988-08-25');
+}
 
 /* ── Relatório ── */
 setTimeout(function () {

@@ -227,6 +227,25 @@ const buggedA = buggedRows.find(r => r[6] && r[6].id === 'id_A');
 if (buggedA && buggedA[6].x === undefined) ok('trava-F: bug original confirmado — {id} sem x');
 else fail('trava-F: bug original não reproduzido como esperado');
 
+// ── 6. Suítes externas (auto-sync + legacy-sync) ──────────────────────────────
+const externalSuites = ['auto-sync.test.js', 'legacy-sync.test.js'];
+for (const suite of externalSuites) {
+  const suitePath = path.join(__dirname, suite);
+  if (!fs.existsSync(suitePath)) { fail(suite, 'arquivo não encontrado'); continue; }
+  const r = spawnSync(process.execPath, [suitePath], { encoding: 'utf-8' });
+  // Extrair contagem da última linha "X testes — Y passaram, Z falharam"
+  const match = (r.stdout || '').match(/(\d+)\s+testes\s+—\s+(\d+)\s+passaram,\s+(\d+)\s+falharam/);
+  if (match) {
+    const [, total, p, f] = match.map(Number);
+    passed += p;
+    failed += f;
+    if (f === 0) ok(suite + ' — ' + p + '/' + total + ' passaram');
+    else         fail(suite + ' — ' + f + ' de ' + total + ' falharam', '\n' + (r.stdout || '').split('\n').filter(l => l.includes('FAIL')).join('\n'));
+  } else {
+    fail(suite, 'saída inesperada: ' + (r.stdout || '').slice(0, 200));
+  }
+}
+
 // ── Relatório final ───────────────────────────────────────────────────────────
 function report() {
   console.log('\n══════════════════════════════════════════════');

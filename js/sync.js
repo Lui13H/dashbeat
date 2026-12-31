@@ -341,11 +341,7 @@
   /* ── atualização ── */
 
   function doUpdate(diff, forceConfirmed) {
-    // ⚠️ MANUTENÇÃO: bloqueado por bug de datas (5.29 → 5.30)
-    showToast('Em manutenção, volta logo.');
-    return;
-
-    // Trava D: re-verificar por dentro antes de gravar // eslint-disable-line no-unreachable
+    // Trava D: re-verificar por dentro antes de gravar
     if (!diff.spotifyRows || !diff.spotifyRows.length) {
       showToast('Erro: lista de faixas vazia. Nada foi alterado.');
       return;
@@ -800,10 +796,10 @@
         // inclusive os que o código não conhece (m.x, m.ty, m.gs, etc.).
         // Apenas n (posição) é atualizado para refletir a ordem nova no Spotify.
         var sec = localRow.sec ? localRow.sec : spSec;
-        var localYear = String(localRow.date || '').slice(0, 4) || spYear;
+        var localDate = localRow.date || spYear;
         var mCopy = localRow.m ? Object.assign({}, localRow.m) : {id: t.id};
         if (!mCopy.id) mCopy.id = t.id;
-        return [n++, localRow.title, localRow.artist, localRow.album || '', sec, localYear, mCopy];
+        return [n++, localRow.title, localRow.artist, localRow.album || '', sec, localDate, mCopy];
       } else {
         // Faixa nova: usar dados do Spotify
         return [n++, t.name, spArtist, spAlbum, spSec, spYear, { id: t.id }];
