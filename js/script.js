@@ -36,7 +36,8 @@ function writeStore(obj){
           if (!_nid) continue;
           const _exDate = _exMap.get(_nid);
           const _newDate = String((_nr && _nr[5]) || '');
-          if (_exDate && _newDate.length > 0 && _exDate !== _newDate)
+          // bloqueia apenas downgrade de precisão (ex: "2009-09-09" → "2009"), não correções manuais
+          if (_exDate && _newDate.length > 0 && _newDate.length < _exDate.length)
             _nr[5] = _exDate;
           const _exAlb = _exAlbMap.get(_nid);
           const _newAlb = (_nr[3] != null) ? String(_nr[3]) : '';
@@ -640,6 +641,7 @@ function setPlaylistFilter(name, ids, total = ids.size, orderedIds = null){
   WAVE.forEach((t, i) => { if (t._w) t._w.setAttribute("x", (i + .18) + ""); });
   _refreshViews();
   window._syncPlFilterName = name;
+  try { dispatchEvent(new CustomEvent('pl:filter-change', {detail: {name}})); } catch(e) {}
   try {
     const _prevSp = JSON.parse(localStorage.getItem(LAST_PL_KEY)||'{}').spotifyId || null;
     localStorage.setItem(LAST_PL_KEY, JSON.stringify({name, ids: [...ids], total, orderedIds: orderedIds || null, ...((_prevSp||state.playlistSpId) ? {spotifyId: _prevSp||state.playlistSpId} : {})}));
@@ -659,6 +661,7 @@ function clearPlaylistFilter(){
     _savedCatalog = null;
   }
   state.playlistIds = null; state.playlistSpId = null; window._syncPlFilterName = null;
+  try { dispatchEvent(new CustomEvent('pl:filter-change', {detail: {name: null}})); } catch(e) {}
   const _grpPlC = document.getElementById('dt-grp-playlist'); if (_grpPlC) _grpPlC.hidden = false;
   state.bands.clear(); state.albums.clear(); state.genres.clear(); state.years.clear(); state.tags.clear();
   _plFilterName = null;
@@ -10275,6 +10278,8 @@ window._readyPromise = (document.fonts && document.fonts.ready ? document.fonts.
       BY_PLAYLIST = [...T].sort((a, b) => a.n - b.n);
       BY_RELEASE  = [...T].sort((a, b) => (a.date || "9999").localeCompare(b.date || "9999") || a.n - b.n);
       _activeByPl = BY_PLAYLIST; NN = BY_PLAYLIST.length;
+      // expõe catálogo completo para módulos externos (banco de gêneros, auto-sync)
+      window.T = T; window.BY_PLAYLIST = BY_PLAYLIST;
     }
     // persiste o catálogo completo com as novas faixas
     writeStore({rows: [...baseT].sort((a, b) => a.n - b.n).map(_catalogRowFrom), updated: Date.now()});
@@ -10442,8 +10447,8 @@ window._readyPromise = (document.fonts && document.fonts.ready ? document.fonts.
         if (filled > 0){ _recomputeStats(); _refreshViews(); toast(`${filled} faixa${filled !== 1 ? 's' : ''} completada${filled !== 1 ? 's' : ''} com dados do Spotify`); }
         // garantir que o card de gêneros reflita os dados da nova playlist imediatamente
         try { cardRender('genres'); } catch(e) {}
-        // disparar consulta ao banco de gêneros para faixas novas do catálogo completo
-        if (added > 0) setTimeout(() => dispatchEvent(new Event('fx:refresh')), 500);
+        // disparar consulta ao banco de gêneros sempre após análise (atualiza window.T completo)
+        setTimeout(() => dispatchEvent(new Event('fx:refresh')), 500);
         if (!_activeT.length){
           showErr(`<strong>${name}</strong>: nenhuma faixa pôde ser adicionada ao catálogo.`);
           clearPlaylistFilter();

@@ -407,6 +407,8 @@
       });
       bannerObs.observe(banner, { attributes: true, attributeFilter: ['hidden', 'style', 'class'] });
     }
+    // Re-patchar quando filtro de playlist muda (badge "No painel agora")
+    window.addEventListener('pl:filter-change', () => _patchNpmCatalogCard(listView));
   }
 
   /* ── monkey-patch de openOrStartNpPage: mobile abre na lista ── */

@@ -140,7 +140,8 @@ function makeWriteStore(ls, storeKey) {
             if (!_nid) continue;
             const _exDate = _exMap.get(_nid);
             const _newDate = String((_nr && _nr[5]) || '');
-            if (_exDate && _newDate.length > 0 && _exDate !== _newDate)
+            // bloqueia apenas downgrade de precisão (ex: "2009-09-09" → "2009"), não correções manuais
+            if (_exDate && _newDate.length > 0 && _newDate.length < _exDate.length)
               _nr[5] = _exDate;
             const _exAlb = _exAlbMap.get(_nid);
             const _newAlb = (_nr[3] != null) ? String(_nr[3]) : '';
@@ -1440,9 +1441,9 @@ function makeSpTrack(id) {
   assert('35: comparação por IDs preserva sp0 (trava correta)', sp0InFull === true);
 }
 
-/* ── Cenário 36: writeStore — trava estendida: data E álbum protegidos contra qualquer mudança ── */
+/* ── Cenário 36: writeStore — trava de datas/álbuns: downgrade bloqueado, correção manual permitida ── */
 {
-  console.log('\n── Cenário 36: writeStore — protege data E álbum contra qualquer mudança ──');
+  console.log('\n── Cenário 36: writeStore — trava de datas/álbuns ──');
   const ls = makeLS();
   const SK = 'catalogo-musical:v1';
   const ws = makeWriteStore(ls, SK);
@@ -1455,21 +1456,20 @@ function makeSpTrack(id) {
   ]};
   ls.setItem(SK, JSON.stringify(stored));
 
-  // Auto-sync tentando sobrescrever com datas e álbuns errados
+  // Auto-sync tentando sobrescrever: id-a com data completa diferente (permitido = correção),
+  // id-b com data só-ano (bloqueado = downgrade), id-c com álbum errado (bloqueado)
   const newRows = [
-    [1, 'Song A', 'Band A', 'Album ERRADO', 300, '1999-01-01', {id:'id-a'}],  // data diferente, álbum diferente
-    [2, 'Song B', 'Band B', 'Album ERRADO', 240, '2011',       {id:'id-b'}],  // data só ano, álbum diferente
-    [3, 'Song C', 'Band C', 'Album C',       200, '2000-01-01', {id:'id-c'}], // sem mudança
+    [1, 'Song A', 'Band A', 'Album Correto', 300, '1999-01-01', {id:'id-a'}],  // data completa diferente → permitida
+    [2, 'Song B', 'Band B', 'Album Certo',   240, '2011',       {id:'id-b'}],  // data só-ano → bloqueada
+    [3, 'Song C', 'Band C', 'Album ERRADO',   200, '2000-01-01', {id:'id-c'}], // álbum errado → bloqueado
   ];
   ws({ rows: newRows, updated: Date.now() });
 
   const after = JSON.parse(ls.getItem(SK));
-  assert('36: data completa protegida contra outra data completa (id-a)', after.rows[0][5] === '2009-09-09');
-  assert('36: data completa protegida contra data só-ano (id-b)',         after.rows[1][5] === '2011-06-21');
-  assert('36: data inalterada não muda (id-c)',                           after.rows[2][5] === '2000-01-01');
-  assert('36: álbum protegido (id-a)',  after.rows[0][3] === 'Album Correto');
-  assert('36: álbum protegido (id-b)',  after.rows[1][3] === 'Album Certo');
-  assert('36: álbum sem mudança (id-c)', after.rows[2][3] === 'Album C');
+  assert('36: correção manual (data completa → data completa diferente) é permitida', after.rows[0][5] === '1999-01-01');
+  assert('36: downgrade data completa → só-ano é bloqueado (id-b)',                  after.rows[1][5] === '2011-06-21');
+  assert('36: data inalterada não muda (id-c)',                                       after.rows[2][5] === '2000-01-01');
+  assert('36: álbum protegido contra sobrescrita (id-c)', after.rows[2][3] === 'Album C');
 
   // Faixa sem ID não deve ser protegida
   const ls2 = makeLS();
@@ -1478,6 +1478,14 @@ function makeSpTrack(id) {
   ws2({ rows: [[1,'Ex','Art','NewAlbum',200,'2021-05-01']] });
   const after2 = JSON.parse(ls2.getItem(SK));
   assert('36: faixa sem ID não é protegida (data pode mudar)', after2.rows[0][5] === '2021-05-01');
+
+  // Data vazia passa (usuário limpou)
+  const ls3 = makeLS();
+  const ws3 = makeWriteStore(ls3, SK);
+  ls3.setItem(SK, JSON.stringify({ rows: [[1,'Song','Band','Alb',200,'2020-01-01',{id:'id-x'}]] }));
+  ws3({ rows: [[1,'Song','Band','Alb',200,'',{id:'id-x'}]], updated: Date.now() });
+  const after3 = JSON.parse(ls3.getItem(SK));
+  assert('36: data vazia não é bloqueada (usuário limpou)', after3.rows[0][5] === '');
 }
 
 /* ── Cenário 37: _cleanupExampleMix — remove faixas com sufixo no título ── */
