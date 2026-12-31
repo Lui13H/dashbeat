@@ -8,6 +8,26 @@ function readStore(){
   return s && Array.isArray(s.rows) && s.rows.length ? s : null;
 }
 function writeStore(obj){
+  // Trava: nunca sobrescrever data completa com só o ano (4 chars)
+  try {
+    const _cur = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+    if (_cur && Array.isArray(_cur.rows) && obj && Array.isArray(obj.rows)) {
+      const _exMap = new Map();
+      for (const _er of _cur.rows) {
+        const _eid = _er && _er[6] && _er[6].id;
+        const _ed  = String((_er && _er[5]) || '');
+        if (_eid && _ed.length > 4) _exMap.set(_eid, _ed);
+      }
+      if (_exMap.size) {
+        for (const _nr of obj.rows) {
+          const _nid = _nr && _nr[6] && _nr[6].id;
+          if (!_nid) continue;
+          if (_exMap.has(_nid) && String((_nr && _nr[5]) || '').length === 4)
+            _nr[5] = _exMap.get(_nid);
+        }
+      }
+    }
+  } catch(e) {}
   let ok = false;
   try { localStorage.setItem(STORE_KEY, JSON.stringify(obj)); ok = true; } catch (e) {}
   try { window.name = JSON.stringify({k: STORE_KEY, v: obj}); ok = true; } catch (e) {}

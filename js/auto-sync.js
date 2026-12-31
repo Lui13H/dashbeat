@@ -229,8 +229,8 @@
     const tracks = [];
     let url = 'https://api.spotify.com/v1/playlists/' + encodeURIComponent(playlistId) +
       '/items?limit=100&fields=total,next,items(' +
-      'item(id,name,artists(name),album(name,release_date),duration_ms,is_local,added_at),' +
-      'track(id,name,artists(name),album(name,release_date),duration_ms,is_local),added_at)';
+      'item(id,name,artists(name),album(name,album_type,release_date,total_tracks,id),duration_ms,is_local,explicit,track_number,uri,added_at),' +
+      'track(id,name,artists(name),album(name,album_type,release_date,total_tracks,id),duration_ms,is_local,explicit,track_number,uri),added_at)';
 
     let totalExpected = null;
     let pagesOk = 0;
@@ -270,6 +270,16 @@
     return { added, removed };
   }
 
+  /* ── data completa do Spotify (mesmo padrão que spotifyDate em script.js) ── */
+
+  function _spotifyDate(album) {
+    const d = (album && album.release_date) || '';
+    if (d.length >= 10) return d.slice(0, 10);
+    if (d.length === 7) return d + '-01';
+    if (d.length === 4) return d + '-01-01';
+    return d;
+  }
+
   /* ── construção de spotifyRows preservando metadados locais e respeitando ordem ── */
 
   function _buildSpotifyRows(localRows, spTracks) {
@@ -296,7 +306,15 @@
         return [n++, local.title, local.artist, local.album || '', local.sec || spSec,
                 local.date || spYear, mCopy];
       }
-      return [n++, t.name, spArtist, spAlbum, spSec, spYear, { id: t.id }];
+      const spDate = _spotifyDate(t.album) || spYear;
+      const spMeta = { id: t.id };
+      if (typeof t.explicit === 'boolean') spMeta.x = t.explicit ? 1 : 0;
+      if (t.album && t.album.album_type)   spMeta.ty = t.album.album_type;
+      if (t.track_number)                  spMeta.tn = t.track_number;
+      if (t.album && t.album.total_tracks) spMeta.tt = t.album.total_tracks;
+      if (t.album && t.album.id)           spMeta.ai = t.album.id;
+      if (t.uri)                           spMeta.u  = t.uri;
+      return [n++, t.name, spArtist, spAlbum, spSec, spDate, spMeta];
     });
   }
 
@@ -380,6 +398,16 @@
     // Notificar sync.js para atualizar botão "Restaurar cópia anterior"
     if (typeof window.syncUpdateRestoreVisibility === 'function')
       window.syncUpdateRestoreVisibility();
+
+    // Atualizar last-playlist para que "X de Y no catálogo" não apareça após sync correto
+    try {
+      const _lp = JSON.parse(localStorage.getItem('catalogo-musical:last-playlist') || '{}');
+      if (_lp && _lp.name) {
+        _lp.ids   = spotifyRows.map(function(r){ return r[6] && r[6].id; }).filter(Boolean);
+        _lp.total = _lp.ids.length;
+        localStorage.setItem('catalogo-musical:last-playlist', JSON.stringify(_lp));
+      }
+    } catch(e) {}
 
     // Suprimir flash duplicado (syncDoUpdate chama setFlash + location.reload)
     window._autoSyncApplying = true;
@@ -609,8 +637,17 @@
             if (!Array.isArray(src)) return;
             for (var _i = 0; _i < src.length; _i++) {
               var _r = src[_i];
-              var _id = (_r && (_r.id || (_r.m && _r.m.id))) || '';
-              var _dt = String((_r && _r.date) || '');
+              if (!_r) continue;
+              var _id, _dt;
+              if (Array.isArray(_r)) {
+                // linha raw: [n, title, artist, album, sec, date, m]
+                _id = (_r[6] && _r[6].id) || '';
+                _dt = String(_r[5] || '');
+              } else {
+                // objeto T-style: {id, date, m, ...}
+                _id = (_r.id || (_r.m && _r.m.id)) || '';
+                _dt = String(_r.date || '');
+              }
               if (_id && _dt.length > 4 && !_dateMap[_id]) _dateMap[_id] = _dt;
             }
           }
@@ -636,9 +673,19 @@
           if (_restored > 0) {
             try {
               localStorage.setItem('catalogo-musical:v1', JSON.stringify(_store));
-              console.log('[auto-sync] recuperação: ' + _restored + ' datas restauradas');
-              // Atualizar a tela sem reload completo
-              if (typeof window.render === 'function') window.render();
+              // Verificar que as datas ficaram gravadas antes de marcar como feito
+              var _verify = JSON.parse(localStorage.getItem('catalogo-musical:v1') || 'null');
+              var _verFull = 0;
+              if (_verify && Array.isArray(_verify.rows)) {
+                for (var _vj = 0; _vj < _verify.rows.length; _vj++) {
+                  if (String(((_verify.rows[_vj]) || [])[5] || '').length > 4) _verFull++;
+                }
+              }
+              console.log('[auto-sync] recuperação: ' + _restored + ' datas restauradas, ' + _verFull + ' completas verificadas');
+              // Marcar como feito ANTES do reload para não re-executar
+              localStorage.setItem(_RECOVERY_KEY, '1');
+              location.reload();
+              return;
             } catch(e) {
               console.error('[auto-sync] recuperação: falhou ao salvar', e);
             }

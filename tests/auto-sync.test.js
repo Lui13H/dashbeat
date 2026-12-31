@@ -66,6 +66,14 @@ function _lightDiff(localRows, spTracks) {
   return { added, removed };
 }
 
+function _spotifyDate(album) {
+  const d = (album && album.release_date) || '';
+  if (d.length >= 10) return d.slice(0, 10);
+  if (d.length === 7) return d + '-01';
+  if (d.length === 4) return d + '-01-01';
+  return d;
+}
+
 function _buildSpotifyRows(localRows, spTracks) {
   const localById = new Map();
   for (const row of localRows) {
@@ -85,8 +93,62 @@ function _buildSpotifyRows(localRows, spTracks) {
       return [n++, local.title, local.artist, local.album||'', local.sec||spSec,
               local.date||spYear, mCopy];
     }
-    return [n++, t.name, spArtist, spAlbum, spSec, spYear, { id: t.id }];
+    const spDate = _spotifyDate(t.album) || spYear;
+    const spMeta = { id: t.id };
+    if (typeof t.explicit === 'boolean') spMeta.x = t.explicit ? 1 : 0;
+    if (t.album && t.album.album_type)   spMeta.ty = t.album.album_type;
+    if (t.track_number)                  spMeta.tn = t.track_number;
+    if (t.album && t.album.total_tracks) spMeta.tt = t.album.total_tracks;
+    if (t.album && t.album.id)           spMeta.ai = t.album.id;
+    if (t.uri)                           spMeta.u  = t.uri;
+    return [n++, t.name, spArtist, spAlbum, spSec, spDate, spMeta];
   });
+}
+
+/* writeStore inline com guard (espelho de script.js) */
+function makeWriteStore(ls, storeKey) {
+  return function writeStore(obj) {
+    try {
+      const _cur = JSON.parse(ls.getItem(storeKey) || 'null');
+      if (_cur && Array.isArray(_cur.rows) && obj && Array.isArray(obj.rows)) {
+        const _exMap = new Map();
+        for (const _er of _cur.rows) {
+          const _eid = _er && _er[6] && _er[6].id;
+          const _ed  = String((_er && _er[5]) || '');
+          if (_eid && _ed.length > 4) _exMap.set(_eid, _ed);
+        }
+        if (_exMap.size) {
+          for (const _nr of obj.rows) {
+            const _nid = _nr && _nr[6] && _nr[6].id;
+            if (!_nid) continue;
+            if (_exMap.has(_nid) && String((_nr && _nr[5]) || '').length === 4)
+              _nr[5] = _exMap.get(_nid);
+          }
+        }
+      }
+    } catch(e) {}
+    try { ls.setItem(storeKey, JSON.stringify(obj)); return true; } catch(e) { return false; }
+  };
+}
+
+/* indexSource inline (espelho do bloco de recuperação de auto-sync.js) */
+function makeIndexSource(dateMap) {
+  return function _indexSource(src) {
+    if (!Array.isArray(src)) return;
+    for (let i = 0; i < src.length; i++) {
+      const r = src[i];
+      if (!r) continue;
+      let id, dt;
+      if (Array.isArray(r)) {
+        id = (r[6] && r[6].id) || '';
+        dt = String(r[5] || '');
+      } else {
+        id = (r.id || (r.m && r.m.id)) || '';
+        dt = String(r.date || '');
+      }
+      if (id && dt.length > 4 && !dateMap[id]) dateMap[id] = dt;
+    }
+  };
 }
 
 function makeAutoSync(ls) {
@@ -528,8 +590,8 @@ console.log('\n── Cenário 16: _buildSpotifyRows — data completa preservad
   assert('16: NÃO truncou para "1986"',  rows[1][5] !== '1986');
 }
 
-/* ── Cenário 17: _buildSpotifyRows usa ano do Spotify para faixa nova ── */
-console.log('\n── Cenário 17: _buildSpotifyRows — faixa nova usa ano do Spotify ──');
+/* ── Cenário 17: _buildSpotifyRows usa data completa do Spotify para faixa nova ── */
+console.log('\n── Cenário 17: _buildSpotifyRows — faixa nova usa data completa + meta completa ──');
 {
   const localRows = [
     { id: 'id1', n: 1, title: 'Existing', artist: 'X', date: '1990-05-10', sec: 200, m: { id: 'id1' } },
@@ -537,13 +599,21 @@ console.log('\n── Cenário 17: _buildSpotifyRows — faixa nova usa ano do S
   const spTracks = [
     { id: 'id1', name: 'Existing', artists: [{name:'X'}],
       album: { name: 'AlbX', release_date: '1990-05-10' }, duration_ms: 200000 },
-    { id: 'id2', name: 'NewTrack', artists: [{name:'Y'}],
-      album: { name: 'AlbY', release_date: '2023-11-15' }, duration_ms: 240000 },
+    { id: 'id2', name: 'Enter Sandman', artists: [{name:'Metallica'}],
+      album: { name: 'Metallica', release_date: '1991-07-30', album_type: 'album', total_tracks: 12, id: 'alb-id-black' },
+      duration_ms: 331000, explicit: false, track_number: 1, uri: 'spotify:track:id2' },
   ];
   const rows = _buildSpotifyRows(localRows, spTracks);
 
-  assert('17: faixa existente mantém data completa', rows[0][5] === '1990-05-10');
-  assert('17: faixa nova usa extractYear (só ano)',   rows[1][5] === '2023');
+  assert('17: faixa existente mantém data completa',     rows[0][5] === '1990-05-10');
+  assert('17: faixa nova usa data completa do Spotify',  rows[1][5] === '1991-07-30');
+  assert('17: faixa nova tem id no m',                   rows[1][6] && rows[1][6].id === 'id2');
+  assert('17: faixa nova tem explicit (x=0)',            rows[1][6] && rows[1][6].x === 0);
+  assert('17: faixa nova tem album_type (ty)',           rows[1][6] && rows[1][6].ty === 'album');
+  assert('17: faixa nova tem track_number (tn=1)',       rows[1][6] && rows[1][6].tn === 1);
+  assert('17: faixa nova tem total_tracks (tt=12)',      rows[1][6] && rows[1][6].tt === 12);
+  assert('17: faixa nova tem album_id (ai)',             rows[1][6] && rows[1][6].ai === 'alb-id-black');
+  assert('17: faixa nova tem uri (u)',                   rows[1][6] && rows[1][6].u === 'spotify:track:id2');
 }
 
 /* ── Cenário 18: trava detecta perda de data completa ── */
@@ -609,6 +679,213 @@ console.log('\n── Cenário 18: trava — data completa perdida → abortar �
   assert('18: versão corrigida (5.30) não ativa trava', failsFixed.length === 0);
   assert('18: versão bugada gerou "1988" (truncado)',    buggedRows[0][5] === '1988');
   assert('18: versão corrigida preservou "1988-08-25"',  fixedRows[0][5] === '1988-08-25');
+}
+
+/* ── Cenário 19: _indexSource — processa linhas em formato array (snapshot raw) ── */
+console.log('\n── Cenário 19: _indexSource — linhas raw (array) e objeto ──');
+{
+  const dateMap = {};
+  const idx = makeIndexSource(dateMap);
+
+  // linhas raw (formato catalogo-musical:v1)
+  const rawRows = [
+    [1, 'One', 'Metallica', 'Justice', 519, '1988-08-25', { id: 'idA' }],
+    [2, 'Battery', 'Metallica', 'Master', 312, '1986-03-03', { id: 'idB' }],
+  ];
+  idx(rawRows);
+  assert('19: raw — idA data indexada',  dateMap['idA'] === '1988-08-25');
+  assert('19: raw — idB data indexada',  dateMap['idB'] === '1986-03-03');
+
+  // linhas T-style (formato _syncRows / copia-datas)
+  const dateMap2 = {};
+  const idx2 = makeIndexSource(dateMap2);
+  const objRows = [
+    { id: 'idC', date: '2000-06-15', m: { id: 'idC' } },
+    { id: 'idD', date: '1990',       m: { id: 'idD' } }, // ano só → não indexa
+  ];
+  idx2(objRows);
+  assert('19: obj — idC data completa indexada', dateMap2['idC'] === '2000-06-15');
+  assert('19: obj — idD (só ano) não indexado',  !dateMap2['idD']);
+}
+
+/* ── Cenário 20: recuperação — marca chave antes de recarregar (não re-executa) ── */
+console.log('\n── Cenário 20: recuperação — chave marcada antes de reload ──');
+{
+  const RECOVERY_KEY = 'dashbeat:recovery-done-2026-12-30';
+  const ls = makeLS();
+  let reloadCalled = false;
+
+  // Simula o bloco de recuperação
+  function runRecovery(ls, reloadFn) {
+    if (ls.getItem(RECOVERY_KEY)) return 'already-done';
+
+    const store = JSON.parse(ls.getItem('catalogo-musical:v1') || 'null');
+    if (!store || !Array.isArray(store.rows)) return 'no-store';
+
+    const backup = JSON.parse(ls.getItem('dashbeat:copia-datas-2026-12-30') || 'null');
+    const dateMap = {};
+    const idx = makeIndexSource(dateMap);
+    idx(Array.isArray(backup) ? backup : (backup && Array.isArray(backup.rows) ? backup.rows : null));
+
+    if (!Object.keys(dateMap).length) { ls.setItem(RECOVERY_KEY, '1'); return 'no-backup'; }
+
+    let restored = 0;
+    for (const row of store.rows) {
+      if (!Array.isArray(row)) continue;
+      const rowDate = String(row[5] || '');
+      if (rowDate.length !== 4) continue;
+      const rowId = (row[6] && row[6].id) || '';
+      const full  = rowId ? dateMap[rowId] : null;
+      if (full && full.slice(0, 4) === rowDate) { row[5] = full; restored++; }
+    }
+
+    if (restored > 0) {
+      ls.setItem('catalogo-musical:v1', JSON.stringify(store));
+      ls.setItem(RECOVERY_KEY, '1'); // marcar ANTES de reload
+      reloadFn();
+      return 'reloaded';
+    }
+    ls.setItem(RECOVERY_KEY, '1');
+    return 'nothing-to-restore';
+  }
+
+  // Preparar: catálogo com datas truncadas, backup com datas completas
+  const catalogRows = [
+    [1, 'One', 'Metallica', 'Justice', 519, '1988', { id: 'idA' }],
+    [2, 'Battery', 'Metallica', 'Master', 312, '1986', { id: 'idB' }],
+  ];
+  ls.setItem('catalogo-musical:v1', JSON.stringify({ rows: catalogRows, updated: Date.now() }));
+  const backupRows = [
+    { id: 'idA', date: '1988-08-25' },
+    { id: 'idB', date: '1986-03-03' },
+  ];
+  ls.setItem('dashbeat:copia-datas-2026-12-30', JSON.stringify(backupRows));
+
+  const r1 = runRecovery(ls, () => { reloadCalled = true; });
+  assert('20: primeira execução retorna reloaded', r1 === 'reloaded');
+  assert('20: reload chamado',                    reloadCalled);
+  assert('20: chave marcada antes de reload',     ls.getItem(RECOVERY_KEY) === '1');
+
+  // Segunda execução (simula após reload) — não deve rodar
+  const r2 = runRecovery(ls, () => { reloadCalled = true; });
+  assert('20: segunda execução retorna already-done', r2 === 'already-done');
+
+  // Verificar que as datas foram recuperadas
+  const after = JSON.parse(ls.getItem('catalogo-musical:v1') || 'null');
+  assert('20: idA data completa após recuperação', after && after.rows[0][5] === '1988-08-25');
+  assert('20: idB data completa após recuperação', after && after.rows[1][5] === '1986-03-03');
+}
+
+/* ── Cenário 21: writeStore guard — data completa não substituída por ano ── */
+console.log('\n── Cenário 21: writeStore guard — data completa preservada ──');
+{
+  const STORE_KEY = 'catalogo-musical:v1';
+  const ls = makeLS();
+  const ws = makeWriteStore(ls, STORE_KEY);
+
+  // Salvar catálogo com datas completas
+  ls.setItem(STORE_KEY, JSON.stringify({ rows: [
+    [1, 'One', 'Metallica', 'Justice', 519, '1988-08-25', { id: 'idA' }],
+  ], updated: 100 }));
+
+  // Tentar sobrescrever com data truncada
+  const newObj = { rows: [
+    [1, 'One', 'Metallica', 'Justice', 519, '1988', { id: 'idA' }],
+  ], updated: 200 };
+  ws(newObj);
+
+  const saved = JSON.parse(ls.getItem(STORE_KEY) || 'null');
+  assert('21: data completa preservada pela trava', saved && saved.rows[0][5] === '1988-08-25');
+
+  // Data vazia → não bloqueia (intenção do usuário pode ser limpar)
+  ls.setItem(STORE_KEY, JSON.stringify({ rows: [
+    [1, 'Two', 'X', 'Y', 300, '2000-01-15', { id: 'idB' }],
+  ], updated: 100 }));
+  const newObj2 = { rows: [ [1, 'Two', 'X', 'Y', 300, '', { id: 'idB' }] ], updated: 200 };
+  ws(newObj2);
+  const saved2 = JSON.parse(ls.getItem(STORE_KEY) || 'null');
+  assert('21: data vazia não é bloqueada (usuário limpou)', saved2 && saved2.rows[0][5] === '');
+}
+
+/* ── Cenário 22: faixa nova entra com metadados completos ── */
+console.log('\n── Cenário 22: nova faixa — todos os campos de meta preenchidos ──');
+{
+  const localRows = [];
+  const spTracks = [{
+    id: 'idX', name: 'Enter Sandman', artists: [{name:'Metallica'}],
+    album: { name: 'Metallica', release_date: '1991-07-30', album_type: 'album', total_tracks: 12, id: 'alb-black' },
+    duration_ms: 331000, explicit: false, track_number: 1, uri: 'spotify:track:idX',
+  }];
+  const rows = _buildSpotifyRows(localRows, spTracks);
+  const m = rows[0][6];
+
+  assert('22: data completa do Spotify',  rows[0][5] === '1991-07-30');
+  assert('22: id no m',                   m && m.id  === 'idX');
+  assert('22: explicit (x=0)',            m && m.x   === 0);
+  assert('22: album_type (ty=album)',     m && m.ty  === 'album');
+  assert('22: track_number (tn=1)',       m && m.tn  === 1);
+  assert('22: total_tracks (tt=12)',      m && m.tt  === 12);
+  assert('22: album_id (ai)',             m && m.ai  === 'alb-black');
+  assert('22: uri (u)',                   m && m.u   === 'spotify:track:idX');
+}
+
+/* ── Cenário 23: saiu 1 — LAST_PL_KEY atualizado para evitar "X de Y" ── */
+console.log('\n── Cenário 23: saiu 1 — LAST_PL_KEY atualizado após sync ──');
+{
+  const LAST_PL_KEY = 'catalogo-musical:last-playlist';
+  const ls = makeLS();
+
+  // Situação inicial: 571 músicas na playlist salva
+  const oldIds = Array.from({length: 571}, (_, i) => 'id' + i);
+  ls.setItem(LAST_PL_KEY, JSON.stringify({ name: 'Minha Playlist', ids: oldIds, total: 571, spotifyId: 'pl-sp-id' }));
+
+  // Simula o que _applyUpdate faz antes de syncDoUpdate
+  function updateLastPlaylist(ls, spotifyRows) {
+    try {
+      const lp = JSON.parse(ls.getItem(LAST_PL_KEY) || '{}');
+      if (lp && lp.name) {
+        lp.ids   = spotifyRows.map(r => r[6] && r[6].id).filter(Boolean);
+        lp.total = lp.ids.length;
+        ls.setItem(LAST_PL_KEY, JSON.stringify(lp));
+      }
+    } catch(e) {}
+  }
+
+  // Depois de remover 1 faixa: 570 faixas
+  const newRows = Array.from({length: 570}, (_, i) => [i+1, 'T'+i, 'A', '', 200, '2000', { id: 'id'+i }]);
+  updateLastPlaylist(ls, newRows);
+
+  const lp = JSON.parse(ls.getItem(LAST_PL_KEY) || '{}');
+  assert('23: total atualizado para 570',         lp.total === 570);
+  assert('23: ids tem 570 entradas',              lp.ids && lp.ids.length === 570);
+  assert('23: nome preservado',                   lp.name === 'Minha Playlist');
+  assert('23: spotifyId preservado',              lp.spotifyId === 'pl-sp-id');
+  assert('23: id removido não está mais em ids',  lp.ids && !lp.ids.includes('id570'));
+}
+
+/* ── Cenário 24: data corrigida à mão — writeStore guard a preserva ── */
+console.log('\n── Cenário 24: data corrigida à mão — guard preserva ao salvar outro campo ──');
+{
+  const STORE_KEY = 'catalogo-musical:v1';
+  const ls = makeLS();
+  const ws = makeWriteStore(ls, STORE_KEY);
+
+  // Catálogo: idA com data completa corrigida manualmente, idB com só o ano
+  ls.setItem(STORE_KEY, JSON.stringify({ rows: [
+    [1, 'One',  'X', 'AlbA', 519, '1988-08-25', { id: 'idA' }],
+    [2, 'Two',  'X', 'AlbB', 312, '1986',       { id: 'idB' }],
+  ], updated: 100 }));
+
+  // Alguma operação salva com data truncada para idA (bug ou adateFor)
+  const attempt = { rows: [
+    [1, 'One',  'X', 'AlbA', 519, '1988', { id: 'idA' }],
+    [2, 'Two',  'X', 'AlbB', 312, '1986', { id: 'idB' }],
+  ], updated: 200 };
+  ws(attempt);
+
+  const saved = JSON.parse(ls.getItem(STORE_KEY) || 'null');
+  assert('24: data completa de idA preservada pelo guard', saved && saved.rows[0][5] === '1988-08-25');
+  assert('24: idB (já era só ano) não alterada',           saved && saved.rows[1][5] === '1986');
 }
 
 /* ── Relatório ── */
