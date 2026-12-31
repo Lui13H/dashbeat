@@ -195,10 +195,10 @@
 
     const body = buildDiffBody(diff);
 
-    // Trava C: detectar remoção em massa (>20%)
-    var localRows = window._syncRows || [];
-    var massRemoval = isMassRemoval(diff, localRows);
-    var removedPct = localRows.length ? Math.round(diff.removed.length / localRows.length * 100) : 0;
+    // Trava C: detectar remoção em massa (>20%) usando tamanho da PLAYLIST
+    var _plSize = diff.playlistSize || (window._syncRows || []).length;
+    var massRemoval = _plSize ? diff.removed.length / _plSize > 0.2 : false;
+    var removedPct = _plSize ? Math.round(diff.removed.length / _plSize * 100) : 0;
 
     const foot = document.createElement('div');
     foot.style.cssText = 'display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;';
@@ -405,19 +405,49 @@
     // Fundir dados pessoais de duplicatas antes de remover
     mergeAndRemoveDupes(diff.localDupes);
 
+    // Construir catálogo completo: playlist rows + todas as outras músicas existentes
+    // Faixas que saíram da playlist ficam no catálogo mas saem de newPlIds
+    var _fullRows = diff.spotifyRows; // fallback
+    var _newPlIds = diff.spotifyRows.map(function(r) { return r[6] && r[6].id; }).filter(Boolean);
+    try {
+      var _rawCat = JSON.parse(localStorage.getItem('catalogo-musical:v1') || 'null');
+      if (_rawCat && Array.isArray(_rawCat.rows)) {
+        var _catMap = new Map();
+        for (var _cri = 0; _cri < _rawCat.rows.length; _cri++) {
+          var _crr = _rawCat.rows[_cri]; var _crid = _crr && _crr[6] && _crr[6].id;
+          if (_crid) _catMap.set(_crid, _crr);
+        }
+        // Adicionar novas faixas que ainda não estão no catálogo
+        var _mxN = _rawCat.rows.reduce(function(mx, r) { return (Array.isArray(r) && (r[0]||0) > mx) ? r[0] : mx; }, 0);
+        var _extra = diff.spotifyRows.filter(function(r) { return r[6] && r[6].id && !_catMap.has(r[6].id); })
+                                     .map(function(r, i) { return [_mxN + i + 1, r[1], r[2], r[3], r[4], r[5], r[6]]; });
+        _fullRows = _rawCat.rows.concat(_extra);
+      }
+    } catch(_e) {}
+
+    // Atualizar last-playlist com apenas os IDs da playlist (não do catálogo inteiro)
+    try {
+      var _lpSave = JSON.parse(localStorage.getItem('catalogo-musical:last-playlist') || '{}');
+      if (_lpSave && _lpSave.name) {
+        _lpSave.ids   = _newPlIds;
+        _lpSave.total = _newPlIds.length;
+        localStorage.setItem('catalogo-musical:last-playlist', JSON.stringify(_lpSave));
+      }
+    } catch(_e) {}
+
     // Trava: catálogo nunca encolhe por atualização de playlist
     try {
       var _guardCur = JSON.parse(localStorage.getItem('catalogo-musical:v1') || 'null');
-      if (_guardCur && Array.isArray(_guardCur.rows) && diff.spotifyRows.length < _guardCur.rows.length) {
-        console.warn('[sync] BLOQUEADO: spotifyRows(' + diff.spotifyRows.length + ') < catálogo(' + _guardCur.rows.length + ')');
+      if (_guardCur && Array.isArray(_guardCur.rows) && _fullRows.length < _guardCur.rows.length) {
+        console.warn('[sync] BLOQUEADO: fullRows(' + _fullRows.length + ') < catálogo(' + _guardCur.rows.length + ')');
         showToast('Atualização em manutenção — tente novamente em breve');
         return;
       }
-    } catch(e) {}
+    } catch(_e) {}
 
     if (typeof window.syncDoUpdate === 'function') {
       try {
-        window.syncDoUpdate(diff.spotifyRows);
+        window.syncDoUpdate(_fullRows);
       } catch (e) {
         console.error('[sync] syncDoUpdate falhou:', e);
         showToast('Erro ao atualizar o painel: ' + (e.message || e));
@@ -934,7 +964,25 @@
       }
     }
 
-    var localRows = window._syncRows;
+    // Fonte correta: faixas da playlist aberta, nunca o catálogo inteiro
+    var _lp2 = null;
+    try { _lp2 = JSON.parse(localStorage.getItem('catalogo-musical:last-playlist') || 'null'); } catch(e) {}
+    var _allRows2 = window._syncRows || [];
+    var localRows;
+    if (_lp2 && Array.isArray(_lp2.ids) && _lp2.ids.length) {
+      var _plIdSet2 = new Set(_lp2.ids);
+      var _storeRaw2 = null;
+      try { _storeRaw2 = JSON.parse(localStorage.getItem('catalogo-musical:v1') || 'null'); } catch(e) {}
+      if (_storeRaw2 && Array.isArray(_storeRaw2.rows)) {
+        localRows = _storeRaw2.rows
+          .filter(function(r) { return r && r[6] && r[6].id && _plIdSet2.has(r[6].id); })
+          .map(function(r) { return { id: r[6].id, n: r[0], title: r[1], artist: r[2], album: r[3] || '', sec: r[4] || 0, date: r[5] || '', m: r[6] }; });
+      } else {
+        localRows = _allRows2.filter(function(r) { var id = r.id || (r.m && r.m.id) || ''; return _plIdSet2.has(id); });
+      }
+    } else {
+      localRows = _allRows2;
+    }
     if (!localRows || !localRows.length) {
       if (!isAuto) showToast('Os dados do painel ainda não foram carregados.');
       return false;
@@ -969,6 +1017,7 @@
     }
 
     var diff = buildDiff(localRows, spTracks);
+    diff.playlistSize = localRows.length; // tamanho da playlist (não do catálogo)
     // Metadados (changed) não contam para disparar o banner — são apenas informativos
     var hasDiff = diff.added.length || diff.removed.length || diff.dupes.length || diff.localDupes.length;
 
