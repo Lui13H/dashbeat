@@ -718,6 +718,16 @@ Fase 5.28 (agent1/genres-5.28): getTrackGenreKeys(t,mode) — Principal = gêner
 _legacySyncBank reescrita com polling + comparação com banco antes de enviar.
 
 ---------------------------------------------------------------------
+✅ TASK 87 — 4 AJUSTES FINAIS PÓS-TESTE (fase 5.29 final)
+---------------------------------------------------------------------
+1. #sync-refresh-btn 40×40px: display:inline-flex, svg 16×16px, spinning via sync-spin.
+2. Toast único: snapshot e LAST_CHECK salvos antes de syncDoUpdate; _autoSyncApplying
+   suprime setFlash; .sat exibido via sessionStorage após reload.
+3. .swa-btns button min-height: 32px → 40px.
+4. _undoUpdate() removido (órfão); window._syncAuto sem undoUpdate (Restaurar usa sync.js).
+?v=5.29 em script.js (bumped de 5.28). 51/51 testes. Push: 9ac391c.
+
+---------------------------------------------------------------------
 ✅ TASK 85 — AUTO-SYNC: BOOT + BOTÃO + ALERTA SUSPEITO (fase 5.29 agent1)
 ---------------------------------------------------------------------
 _waitForTokenAndCheck: aguarda window._spotifyToken antes do check inicial.
