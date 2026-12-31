@@ -127,8 +127,15 @@
   scrollbar-color: hsla(var(--h), 50%, 55%, .2) transparent;
 }
 
+/* Mobile: 2 colunas fixas em 320px e 390px */
 @media (max-width: 480px) {
-  .pp-pl-grid { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; }
+  .pp-pl-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+}
+
+/* PC: 4 colunas e caixa mais larga */
+@media (min-width: 768px) {
+  .pp-pl-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .pp-box--wide { max-width: 900px; }
 }
 
 /* Estado (carregando, erro, etc.) */
@@ -268,7 +275,7 @@
   text-underline-offset: 2px;
 }
 
-/* ===== BOTÃO ANALISAR nas listas de playlists (npm) ===== */
+/* ===== BOTÃO ANALISAR / VER TUDO nas listas de playlists (npm) ===== */
 .npm-pl-analyze-btn {
   flex-shrink: 0;
   border: 1px solid hsla(var(--h), 60%, 62%, .4);
@@ -276,7 +283,7 @@
   color: var(--accent-text);
   font: 700 var(--fs-xs) var(--body);
   padding: 0 10px;
-  min-height: 32px;
+  min-height: 40px;
   min-width: 76px;
   border-radius: 8px;
   cursor: pointer;
@@ -294,7 +301,7 @@
 .npm-pl-analyze-btn--card {
   display: block;
   width: 100%;
-  min-height: 32px;
+  min-height: 40px;
   border-radius: 0 0 8px 8px;
   margin-top: 4px;
   border-top: 1px solid hsla(var(--h), 60%, 62%, .2);
@@ -302,6 +309,22 @@
   border-right: none;
   border-bottom: none;
   letter-spacing: .03em;
+}
+
+/* Badge "No painel agora" */
+.pp-active-badge {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--accent-text);
+  background: hsla(var(--h), 60%, 55%, .15);
+  border: 1px solid hsla(var(--h), 60%, 55%, .3);
+  border-radius: 999px;
+  padding: 1px 6px;
+  margin-left: 6px;
+  vertical-align: middle;
+  white-space: nowrap;
+  line-height: 1.6;
 }
 
 /* Ocultar botão Analisar em cartões inacessíveis / foreign */
