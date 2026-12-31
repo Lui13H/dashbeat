@@ -7927,15 +7927,10 @@ const _npIcon = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" ari
 window._renderOuvintoBtn = function() {
   const btn = $("#dt-ouvindo");
   if (!btn) return;
-  if (loadSpotifyOAuth()?.profile) {
-    btn.innerHTML = `${_npIcon}<span>Minhas Playlists</span>`;
-    btn.setAttribute("title", "Minhas Playlists — abrir o painel de reprodução e catálogo");
-    btn.setAttribute("aria-label", "Minhas Playlists");
-  } else {
-    btn.innerHTML = `${ICON.up}<span>Playlist</span>`;
-    btn.setAttribute("title", "Adicionar músicas ou carregar nova playlist");
-    btn.setAttribute("aria-label", "Playlist");
-  }
+  const _switchIcon = '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 5h12M2 8h9M5 11h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M11 2l3 3-3 3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  btn.innerHTML = `${_switchIcon}<span>Trocar playlist</span>`;
+  btn.setAttribute("title", "Trocar playlist — escolher qual playlist analisar");
+  btn.setAttribute("aria-label", "Trocar playlist");
 };
 window._renderOuvintoBtn();
 $("#dt-ouvindo").addEventListener("click", () => {
@@ -7951,6 +7946,29 @@ $("#dt-export").innerHTML = `${ICON.down}<span>Baixar lista</span>`;
 $("#dt-export-pl").innerHTML = `${ICON.down}<span>Baixar lista</span>`;
 $("#dt-table").addEventListener("click", () => openTable());
 $("#dt-import").addEventListener("click", () => openImport());
+// Mover dt-import e dt-table para Ferramentas; ocultar grupo Playlist (substituto: dt-ouvindo = "Trocar playlist")
+(function(){
+  const _toolsDrop = document.querySelector('#dt-grp-tools .dtool-drop');
+  if (_toolsDrop) {
+    const _sep = document.createElement('div');
+    _sep.style.cssText = 'height:1px;background:hsla(var(--h),40%,55%,.12);margin:4px 6px';
+    const _importBtn = document.getElementById('dt-import');
+    const _tableBtn  = document.getElementById('dt-table');
+    if (_tableBtn)  _toolsDrop.prepend(_tableBtn);
+    if (_importBtn) _toolsDrop.prepend(_importBtn);
+    if (_importBtn || _tableBtn) _toolsDrop.insertBefore(_sep, (_tableBtn||_importBtn).nextSibling);
+  }
+  const _plGrp = document.getElementById('dt-grp-playlist');
+  if (_plGrp) _plGrp.style.display = 'none';
+})();
+// Clique no banner de filtro de playlist abre o painel de playlists
+(function(){
+  const _banner = document.getElementById('pl-filter-banner');
+  if (_banner) _banner.addEventListener('click', e => {
+    if (e.target.closest('button')) return;
+    if (window.openOrStartNpPage) window.openOrStartNpPage(); else openImport();
+  });
+})();
 // Group dropdown triggers
 const _chev = '<svg class="chev" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" fill="none"><path d="M2 3.5l3 3 3-3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 $("#dt-grp-playlist").innerHTML = `${ICON.list}<span>Playlist</span>${_chev}`;
@@ -8130,7 +8148,7 @@ function openExampleNotice(){
   foot.querySelector("[data-ex]").onclick = () => md.close();
   foot.querySelector("[data-mine]").onclick = () => { md.close(); openImport(); };
 }
-(document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(boot).then(handleSpotifyRedirectAndResume);
+window._readyPromise = (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(boot).then(handleSpotifyRedirectAndResume);
 
 (function initNowPlaying(){
   const el = document.getElementById('now-playing');
@@ -9648,6 +9666,7 @@ function openExampleNotice(){
     if (browseScroll) browseScroll.hidden = true;
     if (catBackBar) catBackBar.hidden = true;
     if (catBackBtn) catBackBtn.textContent = '← Playlists';
+    const _ab = catBackBar && catBackBar.querySelector('.npm-analyze-detail-btn'); if (_ab) _ab.hidden = true;
     if (npmPlOverrideT){ npmPlOverrideT = null; npmPlOverrideImgs = {}; npmPlDetailId = null; npmFilterArtist = ''; if (npmFiltArtist) npmFiltArtist.value = ''; if (npmSearchInp){ npmSearchQ = ''; npmSearchInp.value = ''; } }
     if (npmPlPanel) npmPlPanel.hidden = false;
     if (npmPlListView) npmPlListView.hidden = false;
@@ -9659,6 +9678,7 @@ function openExampleNotice(){
     const browseHdr = document.getElementById('npm-browse-hdr');
     const browseScroll = document.getElementById('npm-browse-scroll');
     const catBackBar = document.getElementById('npm-catalog-back-bar');
+    const _abCat = catBackBar && catBackBar.querySelector('.npm-analyze-detail-btn'); if (_abCat) _abCat.hidden = true;
     if (catBackBar) catBackBar.hidden = false;
     if (browseHdr) browseHdr.hidden = false;
     if (browseScroll) browseScroll.hidden = false;
@@ -9703,12 +9723,14 @@ function openExampleNotice(){
         const foreignAttr = isMine ? '' : ' data-foreign="1"';
         const coverStyle = (!isCat && img) ? `background-image:url('${esc(img)}')` : '';
         const coverInner = isCat ? `<img src="img/logo.png" class="npm-cat-logo-img" alt="">` : '';
+        const cardAnalyzeBtn = (isMine && !isCat) ? `<button class="npm-pl-analyze-btn npm-pl-analyze-btn--card" type="button" aria-label="Analisar esta playlist no painel">Analisar</button>` : '';
         return `<div class="npm-pl-card${isCat?' npm-pl-catalog':''}${isMine?'':' npm-pl-card--foreign'}${isPlaying?' npm-pl-card--playing':''}"
           data-id="${esc(pl.id||NPM_CAT_ID)}" data-name="${esc(name)}" data-tot="${tot}" data-img="${esc(img)}" data-catalog="${isCat?'1':''}"${foreignAttr}>
           <div class="npm-pl-card-cover"${coverStyle?` style="${coverStyle}"`:''}>${coverInner}<span class="npm-eq-anim"><i></i><i></i><i></i><i></i></span></div>
           <div class="npm-pl-card-body">
             <div class="npm-pl-card-name">${esc(name)}${isMine?'':'<span class="npm-pl-lock">🔒</span>'}</div>
             <div class="npm-pl-card-cnt">${tot} faixas</div>
+            ${cardAnalyzeBtn}
           </div>
         </div>`;
       }).join('');
@@ -9722,10 +9744,12 @@ function openExampleNotice(){
         const foreignAttr = isMine ? '' : ' data-foreign="1"';
         const lockBadge = isMine ? '' : '<span class="npm-pl-lock" title="Playlist de outro usuário — acesso restrito no modo de desenvolvimento">🔒</span>';
         const isPlaying = npmCurrentPlayCtx === `spotify:playlist:${pl.id}`;
+        const rowAnalyzeBtn = isMine ? `<button class="npm-pl-analyze-btn" type="button" aria-label="Analisar no painel" title="Analisar no Painel">Analisar</button>` : '';
         return `<div class="npm-pl-row${isMine?'':' npm-pl-row--foreign'}${isPlaying?' npm-pl-row--playing':''}" data-id="${esc(pl.id)}" data-name="${esc(pl.name)}" data-tot="${tot}" data-img="${esc(img)}"${foreignAttr}>
           <div class="npm-pl-cover"${img?` style="background-image:url('${esc(img)}')"`:''} ><span class="npm-eq-anim"><i></i><i></i><i></i><i></i></span></div>
           <div class="npm-pl-info"><div class="npm-pl-name">${esc(pl.name)}${lockBadge}</div><div class="npm-pl-cnt">${tot} faixas · de ${esc(pl.owner?.display_name||pl.owner?.id||'?')}</div></div>
-          <button class="npm-pl-open-btn" type="button"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
+          ${rowAnalyzeBtn}
+          <button class="npm-pl-open-btn" type="button" aria-label="Ver faixas"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
         </div>`;
       }).join('');
       npmPlListView.innerHTML = html;
@@ -9741,6 +9765,20 @@ function openExampleNotice(){
     const catBackBar = document.getElementById('npm-catalog-back-bar');
     const catBackBtn = document.getElementById('npm-catalog-back');
     if (catBackBtn) catBackBtn.textContent = `← ${name}`;
+    // Adicionar botão "Analisar" na barra de retorno da playlist
+    let _existingAnalyzeBtn = catBackBar && catBackBar.querySelector('.npm-analyze-detail-btn');
+    if (catBackBar && !_existingAnalyzeBtn){
+      _existingAnalyzeBtn = document.createElement('button');
+      _existingAnalyzeBtn.className = 'pbtn npm-analyze-detail-btn';
+      _existingAnalyzeBtn.type = 'button';
+      _existingAnalyzeBtn.style.cssText = 'font:600 var(--fs-xs) var(--body);padding:4px 12px;margin-left:auto;flex-shrink:0';
+      _existingAnalyzeBtn.textContent = 'Analisar';
+      catBackBar.appendChild(_existingAnalyzeBtn);
+    }
+    if (_existingAnalyzeBtn){
+      _existingAnalyzeBtn.hidden = false;
+      _existingAnalyzeBtn.onclick = () => npmAnalyzePlaylistInPanel(id, name);
+    }
     if (catBackBar) catBackBar.hidden = false;
     if (browseHdr) browseHdr.hidden = false;
     if (browseScroll) browseScroll.hidden = false;
@@ -10007,6 +10045,7 @@ function openExampleNotice(){
     }
     openNpPage();
   };
+  window.npmAnalyzePlaylistInPanel = npmAnalyzePlaylistInPanel;
   if (npmBack) npmBack.addEventListener('click', () => closeNpPage());
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && npmIsOpen){
@@ -10310,6 +10349,17 @@ function openExampleNotice(){
     npmOpenPlaylist(id, name, img, tot);
   }
   if (npmPlListView) npmPlListView.addEventListener('click', e => {
+    /* botão Analisar — intercepta antes do open/timer */
+    if (e.target.closest('.npm-pl-analyze-btn')){
+      const card = e.target.closest('.npm-pl-card');
+      const row  = e.target.closest('.npm-pl-row');
+      const el   = card || row;
+      if (!el || el.dataset.foreign || el.dataset.catalog) return;
+      if (npmPlClickTimer){ clearTimeout(npmPlClickTimer); npmPlClickTimer = null; }
+      e.stopPropagation();
+      npmAnalyzePlaylistInPanel(el.dataset.id, el.dataset.name);
+      return;
+    }
     /* modo grade: clique direto no card */
     const card = e.target.closest('.npm-pl-card');
     if (card){
