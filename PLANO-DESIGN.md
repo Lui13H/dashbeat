@@ -1286,3 +1286,17 @@ pmAnalyzePlaylistInPanel: setTimeout(() => dispatchEvent(new Event('fx:refresh')
 - ?v=5.35: sync.js, auto-sync.js, primeiros-passos.js, primeiros-passos.css
 - ?v=5.35.2: script.js, gemini.js (atualizados pelo agente 2)
 - Worktrees removidos
+
+### PARTE 3 — 10 ajustes pós-testes de browser (2026-12-31)
+1. [x] writeStore: guard estendido — protege data E álbum contra qualquer mudança (não apenas ano→completo)
+2. [x] Cartões da tela "Qual playlist?" amassados → grid-auto-rows: max-content em .pp-pl-grid
+3. [x] "0 músicas" → trocar para items?.total ?? tracks?.total em 3 lugares (renderGrid, npmShowPlList, imLoadPlaylists)
+4. [x] "Esta playlist é só um exemplo" não aparece quando há perfil OAuth
+5. [x] window.T atualizado em _refreshViews() após cada mudança de T/BY_PLAYLIST
+6. [x] Card de gêneros re-renderizado quando banco retorna dados (cardRender('genres') em gemini.js)
+7. [x] Limpeza 929→571: título normalizado (remove " - sufixo") + duração ±15s
+8. [x] "Trocar playlist" abre sempre na lista (npmNavBackToList exposto + chamado)
+9. [x] Modal de ordem: "Na ordem da playlist" (padrão) e "Na ordem em que adicionei"
+10. [x] "Ver tudo" fecha a página NPM; badge "No painel agora" na playlist ativa; catálogo mostra "N músicas"
+- 238/238 testes passando (run-all.js)
+- ?v=5.35.3: script.js, gemini.js, primeiros-passos.js, primeiros-passos.css

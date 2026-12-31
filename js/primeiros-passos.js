@@ -102,7 +102,7 @@
       card.dataset.id   = pl.id;
       card.dataset.name = pl.name;
       const img = (pl.images && pl.images[0]) ? pl.images[0].url : '';
-      const total = pl.tracks?.total ?? pl.track_count ?? 0;
+      const total = pl.items?.total ?? pl.tracks?.total ?? pl.track_count ?? 0;
       card.innerHTML = `
         <div class="pp-pl-cover" role="img" aria-label="${_esc(pl.name)}" style="${img ? `background-image:url('${_esc(img)}')` : ''}"></div>
         <div class="pp-pl-name">${_esc(pl.name)}</div>
@@ -322,7 +322,7 @@
       // Atualizar contagem com total real do catálogo
       const cntEl = el.querySelector('.npm-pl-cnt, .npm-pl-card-cnt');
       if (cntEl) {
-        cntEl.textContent = `Seu catálogo pessoal · ${count} música${count !== 1 ? 's' : ''}`;
+        cntEl.textContent = `${count} músicas`;
       }
 
       // Remover badge ou botão anterior (re-render limpo)
@@ -348,6 +348,7 @@
         btn.addEventListener('click', e => {
           e.stopPropagation();
           if (window.clearPlaylistFilter) window.clearPlaylistFilter();
+          if (window.closeNpPage) window.closeNpPage();
         });
 
         if (el.classList.contains('npm-pl-card')) {
@@ -362,6 +363,26 @@
         }
       }
     });
+
+    // Badge "No painel agora" na playlist ativa (quando filtro está ativo); limpar ao desativar
+    if (!filterOn) {
+      container.querySelectorAll('.npm-pl-row:not(.npm-pl-catalog) .pp-active-badge, .npm-pl-card:not(.npm-pl-catalog) .pp-active-badge').forEach(n => n.remove());
+    }
+    if (filterOn && window._syncPlFilterName) {
+      const activeName = window._syncPlFilterName;
+      container.querySelectorAll('.npm-pl-row:not(.npm-pl-catalog), .npm-pl-card:not(.npm-pl-catalog)').forEach(row => {
+        row.querySelectorAll('.pp-active-badge').forEach(n => n.remove());
+        if (row.dataset.name === activeName) {
+          const nameEl = row.querySelector('.npm-pl-name, .npm-pl-card-name');
+          if (nameEl) {
+            const badge = document.createElement('span');
+            badge.className = 'pp-active-badge';
+            badge.textContent = 'No painel agora';
+            nameEl.appendChild(badge);
+          }
+        }
+      });
+    }
   }
 
   /* ── iniciar observer no npm-pl-list-view ── */

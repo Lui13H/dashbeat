@@ -117,17 +117,26 @@ function makeWriteStore(ls, storeKey) {
       const _cur = JSON.parse(ls.getItem(storeKey) || 'null');
       if (_cur && Array.isArray(_cur.rows) && obj && Array.isArray(obj.rows)) {
         const _exMap = new Map();
+        const _exAlbMap = new Map();
         for (const _er of _cur.rows) {
           const _eid = _er && _er[6] && _er[6].id;
           const _ed  = String((_er && _er[5]) || '');
+          const _ea  = _er && _er[3] != null ? String(_er[3]) : '';
           if (_eid && _ed.length > 4) _exMap.set(_eid, _ed);
+          if (_eid && _ea !== '') _exAlbMap.set(_eid, _ea);
         }
-        if (_exMap.size) {
+        if (_exMap.size || _exAlbMap.size) {
           for (const _nr of obj.rows) {
             const _nid = _nr && _nr[6] && _nr[6].id;
             if (!_nid) continue;
-            if (_exMap.has(_nid) && String((_nr && _nr[5]) || '').length === 4)
-              _nr[5] = _exMap.get(_nid);
+            const _exDate = _exMap.get(_nid);
+            const _newDate = String((_nr && _nr[5]) || '');
+            if (_exDate && _newDate.length > 0 && _exDate !== _newDate)
+              _nr[5] = _exDate;
+            const _exAlb = _exAlbMap.get(_nid);
+            const _newAlb = (_nr[3] != null) ? String(_nr[3]) : '';
+            if (_exAlb && _newAlb !== '' && _exAlb !== _newAlb)
+              _nr[3] = _exAlb;
           }
         }
       }
@@ -1420,6 +1429,132 @@ function makeSpTrack(id) {
   // Mas com comparação por IDs, sp0..sp4 são preservados
   const sp0InFull = result.fullRows.some(function(r){ return r && r[6] && r[6].id === 'sp0'; });
   assert('35: comparação por IDs preserva sp0 (trava correta)', sp0InFull === true);
+}
+
+/* ── Cenário 36: writeStore — trava estendida: data E álbum protegidos contra qualquer mudança ── */
+{
+  console.log('\n── Cenário 36: writeStore — protege data E álbum contra qualquer mudança ──');
+  const ls = makeLS();
+  const SK = 'catalogo-musical:v1';
+  const ws = makeWriteStore(ls, SK);
+
+  // Estado salvo: faixas com datas completas e álbuns
+  const stored = { rows: [
+    [1, 'Song A', 'Band A', 'Album Correto', 300, '2009-09-09', {id:'id-a'}],
+    [2, 'Song B', 'Band B', 'Album Certo',   240, '2011-06-21', {id:'id-b'}],
+    [3, 'Song C', 'Band C', 'Album C',        200, '2000-01-01', {id:'id-c'}],
+  ]};
+  ls.setItem(SK, JSON.stringify(stored));
+
+  // Auto-sync tentando sobrescrever com datas e álbuns errados
+  const newRows = [
+    [1, 'Song A', 'Band A', 'Album ERRADO', 300, '1999-01-01', {id:'id-a'}],  // data diferente, álbum diferente
+    [2, 'Song B', 'Band B', 'Album ERRADO', 240, '2011',       {id:'id-b'}],  // data só ano, álbum diferente
+    [3, 'Song C', 'Band C', 'Album C',       200, '2000-01-01', {id:'id-c'}], // sem mudança
+  ];
+  ws({ rows: newRows, updated: Date.now() });
+
+  const after = JSON.parse(ls.getItem(SK));
+  assert('36: data completa protegida contra outra data completa (id-a)', after.rows[0][5] === '2009-09-09');
+  assert('36: data completa protegida contra data só-ano (id-b)',         after.rows[1][5] === '2011-06-21');
+  assert('36: data inalterada não muda (id-c)',                           after.rows[2][5] === '2000-01-01');
+  assert('36: álbum protegido (id-a)',  after.rows[0][3] === 'Album Correto');
+  assert('36: álbum protegido (id-b)',  after.rows[1][3] === 'Album Certo');
+  assert('36: álbum sem mudança (id-c)', after.rows[2][3] === 'Album C');
+
+  // Faixa sem ID não deve ser protegida
+  const ls2 = makeLS();
+  const ws2 = makeWriteStore(ls2, SK);
+  ls2.setItem(SK, JSON.stringify({ rows: [[1,'Ex','Art','OldAlbum',200,'2020-01-01']] }));
+  ws2({ rows: [[1,'Ex','Art','NewAlbum',200,'2021-05-01']] });
+  const after2 = JSON.parse(ls2.getItem(SK));
+  assert('36: faixa sem ID não é protegida (data pode mudar)', after2.rows[0][5] === '2021-05-01');
+}
+
+/* ── Cenário 37: _cleanupExampleMix — remove faixas com sufixo no título ── */
+{
+  console.log('\n── Cenário 37: _cleanupExampleMix — sufixo "- Remastered" não impede remoção ──');
+
+  const ls = makeLS();
+  const STORE_KEY_37 = 'catalogo-musical:v1';
+  const LAST_PL_KEY_37 = 'catalogo-musical:last-playlist';
+
+  // DEFAULT_RAW de teste: sem sufixo
+  const fakeDefaultRaw37 = [
+    [1, 'For Whom The Bell Tolls', 'Metallica', 'Ride the Lightning', 309, '1984-07-27'],
+    [2, 'Master Of Puppets',       'Metallica', 'Master of Puppets',  515, '1986-03-03'],
+    [3, 'Fade to Black',           'Metallica', 'Ride the Lightning', 418, '1984-07-27'],
+  ];
+
+  // Catálogo misto: faixas reais (com ID) + de exemplo gravadas COM sufixo no título
+  const rowsMisto37 = [
+    [1, 'Real Song',                      'Real Artist', 'Real Album',       200, '2024-01-01', {id:'sp1'}],
+    [2, 'Real Song 2',                    'Real Artist', 'Real Album',       210, '2024-01-02', {id:'sp2'}],
+    [3, 'Real Song 3',                    'Real Artist', 'Real Album',       220, '2024-01-03', {id:'sp3'}],
+    [4, 'For Whom The Bell Tolls - Remastered', 'Metallica', 'Ride the Lightning', 309, '1984-07-27'],
+    [5, 'Master Of Puppets - 2021 Remaster',    'Metallica', 'Master of Puppets',  515, '1986-03-03'],
+    [6, 'Fade to Black',                        'Metallica', 'Ride the Lightning', 418, '1984-07-27'],
+  ];
+  ls.setItem(STORE_KEY_37, JSON.stringify({rows: rowsMisto37, updated: Date.now()}));
+  ls.setItem(LAST_PL_KEY_37, JSON.stringify({name:'Metallica', ids:['sp1','sp2','sp3'], total:3}));
+
+  function runCleanup37(ls, storeKey, lastPlKey, defaultRaw) {
+    const store = JSON.parse(ls.getItem(storeKey) || 'null');
+    if (!store) return {cleaned: false};
+    const rows = store.rows;
+    let saved = null;
+    try { saved = JSON.parse(ls.getItem(lastPlKey) || 'null'); } catch(e) {}
+    if (!saved || !saved.total || !Array.isArray(saved.ids) || !saved.ids.length)
+      return {cleaned: false, reason: 'no saved'};
+    if (rows.length <= saved.total * 1.5) return {cleaned: false, reason: 'not inflated'};
+    const _normTitle = s => String(s).toLowerCase().trim().replace(/ - [^([\]]+$/, '').trim();
+    const exSet = new Set(defaultRaw.map(r => _normTitle(r[1]) + '|' + String(r[2]).toLowerCase().trim()));
+    const exSecMap = new Map(defaultRaw.map(r => [_normTitle(r[1]) + '|' + String(r[2]).toLowerCase().trim(), Number(r[4]) || 0]));
+    const toRemove = rows.filter(r => {
+      if (r[6] && r[6].id) return false;
+      const key = _normTitle(r[1]) + '|' + String(r[2]).toLowerCase().trim();
+      if (!exSet.has(key)) return false;
+      const exSec = exSecMap.get(key) || 0;
+      const rSec = Number(r[4]) || 0;
+      return exSec === 0 || rSec === 0 || Math.abs(rSec - exSec) <= 15;
+    });
+    if (!toRemove.length) return {cleaned: false, reason: 'nothing to remove'};
+    const backupKey = 'dashbeat:pre-mix-backup-' + new Date().toISOString().slice(0, 10);
+    try { ls.setItem(backupKey, JSON.stringify({rows, savedAt: Date.now()})); } catch(e) {}
+    const removeKeys = new Set(toRemove.map(r => _normTitle(r[1]) + '|' + String(r[2]).toLowerCase().trim()));
+    const cleaned = rows.filter(r => {
+      if (r[6] && r[6].id) return true;
+      const key = _normTitle(r[1]) + '|' + String(r[2]).toLowerCase().trim();
+      if (!removeKeys.has(key)) return true;
+      const exSec = exSecMap.get(key) || 0;
+      const rSec = Number(r[4]) || 0;
+      return exSec !== 0 && rSec !== 0 && Math.abs(rSec - exSec) > 15;
+    });
+    if (cleaned.length === rows.length) return {cleaned: false, reason: 'unchanged'};
+    ls.setItem(storeKey, JSON.stringify({rows: cleaned, updated: Date.now()}));
+    return {cleaned: true, removed: toRemove.length, remaining: cleaned.length};
+  }
+
+  const result37 = runCleanup37(ls, STORE_KEY_37, LAST_PL_KEY_37, fakeDefaultRaw37);
+  assert('37: cleanup ativado com sufixo no título', result37.cleaned === true);
+  assert('37: 3 faixas de exemplo removidas (incluindo com sufixo)', result37.removed === 3);
+  assert('37: 3 faixas reais preservadas', result37.remaining === 3);
+
+  const after37 = JSON.parse(ls.getItem(STORE_KEY_37));
+  assert('37: faixas restantes têm m.id', after37.rows.every(r => r[6] && r[6].id));
+
+  // Faixa com duração diferente demais (>15s) NÃO deve ser removida
+  const ls3 = makeLS();
+  const rowsDurDiff = [
+    [1, 'Real',                'Real', 'Real', 200, '2024-01-01', {id:'sp1'}],
+    [2, 'Real 2',              'Real', 'Real', 210, '2024-01-02', {id:'sp2'}],
+    [3, 'Real 3',              'Real', 'Real', 220, '2024-01-03', {id:'sp3'}],
+    [4, 'For Whom The Bell Tolls - Remastered', 'Metallica', 'Ride the Lightning', 500, '1984-07-27'], // duração 500 vs 309 → diff 191 > 15
+  ];
+  ls3.setItem(STORE_KEY_37, JSON.stringify({rows: rowsDurDiff, updated: Date.now()}));
+  ls3.setItem(LAST_PL_KEY_37, JSON.stringify({name:'M', ids:['sp1','sp2','sp3'], total:3}));
+  const result3 = runCleanup37(ls3, STORE_KEY_37, LAST_PL_KEY_37, fakeDefaultRaw37);
+  assert('37: faixa com duração muito diferente preservada (>15s diff)', result3.cleaned === false || (result3.cleaned && result3.remaining === 4));
 }
 
 /* ── Relatório ── */

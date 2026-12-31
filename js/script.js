@@ -13,17 +13,26 @@ function writeStore(obj){
     const _cur = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
     if (_cur && Array.isArray(_cur.rows) && obj && Array.isArray(obj.rows)) {
       const _exMap = new Map();
+      const _exAlbMap = new Map();
       for (const _er of _cur.rows) {
         const _eid = _er && _er[6] && _er[6].id;
         const _ed  = String((_er && _er[5]) || '');
+        const _ea  = _er && _er[3] != null ? String(_er[3]) : '';
         if (_eid && _ed.length > 4) _exMap.set(_eid, _ed);
+        if (_eid && _ea !== '') _exAlbMap.set(_eid, _ea);
       }
-      if (_exMap.size) {
+      if (_exMap.size || _exAlbMap.size) {
         for (const _nr of obj.rows) {
           const _nid = _nr && _nr[6] && _nr[6].id;
           if (!_nid) continue;
-          if (_exMap.has(_nid) && String((_nr && _nr[5]) || '').length === 4)
-            _nr[5] = _exMap.get(_nid);
+          const _exDate = _exMap.get(_nid);
+          const _newDate = String((_nr && _nr[5]) || '');
+          if (_exDate && _newDate.length > 0 && _exDate !== _newDate)
+            _nr[5] = _exDate;
+          const _exAlb = _exAlbMap.get(_nid);
+          const _newAlb = (_nr[3] != null) ? String(_nr[3]) : '';
+          if (_exAlb && _newAlb !== '' && _exAlb !== _newAlb)
+            _nr[3] = _exAlb;
         }
       }
     }
@@ -544,6 +553,7 @@ function _recomputeStats(){
   GCOUNT = (() => { const m = new Map(); for (const t of GT) for (const [g,w] of getTrackGenres(t)) m.set(g,(m.get(g)||0)+w); return [...m].sort((a,b) => b[1]-a[1]); })();
 }
 function _refreshViews(){
+  window.T = T; window.BY_PLAYLIST = BY_PLAYLIST;
   render();
   try { renderCards(); } catch(e){ console.error("renderCards:", e); }
   try { renderHero(); } catch(e){ console.error("renderHero:", e); }
@@ -6879,7 +6889,7 @@ function openImport(prefillText = null){
     try {
       gridEl.innerHTML = pls.map(pl => {
         const img = pl.images && pl.images.length ? pl.images[pl.images.length-1].url : '';
-        const tot = pl.tracks?.total ?? pl.items?.total ?? pl.total ?? pl.track_count ?? 0;
+        const tot = pl.items?.total ?? pl.tracks?.total ?? pl.total ?? pl.track_count ?? 0;
         return `<div class="im-pl-card" data-id="${esc(pl.id)}" data-name="${esc(pl.name)}" data-tot="${tot}"><div class="im-pl-cover"${img?` style="background-image:url('${esc(img)}')"`:''} ></div><div class="im-pl-name">${esc(pl.name)}</div><div class="im-pl-cnt">${tot} faixas</div></div>`;
       }).join('');
     } catch(e){ gridEl.hidden = true; stEl.innerHTML = `Não foi possível carregar suas playlists. <button class="lnk" type="button" id="im-pl-retry">Tentar de novo</button>`; stEl.hidden = false; q('#im-pl-retry')?.addEventListener('click', () => { imPlLoaded = false; imLoadPlaylists(); }); return; }
@@ -7942,8 +7952,11 @@ window._renderOuvintoBtn = function() {
 };
 window._renderOuvintoBtn();
 $("#dt-ouvindo").addEventListener("click", () => {
-  if (loadSpotifyOAuth()?.profile) window.openOrStartNpPage && window.openOrStartNpPage();
-  else openImport();
+  if (loadSpotifyOAuth()?.profile) {
+    Promise.resolve(window.openOrStartNpPage && window.openOrStartNpPage()).then(() => {
+      if (window.npmNavBackToList) window.npmNavBackToList();
+    });
+  } else openImport();
 });
 $("#dt-tags").innerHTML = `${ICON.tag}<span>Favoritas</span>`;
 $("#dt-clear").innerHTML = `${ICON.x}<span>Limpar filtros</span>`;
@@ -8053,13 +8066,20 @@ function boot(){
     if (!STORE) return; // usuário sem dados = nada a limpar
     const rows = STORE.rows;
     if (!rows || !rows.length) return;
-    // mapa de DEFAULT_RAW por título+artista para identificação (usado nos dois critérios)
-    const exSet = new Set(DEFAULT_RAW.map(r => String(r[1]).toLowerCase().trim() + '|' + String(r[2]).toLowerCase().trim()));
+    // normaliza título: remove sufixos tipo " - Remastered", " - Live", " - Single Version", etc.
+    const _normTitle = s => String(s).toLowerCase().trim().replace(/ - [^([\]]+$/, '').trim();
+    // mapa de DEFAULT_RAW por título normalizado+artista para identificação
+    const exSet = new Set(DEFAULT_RAW.map(r => _normTitle(r[1]) + '|' + String(r[2]).toLowerCase().trim()));
+    // mapa de duração dos exemplos para tolerância ±15s
+    const exSecMap = new Map(DEFAULT_RAW.map(r => [_normTitle(r[1]) + '|' + String(r[2]).toLowerCase().trim(), Number(r[4]) || 0]));
     // candidatas a remoção: coincidem com DEFAULT_RAW E não têm ID do Spotify (m.id)
     const toRemove = rows.filter(r => {
       if (r[6] && r[6].id) return false; // tem ID do Spotify — real, nunca remover
-      const key = String(r[1]).toLowerCase().trim() + '|' + String(r[2]).toLowerCase().trim();
-      return exSet.has(key);
+      const key = _normTitle(r[1]) + '|' + String(r[2]).toLowerCase().trim();
+      if (!exSet.has(key)) return false;
+      const exSec = exSecMap.get(key) || 0;
+      const rSec = Number(r[4]) || 0;
+      return exSec === 0 || rSec === 0 || Math.abs(rSec - exSec) <= 15;
     });
     if (!toRemove.length) return;
     // verificar se há playlist salva com total declarado
@@ -8078,12 +8098,15 @@ function boot(){
     // guardar cópia antes de qualquer alteração
     const backupKey = 'dashbeat:pre-mix-backup-' + new Date().toISOString().slice(0, 10);
     try { localStorage.setItem(backupKey, JSON.stringify({rows, savedAt: Date.now()})); } catch(e) {}
-    // remover apenas as de exemplo
-    const removeKeys = new Set(toRemove.map(r => String(r[1]).toLowerCase().trim() + '|' + String(r[2]).toLowerCase().trim()));
+    // remover apenas as de exemplo (título normalizado + artista + duração ±15s)
+    const removeKeys = new Set(toRemove.map(r => _normTitle(r[1]) + '|' + String(r[2]).toLowerCase().trim()));
     const cleaned = rows.filter(r => {
       if (r[6] && r[6].id) return true;
-      const key = String(r[1]).toLowerCase().trim() + '|' + String(r[2]).toLowerCase().trim();
-      return !removeKeys.has(key);
+      const key = _normTitle(r[1]) + '|' + String(r[2]).toLowerCase().trim();
+      if (!removeKeys.has(key)) return true;
+      const exSec = exSecMap.get(key) || 0;
+      const rSec = Number(r[4]) || 0;
+      return exSec !== 0 && rSec !== 0 && Math.abs(rSec - exSec) > 15;
     });
     if (cleaned.length === rows.length) return;
     const renumbered = cleaned.map((r, i) => [i + 1, r[1], r[2], r[3], r[4], r[5], ...(r[6] ? [r[6]] : [])]);
@@ -8168,7 +8191,7 @@ function boot(){
     const qs = params.toString();
     history.replaceState({}, "", location.pathname + (qs ? "?" + qs : "") + location.hash);
     if (untouched) openImport();   // quem já tem dados (playlist própria ou qualquer decisão guardada) não leva modal nenhum ao entrar
-  } else if (untouched) openExampleNotice();
+  } else if (untouched && !loadSpotifyOAuth()?.profile) openExampleNotice();
   window._syncRows = BY_PLAYLIST.map(t => ({id: t.m&&t.m.id, n: t.n, title: t.title, artist: t.artistRaw, album: t.albumRaw, date: t.dateRaw, sec: t.sec, m: t.m}));
 }
 window.syncDoUpdate = function(newRows){
@@ -9706,7 +9729,7 @@ window._readyPromise = (document.fonts && document.fonts.ready ? document.fonts.
     const count = typeof T !== 'undefined' ? T.length : 0;
     return `<div class="npm-pl-row npm-pl-catalog" data-catalog="1">
       <div class="npm-pl-cover"><img src="img/logo.png" class="npm-cat-logo-img" alt=""><span class="npm-eq-anim"><i></i><i></i><i></i><i></i></span></div>
-      <div class="npm-pl-info"><div class="npm-pl-name">Catálogo</div><div class="npm-pl-cnt">Seu catálogo pessoal · ${count} faixas</div></div>
+      <div class="npm-pl-info"><div class="npm-pl-name">Catálogo</div><div class="npm-pl-cnt">${count} músicas</div></div>
       <button class="npm-pl-open-btn" type="button"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
     </div>`;
   }
@@ -9746,7 +9769,7 @@ window._readyPromise = (document.fonts && document.fonts.ready ? document.fonts.
     if (!npmPlListView) return;
     const myId = npmMySpotifyId || loadSpotifyOAuth()?.profile?.id || '';
     const catalogTot = typeof T !== 'undefined' ? T.length : 0;
-    const plTot = pl => pl.__cat ? pl._tot : (pl.tracks?.total ?? pl.items?.total ?? pl.total ?? 0);
+    const plTot = pl => pl.__cat ? pl._tot : (pl.items?.total ?? pl.tracks?.total ?? pl.total ?? 0);
     const catObj = {__cat: true, id: NPM_CAT_ID, _tot: catalogTot};
     const allItems = [catObj, ...(npmPlData || [])];
     const _isItemMine = pl => pl.__cat || !myId || pl.owner?.id === myId;
@@ -10071,6 +10094,7 @@ window._readyPromise = (document.fonts && document.fonts.ready ? document.fonts.
   }
   window.openNpPage = openNpPage;
   window.closeNpPage = closeNpPage;
+  window.npmNavBackToList = npmNavBackToList;
   async function spResumeOrTransfer(){
     /* tenta retomar; se não houver device ativo, pega o 1º disponível e transfere */
     const token = await spotifyUserToken(); if (!token) return false;
@@ -10295,17 +10319,17 @@ window._readyPromise = (document.fonts && document.fonts.ready ? document.fonts.
         <p>Em qual ordem as músicas devem aparecer no painel?</p>
         <div class="npm-order-opts">
           <label class="npm-order-opt npm-order-opt--active">
-            <input type="radio" name="npm-order" value="added" checked>
+            <input type="radio" name="npm-order" value="playlist" checked>
             <span class="npm-order-opt-label">
-              <span class="npm-order-opt-title">Ordem de adição</span>
-              <span class="npm-order-opt-desc">Sequência em que as músicas foram adicionadas à playlist.</span>
+              <span class="npm-order-opt-title">Na ordem da playlist</span>
+              <span class="npm-order-opt-desc">Exatamente como estão arranjadas no Spotify agora.</span>
             </span>
           </label>
           <label class="npm-order-opt">
-            <input type="radio" name="npm-order" value="playlist">
+            <input type="radio" name="npm-order" value="added">
             <span class="npm-order-opt-label">
-              <span class="npm-order-opt-title">Ordem da playlist</span>
-              <span class="npm-order-opt-desc">Exatamente como estão arranjadas no Spotify agora.</span>
+              <span class="npm-order-opt-title">Na ordem em que adicionei</span>
+              <span class="npm-order-opt-desc">Sequência em que as músicas foram adicionadas à playlist.</span>
             </span>
           </label>
         </div>
@@ -10330,7 +10354,7 @@ window._readyPromise = (document.fonts && document.fonts.ready ? document.fonts.
     const closeOverlay = () => { overlay.remove(); if (onCancel) onCancel(); };
     overlay.querySelector('.npm-order-cancel').addEventListener('click', closeOverlay);
     overlay.querySelector('.npm-order-confirm').addEventListener('click', () => {
-      const val = overlay.querySelector('input[name="npm-order"]:checked')?.value || 'added';
+      const val = overlay.querySelector('input[name="npm-order"]:checked')?.value || 'playlist';
       const btn = overlay.querySelector('.npm-order-confirm');
       btn.disabled = true;
       btn.textContent = 'Aguardando…';

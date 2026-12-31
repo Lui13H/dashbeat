@@ -948,6 +948,7 @@ async function _runBankAutoQuery(){
   if (totalFlash + totalLiteNovo > 0){
     console.log(`[gemini banco-auto] flash=${totalFlash} lite_novo=${totalLiteNovo}`);
     window.dispatchEvent(new Event('fx:refresh'));
+    try { if (typeof cardRender === 'function') cardRender('genres'); } catch(e) {}
   }
   /* 2c: enviar ao banco os gêneros Flash locais que o banco ainda não tem (uma vez, em segundo plano) */
   if (window.BancoQueue) {
