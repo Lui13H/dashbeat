@@ -50,6 +50,7 @@ function writeStore(obj){
   let ok = false;
   try { localStorage.setItem(STORE_KEY, JSON.stringify(obj)); ok = true; } catch (e) {}
   try { window.name = JSON.stringify({k: STORE_KEY, v: obj}); ok = true; } catch (e) {}
+  if (ok) try { window.STORE = readStore(); } catch(e) {}
   return ok;
 }
 function clearStore(){ try { localStorage.removeItem(STORE_KEY); } catch (e) {} try { window.name = ""; } catch (e) {} }
@@ -2641,7 +2642,8 @@ function renderGenres(){
     return gs.every(([g]) => { const r = genreToRoot(g); return r && g.trim().toLowerCase() === r; });
   }).length;
   if (!buckets.size && !orphans.size){
-    el.innerHTML = `<div class="empty-in"><p>${!STORE ? "Os gêneros aparecem aqui assim que forem encontrados." : missing ? "Nenhuma música tem gênero ainda." : "O Spotify não informa gênero para os artistas dessa seleção."}</p>${missing ? `<button class="pbtn" type="button" data-upd>Atualizar dados</button><p class="muted">Gasta 1 busca no Spotify por artista, não por música.</p>` : ""}</div>`;
+    const _hasData = !!(readStore());
+    el.innerHTML = `<div class="empty-in"><p>${!_hasData ? "Os gêneros aparecem aqui assim que forem encontrados." : missing ? "Nenhuma música tem gênero ainda." : "O Spotify não informa gênero para os artistas dessa seleção."}</p>${missing && _hasData ? `<button class="pbtn" type="button" data-upd>buscar gênero de ${faixas(missing)}</button><p class="muted">Gasta 1 busca no Spotify por artista, não por música.</p>` : ""}</div>`;
     $("#gen-hint").innerHTML = _genreStatusSuffix.replace(/^ · /, ''); return;
   }
   const hasSel = state.genres.size > 0;

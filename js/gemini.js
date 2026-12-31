@@ -899,7 +899,7 @@ async function _runPhase1(){
 const _BANK_RECHECK_MS = 2 * 60 * 60 * 1000; // 2 horas
 async function _runBankAutoQuery(){
   if (typeof window.GenerosBanco === 'undefined') return;
-  if (window.STORE === null) return; // sem dados do usuário — não consultar gêneros das 358 de exemplo
+  if (window.STORE === null && !localStorage.getItem('catalogo-musical:v1')) return; // sem dados do usuário
   const T = window.T || [];
   const candidatos = T.filter(t =>
     !t.gaiManual &&
@@ -986,7 +986,7 @@ async function _legacySyncBank(){
   try {
     const _T = window.T || [];
     const candidates = _T.filter(t => t.gai_pct?.length);
-    if (!candidates.length){ localStorage.setItem(_LEGACY_SYNC_KEY, String(Date.now())); return; }
+    if (!candidates.length) return; // sem gêneros ainda — não marcar como feito
     // comparar com banco para saber quais já existem
     const bankMap = await window.GenerosBanco.fetchFromBank(candidates);
     if (!bankMap) { console.warn('[gemini legacy-sync] servidor falhou, tentará amanhã'); return; }
