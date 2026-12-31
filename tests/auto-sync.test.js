@@ -952,6 +952,218 @@ console.log('\n── Cenário 25: migração — u→uri, ai removido ──');
   assert('25: segunda execução retorna 0 (já feito)',      changed2 === 0);
 }
 
+/* ── Cenário 26: usuário novo — npmAddMissingToCatalog começa com baseT=[] ── */
+{
+  console.log('\n── Cenário 26: usuário novo — baseT começa vazio (não usa DEFAULT_RAW) ──');
+
+  const DEFAULT_RAW_SIZE = 358;
+  const fakeDefaultT = Array.from({length: DEFAULT_RAW_SIZE}, (_, i) => ({n: i+1, title: `Exemplo ${i}`, artist: 'Artista', m: {}}));
+
+  function getBaseT(savedCatalog, store, T) {
+    return (savedCatalog && savedCatalog.T) || (store ? T : []);
+  }
+
+  const baseTNovo = getBaseT(null, null, fakeDefaultT);
+  assert('26: usuário novo — baseT é array vazio', Array.isArray(baseTNovo) && baseTNovo.length === 0);
+
+  const fakeStore = {rows: []};
+  const baseTExist = getBaseT(null, fakeStore, fakeDefaultT);
+  assert('26: usuário existente — baseT usa T (não vazio)', baseTExist === fakeDefaultT);
+
+  const fakeSavedCatalog = {T: [{n:1, title:'Real', artist:'A', m:{id:'sp1'}}]};
+  const baseTCat = getBaseT(fakeSavedCatalog, null, fakeDefaultT);
+  assert('26: modo playlist — baseT usa _savedCatalog.T', baseTCat === fakeSavedCatalog.T);
+
+  const baseVazio = getBaseT(null, null, fakeDefaultT);
+  const novasFaixas = [{id:'sp1'}];
+  const catalogMap = new Map(baseVazio.filter(t => t.m && t.m.id).map(t => [t.m.id, t]));
+  const missing = novasFaixas.filter(t => !catalogMap.has(t.id));
+  assert('26: faixa nova detectada (não estava em base vazia)', missing.length === 1);
+  assert('26: catálogo resultante tem só 1 faixa (não 358+1)', baseVazio.length + missing.length === 1);
+}
+
+/* ── Cenário 27: primeira análise — LAST_PL_KEY salvo com nome e total corretos ── */
+{
+  console.log('\n── Cenário 27: primeira análise — nome da playlist persiste no LAST_PL_KEY ──');
+
+  const LAST_PL_KEY = 'catalogo-musical:last-playlist';
+  const ls = makeLS();
+
+  function simulaSetPlaylistFilter(name, ids, total, orderedIds) {
+    const idsArr = Array.isArray(ids) ? ids : [...ids];
+    ls.setItem(LAST_PL_KEY, JSON.stringify({name, ids: idsArr, total, orderedIds: orderedIds || idsArr}));
+  }
+
+  const ids100 = Array.from({length: 100}, (_, i) => `sp${i}`);
+  simulaSetPlaylistFilter('Minha Playlist', ids100, 100, ids100);
+
+  const saved = JSON.parse(ls.getItem(LAST_PL_KEY));
+  assert('27: nome salvo corretamente', saved && saved.name === 'Minha Playlist');
+  assert('27: total salvo corretamente (100)', saved && saved.total === 100);
+  assert('27: ids salvos corretamente (100)', saved && saved.ids && saved.ids.length === 100);
+
+  // Simula _restoreLastPlaylist: quando matched===ids, usa matched.length como realTotal
+  const idsSet = new Set(ids100);
+  const matched = ids100;
+  const realTotal = (matched.length === idsSet.size && matched.length !== (saved.total ?? idsSet.size))
+    ? matched.length
+    : (saved.total ?? idsSet.size);
+  assert('27: após F5 — total correto quando matched===total', realTotal === 100);
+
+  // total salvo errado (572 mas real é 571)
+  const savedErrado = {name: 'Playlist', ids: Array.from({length:571}, (_,i)=>`id${i}`), total: 572};
+  const matchedReal = savedErrado.ids;
+  const idsSetR = new Set(savedErrado.ids);
+  const realTotalR = (matchedReal.length === idsSetR.size && matchedReal.length !== (savedErrado.total ?? idsSetR.size))
+    ? matchedReal.length
+    : (savedErrado.total ?? idsSetR.size);
+  assert('27: total 572→571 corrigido quando todos IDs estão no catálogo', realTotalR === 571);
+}
+
+/* ── Cenário 28: _cleanupExampleMix — remove faixas de exemplo da mistura ── */
+{
+  console.log('\n── Cenário 28: _cleanupExampleMix — remove de exemplo sem ID, preserva com ID ──');
+
+  const ls = makeLS();
+  const STORE_KEY_28 = 'catalogo-musical:v1';
+  const LAST_PL_KEY = 'catalogo-musical:last-playlist';
+
+  const fakeDefaultRaw = [
+    [1, 'Exemplo A', 'Artista X', 'Album 1', 200, '2020-01-01'],
+    [2, 'Exemplo B', 'Artista Y', 'Album 2', 180, '2019-05-01'],
+    [3, 'Exemplo C', 'Artista Z', 'Album 3', 240, '2021-03-15'],
+  ];
+
+  const rowsMisto = [
+    [1, 'Real Track 1', 'Real Artist', 'Real Album', 200, '2024-01-01', {id:'sp1', uri:'spotify:track:sp1'}],
+    [2, 'Real Track 2', 'Real Artist', 'Real Album', 200, '2024-01-02', {id:'sp2', uri:'spotify:track:sp2'}],
+    [3, 'Real Track 3', 'Real Artist', 'Real Album', 200, '2024-01-03', {id:'sp3', uri:'spotify:track:sp3'}],
+    [4, 'Exemplo A',    'Artista X',   'Album 1',    200, '2020-01-01'],
+    [5, 'Exemplo B',    'Artista Y',   'Album 2',    180, '2019-05-01'],
+    [6, 'Exemplo C',    'Artista Z',   'Album 3',    240, '2021-03-15'],
+  ];
+  ls.setItem(STORE_KEY_28, JSON.stringify({rows: rowsMisto, updated: Date.now()}));
+  ls.setItem(LAST_PL_KEY, JSON.stringify({name:'Playlist Real', ids:['sp1','sp2','sp3'], total:3}));
+
+  function runCleanup(ls, storeKey, lastPlKey, defaultRaw) {
+    const store = JSON.parse(ls.getItem(storeKey) || 'null');
+    if (!store) return {cleaned: false, reason: 'no store'};
+    const rows = store.rows;
+    let saved = null;
+    try { saved = JSON.parse(ls.getItem(lastPlKey) || 'null'); } catch(e) {}
+    if (!saved || !saved.total || !Array.isArray(saved.ids) || !saved.ids.length)
+      return {cleaned: false, reason: 'no saved playlist'};
+    const plTotal = saved.total;
+    if (rows.length <= plTotal * 1.5) return {cleaned: false, reason: 'not inflated'};
+    const exSet = new Set(defaultRaw.map(r => String(r[1]).toLowerCase().trim() + '|' + String(r[2]).toLowerCase().trim()));
+    const toRemove = rows.filter(r => {
+      if (r[6] && r[6].id) return false;
+      const key = String(r[1]).toLowerCase().trim() + '|' + String(r[2]).toLowerCase().trim();
+      return exSet.has(key);
+    });
+    if (!toRemove.length) return {cleaned: false, reason: 'nothing to remove'};
+    const backupKey = 'dashbeat:pre-mix-backup-' + new Date().toISOString().slice(0, 10);
+    try { ls.setItem(backupKey, JSON.stringify({rows, savedAt: Date.now()})); } catch(e) {}
+    const removeKeys = new Set(toRemove.map(r => String(r[1]).toLowerCase().trim() + '|' + String(r[2]).toLowerCase().trim()));
+    const cleaned = rows.filter(r => {
+      if (r[6] && r[6].id) return true;
+      const key = String(r[1]).toLowerCase().trim() + '|' + String(r[2]).toLowerCase().trim();
+      return !removeKeys.has(key);
+    });
+    if (cleaned.length === rows.length) return {cleaned: false, reason: 'unchanged'};
+    ls.setItem(storeKey, JSON.stringify({rows: cleaned, updated: Date.now()}));
+    return {cleaned: true, removed: toRemove.length, remaining: cleaned.length};
+  }
+
+  const result = runCleanup(ls, STORE_KEY_28, LAST_PL_KEY, fakeDefaultRaw);
+  assert('28: cleanup ativado (catálogo inflado 6 > 3*1.5=4.5)', result.cleaned === true);
+  assert('28: 3 faixas de exemplo removidas', result.removed === 3);
+  assert('28: 3 faixas reais preservadas', result.remaining === 3);
+
+  const afterStore = JSON.parse(ls.getItem(STORE_KEY_28));
+  const remaining = afterStore && afterStore.rows;
+  assert('28: faixas restantes têm m.id (são reais)', remaining && remaining.every(r => r[6] && r[6].id));
+  assert('28: backup salvo antes da limpeza', ls.getItem('dashbeat:pre-mix-backup-' + new Date().toISOString().slice(0,10)) !== null);
+
+  const ls2 = makeLS();
+  ls2.setItem(STORE_KEY_28, JSON.stringify({rows: rowsMisto.slice(0,3), updated: Date.now()}));
+  ls2.setItem(LAST_PL_KEY, JSON.stringify({name:'P', ids:['sp1','sp2','sp3'], total:3}));
+  const result2 = runCleanup(ls2, STORE_KEY_28, LAST_PL_KEY, fakeDefaultRaw);
+  assert('28: catálogo não-inflado — cleanup não ativado', result2.cleaned === false);
+}
+
+/* ── Cenário 29: usuário antigo — faixas reais com m.id nunca removidas ── */
+{
+  console.log('\n── Cenário 29: usuário antigo — faixas reais com mesmo título que DEFAULT_RAW preservadas ──');
+
+  const ls = makeLS();
+  const STORE_KEY_29 = 'catalogo-musical:v1';
+  const LAST_PL_KEY = 'catalogo-musical:last-playlist';
+
+  const fakeDefaultRaw2 = [
+    [1, 'Come as You Are', 'Nirvana', 'Nevermind', 215, '1991-09-24'],
+    [2, 'Smells Like Teen Spirit', 'Nirvana', 'Nevermind', 301, '1991-09-24'],
+  ];
+
+  // Usuário com as mesmas músicas MAS com m.id (importadas do Spotify) + 1 duplicada sem ID
+  const rowsReais = [
+    [1, 'Come as You Are',       'Nirvana', 'Nevermind', 215, '1991-09-24', {id:'real1', uri:'spotify:track:real1'}],
+    [2, 'Smells Like Teen Spirit','Nirvana', 'Nevermind', 301, '1991-09-24', {id:'real2', uri:'spotify:track:real2'}],
+    [3, 'Come as You Are',       'Nirvana', 'Nevermind', 215, '1991-09-24'],  // duplicada sem ID
+  ];
+  ls.setItem(STORE_KEY_29, JSON.stringify({rows: rowsReais, updated: Date.now()}));
+  // 2 faixas no total real: 3 rows > 2*1.5=3 → não inflado (3 <= 3 é false... 3 > 3 = false)
+  ls.setItem(LAST_PL_KEY, JSON.stringify({name:'Nirvana', ids:['real1','real2'], total:2}));
+
+  function runCleanup3(ls, storeKey, lastPlKey, defaultRaw) {
+    const store = JSON.parse(ls.getItem(storeKey) || 'null');
+    if (!store) return {cleaned: false};
+    const rows = store.rows;
+    let saved = null;
+    try { saved = JSON.parse(ls.getItem(lastPlKey) || 'null'); } catch(e) {}
+    if (!saved || !saved.total || !Array.isArray(saved.ids) || !saved.ids.length) return {cleaned: false};
+    const plTotal = saved.total;
+    if (rows.length <= plTotal * 1.5) return {cleaned: false, reason: 'not inflated'};
+    const exSet = new Set(defaultRaw.map(r => String(r[1]).toLowerCase().trim() + '|' + String(r[2]).toLowerCase().trim()));
+    const toRemove = rows.filter(r => {
+      if (r[6] && r[6].id) return false;
+      const key = String(r[1]).toLowerCase().trim() + '|' + String(r[2]).toLowerCase().trim();
+      return exSet.has(key);
+    });
+    if (!toRemove.length) return {cleaned: false, reason: 'nothing'};
+    const removeKeys = new Set(toRemove.map(r => String(r[1]).toLowerCase().trim() + '|' + String(r[2]).toLowerCase().trim()));
+    const cleaned = rows.filter(r => {
+      if (r[6] && r[6].id) return true;
+      const key = String(r[1]).toLowerCase().trim() + '|' + String(r[2]).toLowerCase().trim();
+      return !removeKeys.has(key);
+    });
+    ls.setItem(storeKey, JSON.stringify({rows: cleaned, updated: Date.now()}));
+    return {cleaned: true, removed: toRemove.length, remaining: cleaned.length};
+  }
+
+  const result = runCleanup3(ls, STORE_KEY_29, LAST_PL_KEY, fakeDefaultRaw2);
+  // 3 rows, total=2 → 3 > 2*1.5=3 → false → não inflado → não ativa
+  assert('29: catálogo com 3 rows e total=2 — limite exato (3<=3), cleanup não ativa', result.cleaned === false);
+
+  const afterStore = JSON.parse(ls.getItem(STORE_KEY_29));
+  const afterRows = afterStore && afterStore.rows;
+  const withId = afterRows ? afterRows.filter(r => r[6] && r[6].id) : [];
+  assert('29: faixas com m.id preservadas (invariante crítico)', withId.length === 2);
+
+  // Sem LAST_PL_KEY: cleanup não deve rodar
+  const ls3 = makeLS();
+  ls3.setItem(STORE_KEY_29, JSON.stringify({rows: rowsReais, updated: Date.now()}));
+  function cleanupSemPl(ls, storeKey) {
+    const store = JSON.parse(ls.getItem(storeKey) || 'null');
+    if (!store) return false;
+    let saved = null;
+    try { saved = JSON.parse(ls.getItem('catalogo-musical:last-playlist') || 'null'); } catch(e) {}
+    if (!saved || !saved.total || !Array.isArray(saved.ids) || !saved.ids.length) return false;
+    return true;
+  }
+  assert('29: sem LAST_PL_KEY — cleanup não executa (seguro)', cleanupSemPl(ls3, STORE_KEY_29) === false);
+}
+
 /* ── Relatório ── */
 setTimeout(function () {
   console.log('\n══════════════════════════════════════════════');

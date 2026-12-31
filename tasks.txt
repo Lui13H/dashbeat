@@ -718,6 +718,37 @@ Fase 5.28 (agent1/genres-5.28): getTrackGenreKeys(t,mode) — Principal = gêner
 _legacySyncBank reescrita com polling + comparação com banco antes de enviar.
 
 ---------------------------------------------------------------------
+✅ TASK 89 — COORDENAÇÃO 5.34: MERGE + TESTES + TUTORIAL
+---------------------------------------------------------------------
+Merge feat/5.34-agent1 (fbb5d0d) e feat/5.34-agent2 (bb4f5de) no master.
+Novos testes cenários 26-29: baseT vazio para usuário novo, LAST_PL_KEY correto
+após F5, _cleanupExampleMix detecta e remove faixas de exemplo sem ID,
+invariante m.id nunca removido. 190/190 testes passando (era 171).
+tutorial.html: "Adicionar músicas" → "Ferramentas → Adicionar músicas".
+index.html: script.js v=5.32 → v=5.34.
+
+---------------------------------------------------------------------
+✅ TASK 88 — FASE 5.34: DADOS, UX E PRIMEIRA TELA (2 agentes)
+---------------------------------------------------------------------
+Agent 1 (feat/5.34-agent1):
+a) _cleanupExampleMix: remove faixas DEFAULT_RAW sem m.id quando catálogo >1.5×
+   total da playlist — salva backup dashbeat:pre-mix-backup-YYYY-MM-DD.
+b) npmAddMissingToCatalog: baseT=[] quando STORE===null (não usa DEFAULT_RAW);
+   T substituído após análise de usuário novo.
+c) imLoadPlaylists: pl.tracks?.total ?? track_count ?? 0; try-catch com mensagem.
+d) renderYears: guard "if (!c) return" evita TypeError ao trocar playlist.
+e) cardRender('genres') forçado após análise de playlist.
+f) _restoreLastPlaylist: realTotal usa matched.length quando total salvo diverge.
+Agent 2 (feat/5.34-agent2):
+a) js/primeiros-passos.js (novo): tela boas-vindas para usuário novo sem catálogo;
+   grade de playlists via API, busca, spinner, estados de erro, fade ao analisar.
+b) css/primeiros-passos.css (novo): overlay, grid, botão Spotify, responsivo.
+c) script.js: botão "Trocar playlist" único; "Adicionar músicas"/"Tabela" em
+   Ferramentas; banner pl-filter-banner clicável; botão Analisar em cards,
+   linhas e back-bar do npm; playlist 403 oculta o botão Analisar.
+d) index.html: tags css/primeiros-passos.css?v=5.34 e js/primeiros-passos.js?v=5.34.
+
+---------------------------------------------------------------------
 ✅ TASK 87 — 4 AJUSTES FINAIS PÓS-TESTE (fase 5.29 final)
 ---------------------------------------------------------------------
 1. #sync-refresh-btn 40×40px: display:inline-flex, svg 16×16px, spinning via sync-spin.
