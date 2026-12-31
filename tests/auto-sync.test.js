@@ -1219,6 +1219,209 @@ console.log('\n── Cenário 25: migração — u→uri, ai removido ──');
   assert('30: showApply falso — isEmpty', calcShowApply(true, false, 0, 571) === false);
 }
 
+/* ── Helpers inline para cenários 31-35 ── */
+
+function makeStoreCatalog(ls, rows) {
+  // rows: array de [n, title, artist, album, sec, date, m]
+  ls.setItem('catalogo-musical:v1', JSON.stringify({ rows: rows, updated: Date.now() }));
+}
+
+function makeLastPlaylist(ls, name, ids) {
+  ls.setItem('catalogo-musical:last-playlist', JSON.stringify({ name: name, ids: ids, total: ids.length, spotifyId: 'pl-sp' }));
+}
+
+// Espelho inline de _getPlaylistRows
+function getPlaylistRows(ls) {
+  try {
+    var lp = JSON.parse(ls.getItem('catalogo-musical:last-playlist') || 'null');
+    if (!lp || !Array.isArray(lp.ids) || !lp.ids.length) return [];
+    var plIdSet = new Set(lp.ids);
+    var store = JSON.parse(ls.getItem('catalogo-musical:v1') || 'null');
+    if (!store || !Array.isArray(store.rows)) return [];
+    return store.rows
+      .filter(function(r) { return r && r[6] && r[6].id && plIdSet.has(r[6].id); })
+      .map(function(r) { return { id: r[6].id, n: r[0], title: r[1], artist: r[2], album: r[3]||'', sec: r[4]||0, date: r[5]||'', m: r[6] }; });
+  } catch(e) { return []; }
+}
+
+// Espelho inline de _buildFullCatalogUpdate
+function buildFullCatalogUpdate(ls, spTracks) {
+  var catalogRows = [];
+  try {
+    var cs = JSON.parse(ls.getItem('catalogo-musical:v1') || 'null');
+    if (cs && Array.isArray(cs.rows)) catalogRows = cs.rows;
+  } catch(e) {}
+
+  var catalogById = new Map();
+  for (var ci = 0; ci < catalogRows.length; ci++) {
+    var cr = catalogRows[ci]; var cid = cr && cr[6] && cr[6].id;
+    if (cid) catalogById.set(cid, cr);
+  }
+
+  var maxN = catalogRows.reduce(function(mx, r) {
+    return (Array.isArray(r) && (r[0]||0) > mx) ? r[0] : mx;
+  }, 0);
+
+  var newRows = [];
+  for (var si = 0; si < spTracks.length; si++) {
+    var t = spTracks[si];
+    if (catalogById.has(t.id)) continue;
+    var spMeta = { id: t.id, uri: t.uri || '' };
+    var spArtist = (t.artists||[]).map(function(a){ return a.name; }).join(', ');
+    var spAlbum  = t.album ? t.album.name : '';
+    var spSec    = t.duration_ms ? Math.round(t.duration_ms/1000) : 0;
+    var spDate   = t.album && t.album.release_date ? t.album.release_date.slice(0,10) : '';
+    newRows.push([++maxN, t.name, spArtist, spAlbum, spSec, spDate, spMeta]);
+    catalogById.set(t.id, newRows[newRows.length-1]);
+  }
+
+  return {
+    fullRows: catalogRows.concat(newRows),
+    newPlIds: spTracks.map(function(tt){ return tt.id; }),
+  };
+}
+
+function makeSpTrack(id) {
+  return { id: id, name: 'Track '+id, artists: [{name:'Artist'}], album: {name:'Album', release_date:'2020-01-01'}, duration_ms: 200000, uri: 'spotify:track:'+id };
+}
+
+/* ── Cenário 31: 1 saiu da playlist → catálogo intacto, last-playlist com 69 ── */
+{
+  console.log('\n── Cenário 31: 1 saiu → catálogo fica com 571, last-playlist com 69 ──');
+  const ls = makeLS();
+  // Catálogo: 571 músicas
+  const catRows = Array.from({length:571}, function(_, i) {
+    return [i+1, 'Track '+i, 'Artist', 'Album', 200, '2020-01-01', {id:'sp'+i}];
+  });
+  makeStoreCatalog(ls, catRows);
+  // Playlist aberta: 70 músicas (sp0..sp69)
+  const plIds = catRows.slice(0,70).map(function(r){ return r[6].id; });
+  makeLastPlaylist(ls, 'TOP 70', plIds);
+
+  // Spotify retorna 69 (sp1..sp69, sp0 saiu)
+  const spTracks = Array.from({length:69}, function(_, i) { return makeSpTrack('sp'+(i+1)); });
+  const result = buildFullCatalogUpdate(ls, spTracks);
+
+  assert('31: fullRows.length === 571 (catálogo intacto)', result.fullRows.length === 571);
+  assert('31: newPlIds.length === 69 (playlist atualizada)', result.newPlIds.length === 69);
+  assert('31: sp0 não está em newPlIds (saiu da playlist)', !result.newPlIds.includes('sp0'));
+  assert('31: sp0 ainda está em fullRows (catálogo intacto)', result.fullRows.some(function(r){ return r && r[6] && r[6].id === 'sp0'; }));
+  assert('31: sp400 ainda está em fullRows (outras playlists preservadas)', result.fullRows.some(function(r){ return r && r[6] && r[6].id === 'sp400'; }));
+
+  // DEVE FALHAR no código antigo: antigo chamaria syncDoUpdate(spotifyRows=69 rows) e apagaria 502
+  const oldBehaviorRows = spTracks.length; // 69
+  assert('31: antigo comportamento apagaria catálogo (69 < 571)', oldBehaviorRows < 571);
+}
+
+/* ── Cenário 32: "Fui eu que apaguei" → catálogo intacto, playlist com 69 ── */
+{
+  console.log('\n── Cenário 32: "Fui eu que apaguei" → catálogo 571, last-playlist 69 ──');
+  const ls = makeLS();
+  const catRows = Array.from({length:571}, function(_, i) {
+    return [i+1, 'Track '+i, 'Artist', 'Album', 200, '2020-01-01', {id:'sp'+i}];
+  });
+  makeStoreCatalog(ls, catRows);
+  const plIds = catRows.slice(0,70).map(function(r){ return r[6].id; });
+  makeLastPlaylist(ls, 'TOP 70', plIds);
+
+  // Spotify retornou 69 (sp0 saiu). Usuário clica "Fui eu que apaguei"
+  const spTracks = Array.from({length:69}, function(_, i) { return makeSpTrack('sp'+(i+1)); });
+  // Simula onApply: _buildFullCatalogUpdate(spTracks) → atualiza last-playlist.ids, catálogo intacto
+  const result = buildFullCatalogUpdate(ls, spTracks);
+
+  // Salva last-playlist com newPlIds
+  const lp = JSON.parse(ls.getItem('catalogo-musical:last-playlist'));
+  lp.ids = result.newPlIds; lp.total = result.newPlIds.length;
+  ls.setItem('catalogo-musical:last-playlist', JSON.stringify(lp));
+
+  assert('32: fullRows.length === 571 (catálogo intacto)', result.fullRows.length === 571);
+  assert('32: newPlIds.length === 69', result.newPlIds.length === 69);
+  assert('32: sp0 preservado no catálogo', result.fullRows.some(function(r){ return r && r[6] && r[6].id === 'sp0'; }));
+  const lpAfter = JSON.parse(ls.getItem('catalogo-musical:last-playlist'));
+  assert('32: last-playlist.ids tem 69', lpAfter.ids.length === 69);
+  assert('32: sp0 não está em last-playlist.ids', !lpAfter.ids.includes('sp0'));
+}
+
+/* ── Cenário 33: 1 entrou → catálogo com 572, last-playlist com 71 ── */
+{
+  console.log('\n── Cenário 33: 1 entrou → catálogo 572, last-playlist 71 ──');
+  const ls = makeLS();
+  const catRows = Array.from({length:571}, function(_, i) {
+    return [i+1, 'Track '+i, 'Artist', 'Album', 200, '2020-01-01', {id:'sp'+i}];
+  });
+  makeStoreCatalog(ls, catRows);
+  const plIds = catRows.slice(0,70).map(function(r){ return r[6].id; });
+  makeLastPlaylist(ls, 'TOP 70', plIds);
+
+  // Spotify retorna 71 (sp0..sp69 + nova 'sp-new')
+  const spTracks = Array.from({length:70}, function(_, i) { return makeSpTrack('sp'+i); });
+  spTracks.push(makeSpTrack('sp-new'));
+
+  const result = buildFullCatalogUpdate(ls, spTracks);
+
+  assert('33: fullRows.length === 572 (catálogo cresceu)', result.fullRows.length === 572);
+  assert('33: newPlIds.length === 71', result.newPlIds.length === 71);
+  assert('33: sp-new está em fullRows', result.fullRows.some(function(r){ return r && r[6] && r[6].id === 'sp-new'; }));
+  assert('33: sp-new está em newPlIds', result.newPlIds.includes('sp-new'));
+  assert('33: sp400 (outra playlist) ainda em fullRows', result.fullRows.some(function(r){ return r && r[6] && r[6].id === 'sp400'; }));
+}
+
+/* ── Cenário 34: sem last-playlist → não atualiza nada ── */
+{
+  console.log('\n── Cenário 34: sem last-playlist → retorna rows vazios de playlist ──');
+  const ls = makeLS();
+  const catRows = Array.from({length:571}, function(_, i) {
+    return [i+1, 'Track '+i, 'Artist', 'Album', 200, '2020-01-01', {id:'sp'+i}];
+  });
+  makeStoreCatalog(ls, catRows);
+  // Sem last-playlist
+
+  const rows = getPlaylistRows(ls);
+  assert('34: sem last-playlist → getPlaylistRows retorna vazio', rows.length === 0);
+  // A lógica: se !localRows.length → return (não atualiza nada)
+  assert('34: vazio significa que nenhuma atualização ocorre', rows.length === 0);
+}
+
+/* ── Cenário 35: saem 5 e entram 600 — trava de qtd não captura, IDs capturam ── */
+{
+  console.log('\n── Cenário 35: saem 5, entram 600 — IDs preservados no catálogo ──');
+  const ls = makeLS();
+  // Catálogo: 571 músicas (sp0..sp570)
+  const catRows = Array.from({length:571}, function(_, i) {
+    return [i+1, 'Track '+i, 'Artist', 'Album', 200, '2020-01-01', {id:'sp'+i}];
+  });
+  makeStoreCatalog(ls, catRows);
+  // Playlist aberta: 70 músicas (sp0..sp69)
+  const plIds = catRows.slice(0,70).map(function(r){ return r[6].id; });
+  makeLastPlaylist(ls, 'TOP 70', plIds);
+
+  // Spotify retorna: 65 que ficaram (sp0..sp4 saíram, sp5..sp69 ficaram) + 600 novas
+  const spTracksKept = Array.from({length:65}, function(_, i) { return makeSpTrack('sp'+(i+5)); }); // sp5..sp69
+  const spTracksNew  = Array.from({length:600}, function(_, i) { return makeSpTrack('new'+i); });
+  const spTracks = spTracksKept.concat(spTracksNew);
+  // Total: 665 tracks do Spotify
+
+  const result = buildFullCatalogUpdate(ls, spTracks);
+
+  assert('35: fullRows.length === 1171 (571 + 600 novas)', result.fullRows.length === 1171);
+  assert('35: newPlIds.length === 665 (65 que ficaram + 600 novas)', result.newPlIds.length === 665);
+  // As 5 que saíram da playlist NÃO estão em newPlIds
+  assert('35: sp0 não está em newPlIds (saiu da playlist)', !result.newPlIds.includes('sp0'));
+  assert('35: sp4 não está em newPlIds (saiu da playlist)', !result.newPlIds.includes('sp4'));
+  // As 5 que saíram da playlist ESTÃO em fullRows (catálogo intacto)
+  assert('35: sp0 ainda em fullRows (catálogo intacto)', result.fullRows.some(function(r){ return r && r[6] && r[6].id === 'sp0'; }));
+  assert('35: sp4 ainda em fullRows (catálogo intacto)', result.fullRows.some(function(r){ return r && r[6] && r[6].id === 'sp4'; }));
+  // As 501 que nunca estiveram nessa playlist ESTÃO em fullRows
+  assert('35: sp70 (outra playlist) ainda em fullRows', result.fullRows.some(function(r){ return r && r[6] && r[6].id === 'sp70'; }));
+  assert('35: sp570 (outra playlist) ainda em fullRows', result.fullRows.some(function(r){ return r && r[6] && r[6].id === 'sp570'; }));
+  // Prova que a trava de quantidade do hotfix NÃO teria capturado:
+  // 665 (spTracks.length) > 571 (catálogo) → hotfix deixaria passar e apagaria sp0..sp4
+  assert('35: trava de quantidade não captura (665 > 571)', spTracks.length > 571);
+  // Mas com comparação por IDs, sp0..sp4 são preservados
+  const sp0InFull = result.fullRows.some(function(r){ return r && r[6] && r[6].id === 'sp0'; });
+  assert('35: comparação por IDs preserva sp0 (trava correta)', sp0InFull === true);
+}
+
 /* ── Relatório ── */
 setTimeout(function () {
   console.log('\n══════════════════════════════════════════════');

@@ -150,13 +150,9 @@
       document.body.appendChild(el);
     }
 
-    // Trava: nunca mostrar "Fui eu que apaguei" se aplicar reduziria o catálogo
-    let _catalogSize = 0;
-    try {
-      const _c = JSON.parse(localStorage.getItem('catalogo-musical:v1') || 'null');
-      if (_c && Array.isArray(_c.rows)) _catalogSize = _c.rows.length;
-    } catch(e) {}
-    const showApply = !isEmpty && !isIncomplete && received >= _catalogSize;
+    // Com _buildFullCatalogUpdate, "Fui eu que apaguei" só atualiza last-playlist.ids
+    // sem apagar o catálogo — seguro sempre
+    const showApply = !isEmpty && !isIncomplete;
     const devMsg =
       '[Dashbeat bug report]\n' +
       'O que aconteceu: playlist retornou ' + received + ' músicas (esperado: ' + expected + ')\n' +
@@ -286,6 +282,84 @@
     return d;
   }
 
+  /* ── playlist rows a partir do catálogo (fonte confiável, independente de _syncRows) ── */
+
+  function _getPlaylistRows() {
+    try {
+      var _lp = JSON.parse(localStorage.getItem('catalogo-musical:last-playlist') || 'null');
+      if (!_lp || !Array.isArray(_lp.ids) || !_lp.ids.length) return window._syncRows || [];
+      var _plIdSet = new Set(_lp.ids);
+      var _store = JSON.parse(localStorage.getItem('catalogo-musical:v1') || 'null');
+      if (!_store || !Array.isArray(_store.rows)) return window._syncRows || [];
+      return _store.rows
+        .filter(function(r) { return r && r[6] && r[6].id && _plIdSet.has(r[6].id); })
+        .map(function(r) {
+          return { id: r[6].id, n: r[0], title: r[1], artist: r[2], album: r[3] || '', sec: r[4] || 0, date: r[5] || '', m: r[6] };
+        });
+    } catch(e) {
+      return window._syncRows || [];
+    }
+  }
+
+  /* ── catálogo completo atualizado: entrou → adiciona; saiu → só tira de newPlIds ──
+   * fullRows = TODOS os rows do catálogo + faixas novas do Spotify.
+   * Faixas que saíram da playlist NÃO são removidas do fullRows — apenas ficam fora de newPlIds.
+   * Garantia por IDs: nenhum ID que estava em catalogRows some de fullRows (nunca filtrado).
+   */
+
+  function _buildFullCatalogUpdate(spTracks) {
+    var _catalogRows = [];
+    try {
+      var _cs = JSON.parse(localStorage.getItem('catalogo-musical:v1') || 'null');
+      if (_cs && Array.isArray(_cs.rows)) _catalogRows = _cs.rows;
+    } catch(e) {}
+
+    // Índice por ID: todos os IDs existentes no catálogo
+    var _catalogById = new Map();
+    for (var _ci = 0; _ci < _catalogRows.length; _ci++) {
+      var _cr = _catalogRows[_ci];
+      var _cid = _cr && _cr[6] && _cr[6].id;
+      if (_cid) _catalogById.set(_cid, _cr);
+    }
+
+    var _maxN = _catalogRows.reduce(function(mx, r) {
+      return (Array.isArray(r) && (r[0] || 0) > mx) ? r[0] : mx;
+    }, 0);
+
+    // Apenas faixas novas (não estão no catálogo)
+    var _newRows = [];
+    for (var _si = 0; _si < spTracks.length; _si++) {
+      var _t = spTracks[_si];
+      if (_catalogById.has(_t.id)) continue;
+      var _spDate = _spotifyDate(_t.album) || extractYear(_t.album ? _t.album.release_date : '');
+      var _spMeta = typeof window.spotifyMeta === 'function'
+        ? Object.assign({}, window.spotifyMeta(_t, _t.album), { uri: _t.uri || '' })
+        : (function(_tk) {
+            var _m = { id: _tk.id };
+            if (typeof _tk.explicit === 'boolean') _m.x = _tk.explicit ? 1 : 0;
+            if (_tk.album && _tk.album.album_type)   _m.ty = _tk.album.album_type;
+            if (_tk.track_number)                    _m.tn = _tk.track_number;
+            if (_tk.album && _tk.album.total_tracks) _m.tt = _tk.album.total_tracks;
+            var _aid = (_tk.artists || []).map(function(a) { return a.id; }).filter(Boolean);
+            if (_aid.length) _m.aid = _aid;
+            _m.uri = _tk.uri || '';
+            return _m;
+          })(_t);
+      var _spArtist = (_t.artists || []).map(function(a) { return a.name; }).join(', ');
+      var _spAlbum  = _t.album ? _t.album.name : '';
+      var _spSec    = _t.duration_ms ? Math.round(_t.duration_ms / 1000) : 0;
+      _newRows.push([++_maxN, _t.name, _spArtist, _spAlbum, _spSec, _spDate, _spMeta]);
+      _catalogById.set(_t.id, _newRows[_newRows.length - 1]);
+    }
+
+    // fullRows = catálogo inteiro (inalterado) + novas faixas do Spotify
+    // Nenhum ID que estava em _catalogRows é removido
+    return {
+      fullRows: _catalogRows.concat(_newRows),
+      newPlIds: spTracks.map(function(_tt) { return _tt.id; }),
+    };
+  }
+
   /* ── construção de spotifyRows preservando metadados locais e respeitando ordem ── */
 
   function _buildSpotifyRows(localRows, spTracks) {
@@ -333,7 +407,7 @@
 
   /* ── aplicar atualização ── */
 
-  async function _applyUpdate(diff, spotifyRows) {
+  async function _applyUpdate(diff, spotifyRows, newPlIds) {
     if (typeof window.syncDoUpdate !== 'function') {
       console.warn('[auto-sync] syncDoUpdate não disponível');
       return;
@@ -412,11 +486,11 @@
     if (typeof window.syncUpdateRestoreVisibility === 'function')
       window.syncUpdateRestoreVisibility();
 
-    // Atualizar last-playlist para que "X de Y no catálogo" não apareça após sync correto
+    // Atualizar last-playlist com apenas os IDs da playlist (não do catálogo inteiro)
     try {
       const _lp = JSON.parse(localStorage.getItem('catalogo-musical:last-playlist') || '{}');
       if (_lp && _lp.name) {
-        _lp.ids   = spotifyRows.map(function(r){ return r[6] && r[6].id; }).filter(Boolean);
+        _lp.ids   = newPlIds || spotifyRows.map(function(r){ return r[6] && r[6].id; }).filter(Boolean);
         _lp.total = _lp.ids.length;
         localStorage.setItem('catalogo-musical:last-playlist', JSON.stringify(_lp));
       }
@@ -497,8 +571,9 @@
         return;
       }
 
-      const localRows = window._syncRows;
-      if (!localRows || !localRows.length) { _releaseLock(); _btnSpinStop(); return; }
+      // Fonte correta: faixas da playlist aberta, nunca o catálogo inteiro
+      const localRows = _getPlaylistRows();
+      if (!localRows.length) { _releaseLock(); _btnSpinStop(); return; }
 
       let fetchResult;
       try { fetchResult = await _fetchAllTracks(token, playlistId); } catch(e) {
@@ -527,12 +602,12 @@
         diff.removed.length > 20 ||
         (diff.added.length + diff.removed.length) > localRows.length * 0.1;
 
-      const spotifyRows = _buildSpotifyRows(localRows, spTracks);
+      const _updateResult = _buildFullCatalogUpdate(spTracks);
       _releaseLock();
 
       if (!isSuspicious) {
         _btnSpinStop();
-        await _applyUpdate(diff, spotifyRows);
+        await _applyUpdate(diff, _updateResult.fullRows, _updateResult.newPlIds);
         return;
       }
 
@@ -564,13 +639,14 @@
         (diff2.added.length + diff2.removed.length) > localRows.length * 0.1;
 
       if (!isSuspicious2 && !isEmpty2) {
-        // Segunda resposta normal: aplicar
-        const spotifyRows2 = _buildSpotifyRows(localRows, spTracks2);
-        await _applyUpdate(diff2, spotifyRows2);
+        // Segunda resposta normal: aplicar (catálogo completo)
+        const _updateResult2 = _buildFullCatalogUpdate(spTracks2);
+        await _applyUpdate(diff2, _updateResult2.fullRows, _updateResult2.newPlIds);
         return;
       }
 
       // Segunda também suspeita: mostrar alerta
+      // expected usa tamanho da PLAYLIST (não do catálogo)
       const received = isEmpty2 ? 0 : spTracks2.length;
       const expected = localRows.length;
 
@@ -581,8 +657,9 @@
         isIncomplete2,
         function onRetry() { _checkForUpdates(true); },
         function onApply() {
-          const rows2 = _buildSpotifyRows(localRows, spTracks2);
-          _applyUpdate(diff2, rows2);
+          // "Fui eu que apaguei": só atualiza last-playlist.ids, catálogo intacto
+          const _result2 = _buildFullCatalogUpdate(spTracks2);
+          _applyUpdate(diff2, _result2.fullRows, _result2.newPlIds);
         }
       );
     } catch(e) {
@@ -780,12 +857,14 @@
     },
 
     // expor funções internas para testes
-    _lightDiff:         _lightDiff,
-    _buildSpotifyRows:  _buildSpotifyRows,
-    _acquireLock:       _acquireLock,
-    _releaseLock:       _releaseLock,
-    _updateLastCheck:   _updateLastCheck,
-    _canShowWeirdAlert: _canShowWeirdAlert,
+    _lightDiff:               _lightDiff,
+    _buildSpotifyRows:        _buildSpotifyRows,
+    _buildFullCatalogUpdate:  _buildFullCatalogUpdate,
+    _getPlaylistRows:         _getPlaylistRows,
+    _acquireLock:             _acquireLock,
+    _releaseLock:             _releaseLock,
+    _updateLastCheck:         _updateLastCheck,
+    _canShowWeirdAlert:       _canShowWeirdAlert,
   };
 
 })();
