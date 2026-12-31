@@ -2055,9 +2055,23 @@ function openHealth(){
   });
 }
 
+/* helper: linhas do catálogo COMPLETO (window.BY_PLAYLIST), não da vista filtrada */
+function _fullCatalogRows(){
+  const bp = window.BY_PLAYLIST || BY_PLAYLIST;
+  return bp.map(t => {
+    const alb = t.albumRaw === NI ? '' : (t.albumRaw || '');
+    const r = [t.n, t.title, t.artistRaw || t.artist, alb, t.sec, t.dateRaw || ''];
+    if (t.m){ const {p, ...rest} = t.m; r.push(rest); }
+    return r;
+  });
+}
+
 function autoFixAlbumDates(){
+  const _SK = STORE_KEY + ':afd-done:' + (STORE && STORE.updated || 0);
+  try { if (sessionStorage.getItem(_SK)) return false; } catch(e) {}
+  const fullBP = window.BY_PLAYLIST || BY_PLAYLIST;
   const groups = new Map();
-  for (const t of BY_PLAYLIST){
+  for (const t of fullBP){
     if (!t.bands.length || t.bands[0] === NI) continue;
     if (!t.album || t.album === NI) continue;
     const key = t.bands[0].toLowerCase() + "\x00" + t.album.toLowerCase();
@@ -2072,33 +2086,45 @@ function autoFixAlbumDates(){
     const oldest = dated.reduce((m, t) => t.dateRaw < m ? t.dateRaw : m, dated[0].dateRaw);
     for (const t of dated) if (t.dateRaw !== oldest) fixes.set(t.n, oldest);
   }
+  try { sessionStorage.setItem(_SK, '1'); } catch(e) {}
   if (!fixes.size) return false;
-  const fixedRows = currentRows().map(r => fixes.has(r[0]) ? [r[0], r[1], r[2], r[3], r[4], fixes.get(r[0]), ...(r[6] ? [r[6]] : [])] : r);
+  const fixedRows = _fullCatalogRows().map(r => fixes.has(r[0]) ? [r[0], r[1], r[2], r[3], r[4], fixes.get(r[0]), ...(r[6] ? [r[6]] : [])] : r);
   const sortedFD = [...fixedRows].sort((a, b) => a[0] - b[0]).map((r, i) => r[6] ? [i+1,r[1],r[2],r[3],r[4],r[5],r[6]] : [i+1,r[1],r[2],r[3],r[4],r[5]]);
-  writeStore({rows: sortedFD, updated: Date.now()});
+  if (!writeStore({rows: sortedFD, updated: Date.now()})) return false;
+  // aplica datas em memória para não precisar recarregar
+  for (const t of fullBP){ const d = fixes.get(t.n); if (d) t.dateRaw = d; }
   return false;
 }
 
 function autoApplySuffixClean(){
-  // sufixos são corrigidos silenciosamente — não há mais undo tracking
+  const _SK = STORE_KEY + ':sc-done:' + (STORE && STORE.updated || 0);
+  try { if (sessionStorage.getItem(_SK)) return false; } catch(e) {}
+  // limpa pendências de undo (feature removida)
   if (ALB_CLEAN.length){ ALB_CLEAN.length = 0; saveAlbClean(); }
   if (TRACK_TITLE_CLEAN.length){ TRACK_TITLE_CLEAN.length = 0; saveTrackTitleClean(); }
 
-  const tnI = trackTitleIssues(BY_PLAYLIST);
-  const nmI = albumNameIssues(BY_PLAYLIST);
+  const fullBP = window.BY_PLAYLIST || BY_PLAYLIST;
+  const tnI = trackTitleIssues(fullBP);
+  const nmI = albumNameIssues(fullBP);
+  try { sessionStorage.setItem(_SK, '1'); } catch(e) {}
   if (!tnI.length && !nmI.length) return false;
   const tnMap = new Map(tnI.map(x => [x.t.n, x.cleanTitle]));
   const nmMap = new Map(nmI.map(x => [x.rawName, x.cleanName]));
-  const fixedRowsSC = currentRows().map(r => {
-    const t = BY_PLAYLIST.find(b => b.n === r[0]);
+  const fixedRowsSC = _fullCatalogRows().map(r => {
+    const t = fullBP.find(b => b.n === r[0]);
     const newTitle = tnMap.get(r[0]) || r[1];
     const newAlbum = (t && nmMap.get(t.albumRaw)) || r[3];
     if (newTitle === r[1] && newAlbum === r[3]) return r;
     return [r[0], newTitle, r[2], newAlbum, r[4], r[5], ...(r[6] ? [r[6]] : [])];
   });
   const sortedSC = [...fixedRowsSC].sort((a, b) => a[0] - b[0]).map((r, i) => r[6] ? [i+1,r[1],r[2],r[3],r[4],r[5],r[6]] : [i+1,r[1],r[2],r[3],r[4],r[5]]);
-  writeStore({rows: sortedSC, updated: Date.now()});
-  (typeof window.safeReload === 'function' ? window.safeReload('suffix-clean') : location.reload());
+  if (!writeStore({rows: sortedSC, updated: Date.now()})) return false;
+  // aplica correções em memória e atualiza tela — sem recarregar
+  for (const t of fullBP){
+    const nt = tnMap.get(t.n); if (nt) t.title = nt;
+    const na = nmMap.get(t.albumRaw); if (na){ t.albumRaw = na; t.album = na; }
+  }
+  try { window.dispatchEvent(new Event('fx:refresh')); } catch(e) {}
   return false;
 }
 
