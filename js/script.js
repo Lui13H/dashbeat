@@ -9756,11 +9756,15 @@ window._readyPromise = (document.fonts && document.fonts.ready ? document.fonts.
 
   const NPM_CAT_ID = '__catalog__';
   function npmBuildCatalogCard(){
-    const count = typeof T !== 'undefined' ? T.length : 0;
+    const _st = readStore();
+    const count = _st ? _st.rows.length : (window.BY_PLAYLIST?.length || (typeof T !== 'undefined' ? T.length : 0));
+    const _fOn = !!window._syncPlFilterName;
+    const _badge = _fOn ? '' : ' <span class="pp-active-badge">No painel agora</span>';
+    const _vt = _fOn ? `<button class="npm-pl-analyze-btn pp-ver-tudo-btn" type="button" aria-label="Ver catálogo inteiro no painel">Ver tudo</button>` : '';
     return `<div class="npm-pl-row npm-pl-catalog" data-catalog="1">
       <div class="npm-pl-cover"><img src="img/logo.png" class="npm-cat-logo-img" alt=""><span class="npm-eq-anim"><i></i><i></i><i></i><i></i></span></div>
-      <div class="npm-pl-info"><div class="npm-pl-name">Catálogo</div><div class="npm-pl-cnt">${count} músicas</div></div>
-      <button class="npm-pl-open-btn" type="button"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
+      <div class="npm-pl-info"><div class="npm-pl-name">Catálogo${_badge}</div><div class="npm-pl-cnt">${count} músicas</div></div>
+      ${_vt}<button class="npm-pl-open-btn" type="button"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
     </div>`;
   }
 
@@ -9798,7 +9802,10 @@ window._readyPromise = (document.fonts && document.fonts.ready ? document.fonts.
   function npmShowPlList(){
     if (!npmPlListView) return;
     const myId = npmMySpotifyId || loadSpotifyOAuth()?.profile?.id || '';
-    const catalogTot = typeof T !== 'undefined' ? T.length : 0;
+    const _stNow = readStore();
+    const catalogTot = _stNow ? _stNow.rows.length : (window.BY_PLAYLIST?.length || (typeof T !== 'undefined' ? T.length : 0));
+    const activePlName = window._syncPlFilterName || null;
+    const filterOn = !!activePlName;
     const plTot = pl => pl.__cat ? pl._tot : (pl.items?.total ?? pl.tracks?.total ?? pl.total ?? 0);
     const catObj = {__cat: true, id: NPM_CAT_ID, _tot: catalogTot};
     const allItems = [catObj, ...(npmPlData || [])];
@@ -9819,25 +9826,42 @@ window._readyPromise = (document.fonts && document.fonts.ready ? document.fonts.
       const _foreign = restItems.filter(pl => !_isItemMine(pl)).sort((a, b) => plTot(b) - plTot(a));
       allItems.length = 0; allItems.push(catObj, ..._kMine, ..._nMine, ..._foreign);
     }
+    const _plHdr = document.getElementById('npm-pl-panel-hdr');
+    if (_plHdr) {
+      _plHdr.textContent = filterOn
+        ? `${activePlName} · ${typeof T !== 'undefined' ? T.length : 0} músicas`
+        : `Catálogo · ${catalogTot} músicas`;
+    }
     if (npmViewMode === 'grid'){
       const html = allItems.map(pl => {
         const isCat = pl.__cat;
         const img = isCat ? 'img/logo.png' : (pl.images && pl.images.length ? pl.images[0].url : '');
         const name = isCat ? 'Catálogo' : pl.name;
-        const tot = plTot(pl);
+        const tot = isCat ? catalogTot : plTot(pl);
         const isMine = isCat || !myId || pl.owner?.id === myId;
         const isPlaying = isCat ? false : (npmCurrentPlayCtx === `spotify:playlist:${pl.id}`);
         const foreignAttr = isMine ? '' : ' data-foreign="1"';
         const coverStyle = (!isCat && img) ? `background-image:url('${esc(img)}')` : '';
         const coverInner = isCat ? `<img src="img/logo.png" class="npm-cat-logo-img" alt="">` : '';
-        const cardAnalyzeBtn = (isMine && !isCat) ? `<button class="npm-pl-analyze-btn npm-pl-analyze-btn--card" type="button" aria-label="Analisar esta playlist no painel">Analisar</button>` : '';
+        let cardActionBtn;
+        if (isCat) {
+          cardActionBtn = filterOn
+            ? `<button class="npm-pl-analyze-btn npm-pl-analyze-btn--card pp-ver-tudo-btn" type="button">Ver tudo</button>`
+            : '';
+        } else {
+          cardActionBtn = isMine ? `<button class="npm-pl-analyze-btn npm-pl-analyze-btn--card" type="button" aria-label="Analisar esta playlist no painel">Analisar</button>` : '';
+        }
+        const isActive = !isCat && activePlName && pl.name === activePlName;
+        const activeBadge = isCat
+          ? (filterOn ? '' : ' <span class="pp-active-badge">No painel agora</span>')
+          : (isActive ? ' <span class="pp-active-badge">No painel agora</span>' : '');
         return `<div class="npm-pl-card${isCat?' npm-pl-catalog':''}${isMine?'':' npm-pl-card--foreign'}${isPlaying?' npm-pl-card--playing':''}"
           data-id="${esc(pl.id||NPM_CAT_ID)}" data-name="${esc(name)}" data-tot="${tot}" data-img="${esc(img)}" data-catalog="${isCat?'1':''}"${foreignAttr}>
           <div class="npm-pl-card-cover"${coverStyle?` style="${coverStyle}"`:''}>${coverInner}<span class="npm-eq-anim"><i></i><i></i><i></i><i></i></span></div>
           <div class="npm-pl-card-body">
-            <div class="npm-pl-card-name">${esc(name)}${isMine?'':'<span class="npm-pl-lock">🔒</span>'}</div>
+            <div class="npm-pl-card-name">${esc(name)}${isMine?'':'<span class="npm-pl-lock">🔒</span>'}${activeBadge}</div>
             <div class="npm-pl-card-cnt">${tot} faixas</div>
-            ${cardAnalyzeBtn}
+            ${cardActionBtn}
           </div>
         </div>`;
       }).join('');
@@ -9852,9 +9876,11 @@ window._readyPromise = (document.fonts && document.fonts.ready ? document.fonts.
         const lockBadge = isMine ? '' : '<span class="npm-pl-lock" title="Playlist de outro usuário — acesso restrito no modo de desenvolvimento">🔒</span>';
         const isPlaying = npmCurrentPlayCtx === `spotify:playlist:${pl.id}`;
         const rowAnalyzeBtn = isMine ? `<button class="npm-pl-analyze-btn" type="button" aria-label="Analisar no painel" title="Analisar no Painel">Analisar</button>` : '';
+        const isActive = activePlName && pl.name === activePlName;
+        const activeBadge = isActive ? ' <span class="pp-active-badge">No painel agora</span>' : '';
         return `<div class="npm-pl-row${isMine?'':' npm-pl-row--foreign'}${isPlaying?' npm-pl-row--playing':''}" data-id="${esc(pl.id)}" data-name="${esc(pl.name)}" data-tot="${tot}" data-img="${esc(img)}"${foreignAttr}>
           <div class="npm-pl-cover"${img?` style="background-image:url('${esc(img)}')"`:''} ><span class="npm-eq-anim"><i></i><i></i><i></i><i></i></span></div>
-          <div class="npm-pl-info"><div class="npm-pl-name">${esc(pl.name)}${lockBadge}</div><div class="npm-pl-cnt">${tot} faixas · de ${esc(pl.owner?.display_name||pl.owner?.id||'?')}</div></div>
+          <div class="npm-pl-info"><div class="npm-pl-name">${esc(pl.name)}${lockBadge}${activeBadge}</div><div class="npm-pl-cnt">${tot} faixas · de ${esc(pl.owner?.display_name||pl.owner?.id||'?')}</div></div>
           ${rowAnalyzeBtn}
           <button class="npm-pl-open-btn" type="button" aria-label="Ver faixas"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>
         </div>`;
@@ -10466,6 +10492,13 @@ window._readyPromise = (document.fonts && document.fonts.ready ? document.fonts.
     npmOpenPlaylist(id, name, img, tot);
   }
   if (npmPlListView) npmPlListView.addEventListener('click', e => {
+    /* botão Ver tudo — limpa filtro e fecha NPM */
+    if (e.target.closest('.pp-ver-tudo-btn')){
+      e.stopPropagation();
+      if (window.clearPlaylistFilter) window.clearPlaylistFilter();
+      if (window.closeNpPage) window.closeNpPage();
+      return;
+    }
     /* botão Analisar — intercepta antes do open/timer */
     if (e.target.closest('.npm-pl-analyze-btn')){
       const card = e.target.closest('.npm-pl-card');
@@ -10512,6 +10545,9 @@ window._readyPromise = (document.fonts && document.fonts.ready ? document.fonts.
     if (!row || row.dataset.foreign || row.dataset.catalog) return;
     if (npmPlClickTimer){ clearTimeout(npmPlClickTimer); npmPlClickTimer = null; }
     npmPlayContext(`spotify:playlist:${row.dataset.id}`, false);
+  });
+  window.addEventListener('pl:filter-change', () => {
+    if (npmPlListView && !npmPlListView.hidden) npmShowPlList();
   });
   if (npmPlBack) npmPlBack.addEventListener('click', () => {
     if (history.state?.npmView) history.back(); else npmNavBackToList();

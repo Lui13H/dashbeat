@@ -332,6 +332,16 @@
 .npm-pl-card--foreign .npm-pl-analyze-btn,
 .npm-pl-row--foreign .npm-pl-analyze-btn { display: none; }
 
+/* Cabeçalho contextual do painel de playlists */
+#npm-pl-panel-hdr {
+  padding: 8px 14px 2px;
+  font: 600 var(--fs-sm) var(--body);
+  color: var(--fg);
+  opacity: .7;
+  letter-spacing: .01em;
+}
+#npm-pl-panel-hdr:empty { display: none; }
+
 /* ===== BARRA DE RETORNO DE PLAYLIST com botão Analisar ===== */
 #npm-catalog-back-bar {
   display: flex;

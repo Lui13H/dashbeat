@@ -287,130 +287,6 @@
     (window._readyPromise || Promise.resolve()).then(main).catch(() => {});
   }
 
-  /* ======================================================
-   * MÓDULO: Patches pós-boot (NPM card + mobile)
-   * Roda após a aplicação terminar de inicializar.
-   * ====================================================== */
-
-  /* ── total real do catálogo (do localStorage, não a view filtrada) ── */
-  function _catalogCount() {
-    try {
-      const raw = localStorage.getItem('catalogo-musical:v1');
-      if (!raw) return 0;
-      const data = JSON.parse(raw);
-      return Array.isArray(data?.rows) ? data.rows.length : 0;
-    } catch (e) { return 0; }
-  }
-
-  /* ── verifica se há filtro de playlist ativo ── */
-  function _isFilterActive() {
-    const banner = document.getElementById('pl-filter-banner');
-    return !!(banner && !banner.hidden && banner.offsetParent !== null);
-  }
-
-  /* ── patcha cartão catálogo no npm-pl-list-view ── */
-  function _patchNpmCatalogCard(container) {
-    container.querySelectorAll('.npm-pl-catalog').forEach(el => {
-      // flag por instância: se o estado mudou, re-patcha
-      const filterOn = _isFilterActive();
-      const stateKey = filterOn ? 'filter' : 'full';
-      if (el.dataset.pp535 === stateKey) return;
-      el.dataset.pp535 = stateKey;
-
-      const count = _catalogCount();
-
-      // Atualizar contagem com total real do catálogo
-      const cntEl = el.querySelector('.npm-pl-cnt, .npm-pl-card-cnt');
-      if (cntEl) {
-        cntEl.textContent = `${count} músicas`;
-      }
-
-      // Remover badge ou botão anterior (re-render limpo)
-      el.querySelectorAll('.pp-active-badge, .pp-ver-tudo-btn').forEach(n => n.remove());
-
-      const nameEl = el.querySelector('.npm-pl-name, .npm-pl-card-name');
-
-      if (!filterOn) {
-        // Catálogo inteiro está no painel: mostrar marca "No painel agora"
-        if (nameEl) {
-          const badge = document.createElement('span');
-          badge.className = 'pp-active-badge';
-          badge.textContent = 'No painel agora';
-          nameEl.appendChild(badge);
-        }
-      } else {
-        // Filtro ativo: adicionar botão "Ver tudo"
-        const btn = document.createElement('button');
-        btn.className = 'npm-pl-analyze-btn pp-ver-tudo-btn';
-        btn.type = 'button';
-        btn.textContent = 'Ver tudo';
-        btn.setAttribute('aria-label', 'Ver catálogo inteiro no painel');
-        btn.addEventListener('click', e => {
-          e.stopPropagation();
-          if (window.clearPlaylistFilter) window.clearPlaylistFilter();
-          if (window.closeNpPage) window.closeNpPage();
-        });
-
-        if (el.classList.contains('npm-pl-card')) {
-          // Grade: botão full-width na parte inferior do card
-          btn.className = 'npm-pl-analyze-btn npm-pl-analyze-btn--card pp-ver-tudo-btn';
-          const body = el.querySelector('.npm-pl-card-body');
-          if (body) body.appendChild(btn); else el.appendChild(btn);
-        } else {
-          // Lista: inserir antes do botão ▶
-          const openBtn = el.querySelector('.npm-pl-open-btn');
-          if (openBtn) el.insertBefore(btn, openBtn); else el.appendChild(btn);
-        }
-      }
-    });
-
-    // Badge "No painel agora" na playlist ativa (quando filtro está ativo); limpar ao desativar
-    if (!filterOn) {
-      container.querySelectorAll('.npm-pl-row:not(.npm-pl-catalog) .pp-active-badge, .npm-pl-card:not(.npm-pl-catalog) .pp-active-badge').forEach(n => n.remove());
-    }
-    if (filterOn && window._syncPlFilterName) {
-      const activeName = window._syncPlFilterName;
-      container.querySelectorAll('.npm-pl-row:not(.npm-pl-catalog), .npm-pl-card:not(.npm-pl-catalog)').forEach(row => {
-        row.querySelectorAll('.pp-active-badge').forEach(n => n.remove());
-        if (row.dataset.name === activeName) {
-          const nameEl = row.querySelector('.npm-pl-name, .npm-pl-card-name');
-          if (nameEl) {
-            const badge = document.createElement('span');
-            badge.className = 'pp-active-badge';
-            badge.textContent = 'No painel agora';
-            nameEl.appendChild(badge);
-          }
-        }
-      });
-    }
-  }
-
-  /* ── iniciar observer no npm-pl-list-view ── */
-  function _initNpmCatalogPatch() {
-    const listView = document.getElementById('npm-pl-list-view');
-    if (!listView) return;
-
-    _patchNpmCatalogCard(listView);
-
-    const obs = new MutationObserver(() => _patchNpmCatalogCard(listView));
-    obs.observe(listView, { childList: true, subtree: true });
-
-    // Re-patchar quando o banner de filtro mudar
-    const banner = document.getElementById('pl-filter-banner');
-    if (banner) {
-      const bannerObs = new MutationObserver(() => {
-        // limpar flag para forçar re-patch
-        listView.querySelectorAll('.npm-pl-catalog[data-pp535]').forEach(el => {
-          delete el.dataset.pp535;
-        });
-        _patchNpmCatalogCard(listView);
-      });
-      bannerObs.observe(banner, { attributes: true, attributeFilter: ['hidden', 'style', 'class'] });
-    }
-    // Re-patchar quando filtro de playlist muda (badge "No painel agora")
-    window.addEventListener('pl:filter-change', () => _patchNpmCatalogCard(listView));
-  }
-
   /* ── monkey-patch de openOrStartNpPage: mobile abre na lista ── */
   function _patchMobileNpPage() {
     const _origOpen = window.openOrStartNpPage;
@@ -435,7 +311,6 @@
 
   /* ── iniciar patches após boot ── */
   function _initPatches() {
-    _initNpmCatalogPatch();
     _patchMobileNpPage();
   }
 
