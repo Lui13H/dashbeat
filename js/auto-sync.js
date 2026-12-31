@@ -150,7 +150,13 @@
       document.body.appendChild(el);
     }
 
-    const showApply = !isEmpty && !isIncomplete;
+    // Trava: nunca mostrar "Fui eu que apaguei" se aplicar reduziria o catálogo
+    let _catalogSize = 0;
+    try {
+      const _c = JSON.parse(localStorage.getItem('catalogo-musical:v1') || 'null');
+      if (_c && Array.isArray(_c.rows)) _catalogSize = _c.rows.length;
+    } catch(e) {}
+    const showApply = !isEmpty && !isIncomplete && received >= _catalogSize;
     const devMsg =
       '[Dashbeat bug report]\n' +
       'O que aconteceu: playlist retornou ' + received + ' músicas (esperado: ' + expected + ')\n' +
@@ -413,6 +419,17 @@
         _lp.ids   = spotifyRows.map(function(r){ return r[6] && r[6].id; }).filter(Boolean);
         _lp.total = _lp.ids.length;
         localStorage.setItem('catalogo-musical:last-playlist', JSON.stringify(_lp));
+      }
+    } catch(e) {}
+
+    // Trava: catálogo nunca encolhe por atualização de playlist
+    try {
+      const _guard = JSON.parse(localStorage.getItem('catalogo-musical:v1') || 'null');
+      if (_guard && Array.isArray(_guard.rows) && spotifyRows.length < _guard.rows.length) {
+        console.warn('[auto-sync] BLOQUEADO: spotifyRows(' + spotifyRows.length + ') < catálogo(' + _guard.rows.length + ')');
+        _showToast('Atualização em manutenção — tente novamente em breve', null);
+        _btnSpinStop('Atualização em manutenção');
+        return;
       }
     } catch(e) {}
 

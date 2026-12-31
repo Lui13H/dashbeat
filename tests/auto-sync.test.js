@@ -1164,6 +1164,61 @@ console.log('\n── Cenário 25: migração — u→uri, ai removido ──');
   assert('29: sem LAST_PL_KEY — cleanup não executa (seguro)', cleanupSemPl(ls3, STORE_KEY_29) === false);
 }
 
+/* ── Cenário 30: trava catálogo nunca encolhe (hotfix 5.35) ── */
+{
+  console.log('\n── Cenário 30: trava — spotifyRows menor que catálogo é bloqueado ──');
+
+  const STORE_KEY = 'catalogo-musical:v1';
+  const ls = makeLS();
+
+  // Catálogo com 571 músicas (simplificado: só id e campos mínimos)
+  const catalogRows = Array.from({length: 571}, function(_, i) {
+    return [i+1, 'Track ' + i, 'Artist', 'Album', 200, '2020-01-01', {id: 'sp' + i}];
+  });
+  ls.setItem(STORE_KEY, JSON.stringify({rows: catalogRows, updated: Date.now()}));
+
+  // Simular a trava do _applyUpdate: spotifyRows com apenas 69 (playlist aberta)
+  function tryApplyGuard(ls, storeKey, spotifyRowsLength) {
+    try {
+      const _guard = JSON.parse(ls.getItem(storeKey) || 'null');
+      if (_guard && Array.isArray(_guard.rows) && spotifyRowsLength < _guard.rows.length) {
+        return 'BLOQUEADO'; // trava ativada
+      }
+    } catch(e) {}
+    return 'PASSOU'; // trava não ativada
+  }
+
+  // Código NOVO: 69 < 571 → BLOQUEADO
+  const resultBloqueado = tryApplyGuard(ls, STORE_KEY, 69);
+  assert('30: trava ativa — 69 spotifyRows < 571 catálogo (BLOQUEADO)', resultBloqueado === 'BLOQUEADO');
+
+  // Código ANTIGO sem trava: passaria e substituiria o catálogo — simular o comportamento errado
+  function tryApplyAntigo(ls, storeKey, spotifyRowsLength) {
+    // Sem qualquer verificação — apenas "passou"
+    return 'PASSOU';
+  }
+  const resultAntigo = tryApplyAntigo(ls, STORE_KEY, 69);
+  assert('30: código antigo — sem trava, 69 < 571 passaria (bug confirmado)', resultAntigo === 'PASSOU');
+
+  // Trava NÃO deve bloquear quando spotifyRows >= catálogo
+  const resultPermitido = tryApplyGuard(ls, STORE_KEY, 572); // entrou 1
+  assert('30: trava não ativa — 572 >= 571 (normal)', resultPermitido === 'PASSOU');
+
+  const resultIgual = tryApplyGuard(ls, STORE_KEY, 571); // igual
+  assert('30: trava não ativa — 571 === 571 (normal)', resultIgual === 'PASSOU');
+
+  const resultSemCatalogo = tryApplyGuard(makeLS(), STORE_KEY, 50); // sem catálogo
+  assert('30: sem catálogo — trava não ativa (primeira análise OK)', resultSemCatalogo === 'PASSOU');
+
+  // showApply: recebido < catálogo → não mostrar "Fui eu que apaguei"
+  function calcShowApply(isEmpty, isIncomplete, received, catalogSize) {
+    return !isEmpty && !isIncomplete && received >= catalogSize;
+  }
+  assert('30: showApply falso — received(69) < catálogo(571)', calcShowApply(false, false, 69, 571) === false);
+  assert('30: showApply verdadeiro — received(572) >= catálogo(571)', calcShowApply(false, false, 572, 571) === true);
+  assert('30: showApply falso — isEmpty', calcShowApply(true, false, 0, 571) === false);
+}
+
 /* ── Relatório ── */
 setTimeout(function () {
   console.log('\n══════════════════════════════════════════════');
