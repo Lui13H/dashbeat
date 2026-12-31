@@ -405,6 +405,16 @@
     // Fundir dados pessoais de duplicatas antes de remover
     mergeAndRemoveDupes(diff.localDupes);
 
+    // Trava: catálogo nunca encolhe por atualização de playlist
+    try {
+      var _guardCur = JSON.parse(localStorage.getItem('catalogo-musical:v1') || 'null');
+      if (_guardCur && Array.isArray(_guardCur.rows) && diff.spotifyRows.length < _guardCur.rows.length) {
+        console.warn('[sync] BLOQUEADO: spotifyRows(' + diff.spotifyRows.length + ') < catálogo(' + _guardCur.rows.length + ')');
+        showToast('Atualização em manutenção — tente novamente em breve');
+        return;
+      }
+    } catch(e) {}
+
     if (typeof window.syncDoUpdate === 'function') {
       try {
         window.syncDoUpdate(diff.spotifyRows);
