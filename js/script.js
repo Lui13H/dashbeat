@@ -1047,6 +1047,7 @@ function renderYears(R){
   YC.forEach((c, y) => { c.style.display = activeSet.has(y) ? '' : 'none'; });
   ALL_YEARS.forEach((y, i) => {
     const c = YC.get(y), n = counts[i];
+    if (!c) return; // ano não existia no catálogo original (veio de playlist nova)
     c.classList.toggle("zero", !n);
     c.classList.toggle("peak", n === peak && n > 0);
     c.classList.toggle("sel", state.years.has(y));
@@ -6870,10 +6871,13 @@ function openImport(prefillText = null){
     } catch(e){ stEl.textContent = 'Erro ao carregar playlists. Tente novamente.'; return; }
     if (!pls.length){ stEl.textContent = 'Nenhuma playlist encontrada.'; return; }
     stEl.hidden = true; gridEl.hidden = false;
-    gridEl.innerHTML = pls.map(pl => {
-      const img = pl.images && pl.images.length ? pl.images[pl.images.length-1].url : '';
-      return `<div class="im-pl-card" data-id="${esc(pl.id)}" data-name="${esc(pl.name)}" data-tot="${pl.tracks.total}"><div class="im-pl-cover"${img?` style="background-image:url('${esc(img)}')"`:''} ></div><div class="im-pl-name">${esc(pl.name)}</div><div class="im-pl-cnt">${pl.tracks.total} faixas</div></div>`;
-    }).join('');
+    try {
+      gridEl.innerHTML = pls.map(pl => {
+        const img = pl.images && pl.images.length ? pl.images[pl.images.length-1].url : '';
+        const tot = pl.tracks?.total ?? pl.track_count ?? 0;
+        return `<div class="im-pl-card" data-id="${esc(pl.id)}" data-name="${esc(pl.name)}" data-tot="${tot}"><div class="im-pl-cover"${img?` style="background-image:url('${esc(img)}')"`:''} ></div><div class="im-pl-name">${esc(pl.name)}</div><div class="im-pl-cnt">${tot} faixas</div></div>`;
+      }).join('');
+    } catch(e){ gridEl.hidden = true; stEl.innerHTML = `Não foi possível carregar suas playlists. <button class="lnk" type="button" id="im-pl-retry">Tentar de novo</button>`; stEl.hidden = false; q('#im-pl-retry')?.addEventListener('click', () => { imPlLoaded = false; imLoadPlaylists(); }); return; }
     gridEl.addEventListener('click', async e => {
       const card = e.target.closest('.im-pl-card');
       if (!card || card.dataset.fetching) return;
@@ -8022,6 +8026,44 @@ function boot(){
     if (fresh && fresh.ids && fresh.ids.length) setTimeout(() => askFetchFresh(fresh), 1400);
     else if (verify) setTimeout(askVerifyOrder, 1400);
   }
+  /* limpeza única de mistura DEFAULT_RAW: remove faixas de exemplo gravadas junto com a playlist real */
+  (function _cleanupExampleMix(){
+    if (!STORE) return; // usuário sem dados = nada a limpar
+    const rows = STORE.rows;
+    if (!rows || !rows.length) return;
+    // verificar se há playlist salva com total declarado
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(LAST_PL_KEY) || 'null'); } catch(e) {}
+    if (!saved || !saved.total || !Array.isArray(saved.ids) || !saved.ids.length) return;
+    const plTotal = saved.total;
+    // só executar quando o catálogo está claramente inflado (> 1,5× o tamanho da playlist)
+    if (rows.length <= plTotal * 1.5) return;
+    // mapa de DEFAULT_RAW por título+artista para identificação
+    const exSet = new Set(DEFAULT_RAW.map(r => String(r[1]).toLowerCase().trim() + '|' + String(r[2]).toLowerCase().trim()));
+    // candidatas a remoção: coincidem com DEFAULT_RAW E não têm ID do Spotify (m.id)
+    const toRemove = rows.filter(r => {
+      if (r[6] && r[6].id) return false; // tem ID do Spotify — real, nunca remover
+      const key = String(r[1]).toLowerCase().trim() + '|' + String(r[2]).toLowerCase().trim();
+      return exSet.has(key);
+    });
+    if (!toRemove.length) return;
+    // guardar cópia antes de qualquer alteração
+    const backupKey = 'dashbeat:pre-mix-backup-' + new Date().toISOString().slice(0, 10);
+    try { localStorage.setItem(backupKey, JSON.stringify({rows, savedAt: Date.now()})); } catch(e) {}
+    // remover apenas as de exemplo
+    const removeKeys = new Set(toRemove.map(r => String(r[1]).toLowerCase().trim() + '|' + String(r[2]).toLowerCase().trim()));
+    const cleaned = rows.filter(r => {
+      if (r[6] && r[6].id) return true;
+      const key = String(r[1]).toLowerCase().trim() + '|' + String(r[2]).toLowerCase().trim();
+      return !removeKeys.has(key);
+    });
+    if (cleaned.length === rows.length) return;
+    const renumbered = cleaned.map((r, i) => [i + 1, r[1], r[2], r[3], r[4], r[5], ...(r[6] ? [r[6]] : [])]);
+    writeStore({rows: renumbered, updated: Date.now()});
+    setFlash(`Catálogo corrigido: ${toRemove.length} faixa${toRemove.length !== 1 ? 's' : ''} de exemplo removida${toRemove.length !== 1 ? 's' : ''} · ${renumbered.length} faixas no catálogo`);
+    document.body.classList.add('leaving');
+    setTimeout(() => location.reload(), 260);
+  })();
   /* restaura a última playlist selecionada (se o usuário tinha filtrado antes de recarregar) */
   (function _restoreLastPlaylist(){
     let saved = null;
@@ -8030,7 +8072,9 @@ function boot(){
     const ids = new Set(saved.ids);
     const matched = T.filter(t => t.m && ids.has(t.m.id));
     if (!matched.length) { try { localStorage.removeItem(LAST_PL_KEY); } catch(e) {} return; }
-    setPlaylistFilter(saved.name, ids, saved.total ?? ids.size, saved.orderedIds || null);
+    // se todos os IDs da playlist estão no catálogo mas o total salvo difere, usar matched.length
+    const realTotal = (matched.length === ids.size && matched.length !== (saved.total ?? ids.size)) ? matched.length : (saved.total ?? ids.size);
+    setPlaylistFilter(saved.name, ids, realTotal, saved.orderedIds || null);
     state.playlistSpId = saved.spotifyId || null;
   })();
   /* renderização progressiva: mostra KPIs + onda imediatamente e adia os cards pesados
@@ -10085,7 +10129,8 @@ function openExampleNotice(){
 
   function npmAddMissingToCatalog(spotifyTracks){
     // usa sempre o catálogo completo — se estiver em modo playlist, _savedCatalog.T é a fonte correta
-    const baseT = (_savedCatalog && _savedCatalog.T) || T;
+    // quando STORE é null (usuário sem dados), começa do zero — DEFAULT_RAW não pertence ao usuário
+    const baseT = (_savedCatalog && _savedCatalog.T) || (STORE ? T : []);
     const catalogById = new Map(baseT.filter(t => t.m && t.m.id).map(t => [t.m.id, t]));
     const seenIds = new Set();
     const missing = spotifyTracks.filter(t => { if (!t.id || catalogById.has(t.id) || seenIds.has(t.id)) return false; seenIds.add(t.id); return true; });
@@ -10121,6 +10166,8 @@ function openExampleNotice(){
       });
     }
     if (!_savedCatalog){
+      // quando usuário não tinha dados, T ainda aponta para DEFAULT_RAW — substituir pelo baseT real
+      if (!STORE) T = baseT;
       // modo catálogo normal: atualiza globals e persiste
       ALL_BANDS  = [...new Set(T.flatMap(t => t.bands))].sort(niLast);
       ALL_ALBUMS = [...new Set(T.map(t => t.album))].sort(niLast);
@@ -10293,6 +10340,8 @@ function openExampleNotice(){
         try { const s = JSON.parse(localStorage.getItem(LAST_PL_KEY)||'{}'); s.spotifyId = id; localStorage.setItem(LAST_PL_KEY, JSON.stringify(s)); } catch(e){}
         const filled = npmBackfillPartialMeta(tracks);
         if (filled > 0){ _recomputeStats(); _refreshViews(); toast(`${filled} faixa${filled !== 1 ? 's' : ''} completada${filled !== 1 ? 's' : ''} com dados do Spotify`); }
+        // garantir que o card de gêneros reflita os dados da nova playlist imediatamente
+        try { cardRender('genres'); } catch(e) {}
         if (!_activeT.length){
           showErr(`<strong>${name}</strong>: nenhuma faixa pôde ser adicionada ao catálogo.`);
           clearPlaylistFilter();
